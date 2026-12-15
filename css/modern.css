@@ -482,7 +482,7 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] main{margin-left:0;padding-top:calc(var(--top-h) + 22px)}
   html[data-ui="modern"] main:not([data-route="deck"]){padding-left:var(--m-gutter);padding-right:var(--m-gutter)}
   html[data-ui="modern"] body.welcome main{padding-top:32px}
-  /* no sidebar, so no collapsed rail: the deck-page tree that only showed beside the rail has no home yet (the deck page is PR 4's) */
+  /* no sidebar, so no collapsed rail: the deck-page tree that only showed beside the rail is not needed (crumbs, Back and the Subdecks panel cover it) */
   html[data-ui="modern"] .deck-tree{display:none}
   html[data-ui="modern"][data-rail="on"] main[data-route="deck"]{margin-left:0}
   /* sticky bars inside pages stick under the top bar */

@@ -69,7 +69,8 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
   ok(await p.locator('.dw-head .crumbs a[href="#/deck/bio"]').count() === 1 && (await p.textContent('#back')).includes('Biology'), 'a subdeck shows its parent in the crumbs and on the back button');
   await p.click('#back'); await p.waitForFunction(() => location.hash === '#/deck/bio'); ok(true, 'Back goes up to the parent deck');
   await p.evaluate(() => localStorage.setItem('study-sprint-rail', '1')); await p.reload(); await p.waitForSelector('.dw-side');
-  ok(await p.isVisible('.deck-tree') && await p.locator('#dtNav .dt-node').count() >= 3, 'the deck tree still shows beside the page while the sidebar is collapsed');
+  // Modern has a top bar and no rail, so a saved rail setting changes nothing: no deck tree, and the Subdecks panel and crumbs are the way around
+  ok(!(await p.isVisible('.deck-tree')) && await p.isVisible('.subdecks-page [data-open]'), 'with a saved rail setting the deck page keeps its Subdecks panel, and shows no deck tree');
   await p.evaluate(() => localStorage.setItem('study-sprint-rail', '0')); await p.reload(); await p.waitForSelector('.dw-side');
 
   // the card editor
