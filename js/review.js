@@ -478,7 +478,10 @@ function fitPanes() {
     card.classList.toggle('split', WIDE.matches && back.scrollHeight > back.clientHeight + 1);
     // a pane that scrolls on its own can be reached with the keyboard
     const split = card.classList.contains('split');
-    back.querySelectorAll(':scope > .flash-recap, :scope > .flash-ans').forEach(p => (split ? p.setAttribute('tabindex', '0') : p.removeAttribute('tabindex')));
+    back.querySelectorAll(':scope > .flash-recap, :scope > .flash-ans').forEach(p => {
+      const on = (a, v) => (split ? p.setAttribute(a, v) : p.removeAttribute(a));
+      on('tabindex', '0'); on('role', 'region'); on('aria-label', p.matches('.flash-recap') ? 'Question' : 'Answer');
+    });
   } else card.classList.remove('split');
   updateMore();
 }
@@ -547,8 +550,10 @@ function wireRatebar(el) {
   // Modern: a bar drawn under a pointer that is not moving (Show answer, then the ratings, in the same place) must not light up a button.
   // Hover looks wait (.waiting, css/modern.css) until the pointer really moves; a touch or a key never needed them.
   const bar = $('ratebar');
-  bar.classList.add('waiting');
-  bar.onpointermove = e => { if (e.pointerType !== 'mouse' || e.movementX || e.movementY) bar.classList.remove('waiting'); };
+  if (modern()) {
+    bar.classList.add('waiting');
+    bar.onpointermove = e => { if (e.pointerType !== 'mouse' || e.movementX || e.movementY) bar.classList.remove('waiting'); };
+  }
   $('showBtn')?.addEventListener('click', () => flip(el));
   $('stepBtn')?.addEventListener('click', () => revealStep(el));
   $('stepAllBtn')?.addEventListener('click', () => revealStep(el, true));
@@ -886,6 +891,7 @@ function dropFromSession(id) {
   R.queue = R.queue.filter(q => q.card.id !== id);
   R.waiting = R.waiting.filter(q => q.card.id !== id);
   R.undo = R.undo.filter(u => u.item.card.id !== id);     // its old ratings can't be undone any more
+  R.grades?.delete(id);     // and it is no longer a card to retry
 }
 // Swap in a card's new version (it was edited, flagged or moved) wherever the session holds it.
 function replaceInSession(card) {

@@ -228,6 +228,29 @@ for (const [label, vp, mobile] of [['1440x900', { width: 1440, height: 900 }, fa
   await p.context().close();
 }
 
+// ------------------------------------------------------------------ cards that leave the list of difficult ones
+{
+  const p = await open('modern');
+  await p.goto(APP + '#/review/fx'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('1'); await p.waitForFunction(() => !document.querySelector('.rate'));
+  await p.waitForSelector('#undoBtn'); await p.keyboard.press('z'); await p.waitForFunction(() => document.querySelector('.flash-front')?.textContent.includes('Question 1'));
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('3'); await p.waitForFunction(() => !document.querySelector('.rate'));
+  await p.click('#endBtn'); await p.waitForSelector('.fin');
+  ok(await p.locator('#retryBtn').count() === 0, 'Again, then Undo, then Good: there is no Retry difficult cards button');
+  await p.context().close();
+}
+{
+  const p = await open('modern');
+  await p.evaluate(async () => { const db = await import('./js/db.js'); await db.addDeckWithCards({ id: 'one', name: 'One', color: '#3E63DD', created: 3 }, [{ id: 'one0', deckId: 'one', front: 'Only card', back: 'Only answer', tags: [], created: 1 }]); });
+  await p.goto(APP + '#/review/one'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('1'); await p.waitForFunction(() => !document.querySelector('.rate'));
+  await p.waitForSelector('#showBtn, .fin');
+  if (await p.locator('#showBtn').count()) { await p.focus('#flash'); await p.keyboard.press('@'); }
+  await p.waitForSelector('.fin');
+  ok(await p.locator('#retryBtn').count() === 0, 'Again, then the card is suspended mid-session: there is no Retry difficult cards button');
+  await p.context().close();
+}
+
 // ------------------------------------------------------------------ the same grades and schedules as Original
 async function session(ui) {
   const p = await open(ui);
