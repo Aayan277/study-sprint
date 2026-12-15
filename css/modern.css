@@ -232,3 +232,59 @@ html[data-ui="modern"] :is(.tab,.icon-btn,.link,.chip span,.tchip,.deck-go,.tdec
 @media (prefers-reduced-motion:reduce){
   html[data-ui="modern"] *,html[data-ui="modern"] *::before,html[data-ui="modern"] *::after{transition:none!important;animation:none!important}
 }
+
+
+/* === SHELL-TODAY-DECKS start === */
+/* PR 2: top bar, Today, Decks list. Only that PR edits between these markers. */
+
+
+
+
+/* === SHELL-TODAY-DECKS end === */
+
+
+
+
+/* === REVIEW start === */
+/* PR 3: review and session finish. Only that PR edits between these markers. */
+
+
+
+
+/* === REVIEW end === */
+
+
+
+
+/* === DECK-BROWSE-EDITOR-IMPORT start === */
+/* PR 4: deck workspace, Browse, card editor, Import. Only that PR edits between these markers. */
+
+
+
+
+/* === DECK-BROWSE-EDITOR-IMPORT end === */
+
+
+
+
+/* === PLAY-STATS start === */
+/* PR 5: Play and Stats. Only that PR edits between these markers. */
+
+
+
+
+/* === PLAY-STATS end === */
+
+
+
+
+/* === SETTINGS-OTHER start === */
+/* PR 6: Settings, sync/account, other sheets. Only that PR edits between these markers. */
+
+
+
+
+/* === SETTINGS-OTHER end === */
+
+
+
