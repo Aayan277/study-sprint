@@ -53,7 +53,9 @@ const shown = (p, sel) => p.$eval(sel, e => getComputedStyle(e).display !== 'non
   ok(!(await shown(p, '.tabs')) && !(await shown(p, '.top')), 'Modern desktop: the sidebar steps away during a round');
   ok(await p.$eval('#endBtn', b => b.textContent.trim()) === 'End', 'Modern desktop: the End button is in the round header');
   await p.click('#endBtn'); await p.waitForFunction(() => !document.body.classList.contains('focus'), null, { timeout: 5000 });
-  ok(await shown(p, '.tabs') && await shown(p, '.top'), 'Modern desktop: the sidebar is back once the round has ended');
+  ok(!(await shown(p, '.tabs')) && !(await shown(p, '.top')) && await shown(p, '#finExit'), 'Modern desktop: the finish screen is focused too (no main navigation), with Exit');
+  await p.click('#finExit'); await p.waitForFunction(() => location.hash === '#/today');
+  ok(await shown(p, '.tabs') && await shown(p, '.top'), 'Modern desktop: the navigation is back after Exit');
 }
 // Phone: the tab bar is hidden during a round as before, and the cards are not smaller
 {

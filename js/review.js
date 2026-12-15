@@ -25,7 +25,7 @@ import { maskMath } from './math.js';
 import { mountScratch } from './scratchpad.js';
 import { deckSchedulerOptions, personalW20, usesFsrs7 } from './sched-settings.js';
 import { loadByDay } from './balance.js';
-import { examOptions, examSchedule } from './exam.js';
+import { examOptions, examSchedule, examIsClose } from './exam.js';
 import { loadAll, countFor, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy } from './study-data.js';
 import { isHidden, isNewLeechCounted, markLeech, buryUntil } from './browse-logic.js';
 import { openCardPanel } from './browse.js';
@@ -139,7 +139,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
   const base = subset ? built.queue.filter(x => (x.kind === 'new') === (subset === 'new')) : built.queue;
   const waiting = subset === 'new' ? [] : built.waiting;      // (cards waiting out a learning step are part of Due)
   // Shuffle cards (Modern style): only the order shown. A deck with an exam, and Exam prep, keep their order (the reviews that add most on exam day come first).
-  const queue = modern() && data.settings.shuffleCards === true && !exam?.gain?.size && custom?.label !== 'Exam prep' ? shuffleQueue(base, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : base;
+  const queue = modern() && data.settings.shuffleCards === true && !examIsClose(data.decks, base.map(x => x.card), now) && custom?.label !== 'Exam prep' ? shuffleQueue(base, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : base;
   R = {
     active: true, day: dayStart(), deckId, scope, typing, custom: custom?.label || null,
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor
@@ -831,6 +831,7 @@ async function answer(el, rating) {
     if (requeued) addWaiting(R.waiting, { card: item.card, kind: 'learn', due: next.due });
     // Forgotten too many times? It becomes a leech: tagged, and suspended unless Settings says tag only.
     let cardBefore = null, leeched = false, dropped = false;
+    const gradesBefore = R.grades.has(id) ? [...R.grades.get(id)] : null;      // (a suspended leech drops the card from the session, grades included: Undo puts them back as they were)
     if (next.lapses > (prev?.lapses || 0) && isNewLeechCounted(prev?.lapses || 0, next.lapses, await db.getCardLogs(id), R.leech.threshold)) {
       cardBefore = item.card;
       const leech = markLeech(item.card, R.leech.action);
@@ -842,7 +843,7 @@ async function answer(el, rating) {
       toast(leech.suspended ? 'Leech: suspended. You can fix it at the end of the session.' : 'Leech: tagged “leech”. You can fix it at the end of the session.');
     }
     const spent = Math.min(now - R.shownAt, MAX_CARD_MS);
-    R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched });
+    R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched, gradesBefore });
     R.answered.add(id);
     if (!dropped) R.grades.set(id, [...(R.grades.get(id) || []), rating]);      // (a suspended leech is out of the session: nothing to retry)
     if (leeched) R.leeches.push(id);
@@ -875,8 +876,7 @@ async function undo(el) {
     R.stats.reviewed--; R.stats.spent -= u.spent;
     if (!R.undo.some(x => x.item.card.id === id)) R.answered.delete(id);      // (a card answered twice stays answered until both are undone)
     if (u.leeched) { const i = R.leeches.lastIndexOf(id); if (i >= 0) R.leeches.splice(i, 1); }
-    const given = (R.grades.get(id) || []).slice(0, -1);      // (the rating just taken back)
-    if (given.length) R.grades.set(id, given); else R.grades.delete(id);
+    if (u.gradesBefore?.length) R.grades.set(id, [...u.gradesBefore]); else R.grades.delete(id);      // exactly as before that answer (a leech suspension had dropped them)
     if (u.again) R.stats.again--;
     R.active = true;
     stopSound();
@@ -1032,16 +1032,38 @@ async function finish(el) {
   const spentText = spent < 60000 ? '&lt;1 min' : `${Math.floor(spent / 60000)}:${String(Math.floor((spent % 60000) / 1000)).padStart(2, '0')}`;
   const title = endedEarly ? 'Session ended' : reviewed && !rest.total ? 'Nice work' : 'Session done';
   // Cards that were forgotten (Again) or hard (Hard) at any point this session: "Retry difficult cards" studies just those (Modern).
-  const hard = [...R.grades].filter(([, g]) => Math.min(...g) <= Rating.Hard).map(([id]) => id);
+  // The button's count comes from the queue the launch builds (customQueue 'ids' over the cards Review would load now), so it is exactly
+  // the cards the session will get: a card suspended, buried or deleted since is not counted, and at 0 there is no button.
+  const hardAll = [...R.grades].filter(([, g]) => Math.min(...g) <= Rating.Hard).map(([id]) => id);
+  const hard = hardAll.length ? customQueue('ids', data, countFor(data, allIds).cards, 3, hardAll, { label: 'Retry difficult cards' }).queue.map(q => q.card.id) : [];
+  // Outcome of each card this session, by its worst rating: forgotten (Again), difficult (Hard), remembered (Good or Easy). A leech that was suspended is out of R.grades: it was forgotten.
+  const worst = [...R.grades.values()].map(g => Math.min(...g));
+  const forgotten = worst.filter(w => w <= Rating.Again).length + R.leeches.filter(id => !R.grades.has(id)).length;
+  const difficult = worst.filter(w => w === Rating.Hard).length;
+  const remembered = worst.filter(w => w > Rating.Hard).length;
   const sessionTime = spent < 60000 ? '&lt;1 min' : `${Math.floor(spent / 60000)}m ${Math.floor((spent % 60000) / 1000)}s`;
   const M = modern();
 
+  const arrowLeft = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
   el.innerHTML = M ? `
     <section class="fin">
+      <div class="fin-top">
+        <button class="link fin-exit" type="button" id="finExit" aria-label="Exit to Today">${arrowLeft}<span>Exit</span></button>
+        <div class="fin-counts mono" role="group" aria-label="Session: cards complete, to retry, left">
+          <span class="c-done">${cardsDone} complete</span><span class="c-retry">${hard.length} to retry</span><span class="c-left">${rest.total} left</span>
+          <i class="fin-bar" aria-hidden="true"><b style="width:${endedEarly && rest.total + cardsDone ? Math.round(cardsDone / (cardsDone + rest.total) * 100) : 100}%"></b></i>
+        </div>
+        ${R.undo.length ? `<button class="link fin-undo" type="button" id="undoLast" aria-label="Undo last answer">${icon('undo')}<span>Undo</span></button>` : '<span class="fin-undo-slot" aria-hidden="true"></span>'}
+      </div>
       <div class="fin-card">
         <span class="fin-ico" aria-hidden="true">${icon('done')}</span>
         <h1>${title}</h1>
         <p class="fin-sub">${plural(cardsDone, 'card')} studied · ${sessionTime}</p>
+        <div class="fin-outcome" role="group" aria-label="Outcome">
+          <div class="o-ok"><div class="v">${remembered}</div><div class="l">Remembered</div></div>
+          <div class="o-hard"><div class="v">${difficult}</div><div class="l">Difficult</div></div>
+          <div class="o-bad"><div class="v">${forgotten}</div><div class="l">Forgotten</div></div>
+        </div>
         <div class="stats4">
           <div><div class="v">${acc}%</div><div class="l">Accuracy</div></div>
           <div><div class="v">${dueTomorrow}</div><div class="l">Due tomorrow</div></div>
@@ -1052,7 +1074,7 @@ async function finish(el) {
           ${hard.length ? `<button class="btn ${goOn ? 'ghost' : 'primary'}" type="button" id="retryBtn">Retry difficult cards · ${hard.length}</button>` : ''}
           ${goOn || hard.length ? '' : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
         </div>
-        <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a>${R.undo.length ? '<span aria-hidden="true">·</span><button class="link" type="button" id="undoLast">Undo last</button>' : ''}</p>
+        <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a></p>
       </div>
       <div id="finishMore" class="finish-more" hidden></div>
       <section class="finish-next" aria-label="What's next">
@@ -1079,6 +1101,7 @@ async function finish(el) {
       ${streakHTML(streak, { chip: true })}
     </section>`;
   $('againBtn').addEventListener('click', () => { R = null; publishLive(); navGo('#/today'); });
+  $('finExit')?.addEventListener('click', () => { R = null; publishLive(); navGo('#/today'); });
   $('keepBtn')?.addEventListener('click', async () => {
     R = null; publishLive();
     const { startStudy } = await import('./today.js');
