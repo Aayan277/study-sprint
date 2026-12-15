@@ -326,14 +326,15 @@ export const setLaunch = l => { launch = l; };
 // One deck's own session (and Start with a single deck chosen) goes to #/review/<deck>, so reloading keeps the deck.
 //   cardIds  for kind 'ids': the cards, in the order to study them
 //   includeSuspended, spread, label  for kind 'ids' (see customQueue): Study by tag or question ID uses all three
-export function launchStudy({ deckIds = [], deckId, kind = null, days = 3, cardIds = [], includeSuspended = false, spread = false, label = '' } = {}) {
+//   subset   'due' or 'new': today's session for these decks, but only that part of it (the Due and New chips in Modern's deck lists)
+export function launchStudy({ deckIds = [], deckId, kind = null, days = 3, cardIds = [], includeSuspended = false, spread = false, label = '', subset = null } = {}) {
   if (!deckId && !kind && deckIds.length === 1) deckId = deckIds[0];
-  setLaunch({ deckIds, deckId, kind, days, cardIds, includeSuspended, spread, label });
+  setLaunch({ deckIds, deckId, kind, days, cardIds, includeSuspended, spread, label, subset });
   navGo(deckId ? `#/review/${encodeURIComponent(deckId)}` : '#/review');
 }
 // A short name for what a session covers (its decks and kind), to tell whether starting again means the same session.
 // No decks means all of them. `days` is how far ahead a "review ahead" or exam-prep session looks.
-export const scopeKey = (deckIds = [], kind = null, days = 3, cardIds = []) => `${kind || 'today'}:${[...deckIds].sort().join(',')}:${kind === 'ids' ? [...cardIds].join(',') : days}`;
+export const scopeKey = (deckIds = [], kind = null, days = 3, cardIds = [], subset = null) => `${kind || 'today'}${subset ? '-' + subset : ''}:${[...deckIds].sort().join(',')}:${kind === 'ids' ? [...cardIds].join(',') : days}`;
 export function takeLaunch() { const l = launch; launch = null; return l; }
 
 // Review tells Today when a session is in progress (so Today can offer "Resume").

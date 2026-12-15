@@ -76,7 +76,7 @@ export async function renderReview(el, deckId) {
       navReplace(launch.kind === 'prep' && launch.deckId ? `#/deck/${encodeURIComponent(launch.deckId)}` : '#/today');
       return;
     }
-    return start(el, data, c.cards, typing, launch.deckId, custom, scopeKey(launch.deckIds, launch.kind, launch.days, launch.cardIds));
+    return start(el, data, c.cards, typing, launch.deckId, custom, scopeKey(launch.deckIds, launch.kind, launch.days, launch.cardIds, launch.subset), custom ? null : launch.subset);
   }
   // No deck and nothing started: the home screen is Today.
   if (!deckId) { navReplace('#/today'); return; }
@@ -125,13 +125,16 @@ export async function renderReview(el, deckId) {
 
 // ---------- 2. session ----------
 // custom: optional { queue, waiting, label } for a Custom study session instead of today's cards.
-function start(el, data, cards, typing, deckId, custom = null, scope = '') {
+// subset: 'due' or 'new' keeps only that part of today's queue (the Due and New chips in Modern's deck lists).
+function start(el, data, cards, typing, deckId, custom = null, scope = '', subset = null) {
   // Decks with an exam: the final pass brings cards forward, and the reviews that add most on exam day come first.
   const now = Date.now();
   // The plan (caps) is Today's, made for the whole exam; only the order is this session's.
   const exam = custom ? null : examSchedule(data.decks, cards, data.statesById, now, (card, st, examStart) =>
     examGain(st, examStart, now, deckSchedulerOptions(data.settings, effectiveDeck(data.decks, card.deckId))), data.exam.caps, undefined, personalW20(data.settings));
-  const { queue, waiting } = custom || buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft, exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
+  const built = custom || buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft, exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
+  const queue = subset ? built.queue.filter(x => (x.kind === 'new') === (subset === 'new')) : built.queue;
+  const waiting = subset === 'new' ? [] : built.waiting;      // (cards waiting out a learning step are part of Due)
   R = {
     active: true, day: dayStart(), deckId, scope, typing, custom: custom?.label || null,
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor

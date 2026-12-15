@@ -129,7 +129,7 @@ async function paint(loaded) {
   st.setAttribute('aria-label', `${streak.days}-day streak${note}. ${tr.state === 'nothing' ? 'Nothing due today' : `${tr.done} of ${tr.total} cards today`}`);
   st.dataset.tip = `${streak.days}-day streak${note ? ' · ' + note.slice(2) : ''} · ${ringText}`;
   st.innerHTML = `${ring(tr.frac, 30, 3, icon('flame'))}
-    <span class="side-st"><b>${streak.days}-day streak${usedRecently ? icon('snow', 'side-snow') : ''}</b>${tr.state === 'nothing' ? `<span>${ringText}</span>` : ''}</span>`;
+    <span class="side-st"><b>${root.dataset.ui === 'modern' ? plural(streak.days, 'day') : `${streak.days}-day streak`}${usedRecently ? icon('snow', 'side-snow') : ''}</b>${tr.state === 'nothing' ? `<span>${ringText}</span>` : ''}</span>`;
   await drawSync();
 }
 
@@ -206,11 +206,33 @@ function placeNav() {
   focused?.focus({ preventScroll: true });
 }
 
+// Modern's top bar reads left to right: the four sections and Settings, then Add cards, sync, Help, light/dark and the streak. The tab key follows the
+// DOM, so on a desktop in Modern the links are moved into that order, and put back (the sidebar's order) in Original and on phones.
+function arrangeNav() {
+  const nav = document.querySelector('nav.tabs');
+  if (!nav) return;
+  const q = sel => nav.querySelector(sel);
+  const [add, tabs, foot, tools, set] = [q('.side-add'), q('.tabs-in'), q('#sideFoot'), q('.side-tools'), q('#sideSet')];
+  const [streak, sync, help, mode, collapse] = ['#sideStreak', '#sideSync', '#sideHelp', '#sideMode', '#sideCollapse'].map(q);
+  const focused = nav.contains(document.activeElement) ? document.activeElement : null;      // moving a node drops focus
+  if (DESKTOP.matches && root.dataset.ui === 'modern') {
+    tabs.append(set);
+    foot.replaceChildren(add, sync, help, mode, streak, tools);
+    tools.replaceChildren(collapse);
+  } else {
+    nav.prepend(add);
+    tabs.querySelector('#sideSet')?.remove();
+    tools.replaceChildren(help, set, mode, collapse);
+    foot.replaceChildren(streak, sync, tools);
+  }
+  focused?.focus({ preventScroll: true });
+}
+
 // ---------- tooltips for the rail (names are hidden there) ----------
 let tip = null;
 function hideTip() { if (tip) tip.hidden = true; }
 function showTip(el) {
-  if (!railOn() || !DESKTOP.matches || !el.dataset.tip) return;
+  if (!railOn() || !DESKTOP.matches || !el.dataset.tip || root.dataset.ui === 'modern') return;      // (Modern has a top bar, no rail)
   tip ||= Object.assign(document.createElement('div'), { className: 'side-tip', hidden: true });
   if (!tip.isConnected) { tip.setAttribute('aria-hidden', 'true'); document.body.append(tip); }     // the links already carry their names
   tip.textContent = el.dataset.tip;
@@ -226,9 +248,11 @@ export function initSidebar() {
   if (!nav) return;
   for (const t of nav.querySelectorAll('.tab')) t.dataset.tip ||= t.textContent.trim();
   placeNav();
+  arrangeNav();
+  addEventListener('themechange', () => { arrangeNav(); if (DESKTOP.matches) drawSidebar(); });      // (the streak reads "5 days" in Modern, "5-day streak" in Original)
   drawModeButton();
   drawRailButton();
-  DESKTOP.addEventListener('change', () => { placeNav(); hideTip(); if (DESKTOP.matches) drawSidebar(); });
+  DESKTOP.addEventListener('change', () => { placeNav(); arrangeNav(); hideTip(); if (DESKTOP.matches) drawSidebar(); });
 
   $('sideMode').addEventListener('click', () => toggleMode());
   addEventListener('themechange', drawModeButton);

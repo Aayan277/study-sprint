@@ -14,7 +14,8 @@ import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
 import { extraNewToday, NEW } from './queue.js';
 import { subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
-import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML } from './ui.js';
+import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
+import { dueForecast } from './stats-calc.js';
 import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { drawCard as drawInstallCard } from './install.js';
 import { drawWhatsNew } from './whats-new.js';
@@ -38,7 +39,7 @@ export async function startStudy(spec = {}) {
   const r = live.resume;
   const going = r && r.day === dayStart() && r.version === db.scheduleVersion() ? r : null;
   if (!going) return launchStudy(spec);
-  if (going.scope === scopeKey(spec.deckIds, spec.kind, spec.days, spec.cardIds)) { navGo(`#/review${going.deckId ? '/' + encodeURIComponent(going.deckId) : ''}`); return; }
+  if (going.scope === scopeKey(spec.deckIds, spec.kind, spec.days, spec.cardIds, spec.subset)) { navGo(`#/review${going.deckId ? '/' + encodeURIComponent(going.deckId) : ''}`); return; }
   openSheet(`
     <h2 id="sheetTitle">Start over?</h2>
     <p>You have a session in progress (${plural(going.left, 'card')} left). Starting a new one replaces it: your answers so far are saved, but you'll lose this session's undo.</p>
@@ -81,6 +82,8 @@ export async function renderToday(el) {
   let chosen = data.settings.reviewDecks.filter(id => allIds.includes(id));
   let typing = data.settings.reviewTyping;
   const top = data.decks.filter(d => !data.depth.get(d.id));       // courses: decks not inside another deck
+  const modern = document.documentElement.dataset.ui === 'modern';  // Modern (Beta) lays Today out in two columns: queue and decks, then progress, forecast and exams
+  let fc = null, fcSel = null;                                      // Modern's 7-day forecast (drawn by draw), and the day whose decks are listed
 
   // ----- the screen -----
   const draw = () => {
@@ -91,16 +94,87 @@ export async function renderToday(el) {
     const resume = live.resume && live.resume.day === dayStart() && live.resume.version === db.scheduleVersion() ? live.resume : null;
     const exams = data.decks.map(deck => ({ deck, info: examInfo(deck) })).filter(e => e.info).sort((a, b) => a.info.daysLeft - b.info.daysLeft).slice(0, 3);
     const noExam = coursesWithoutExam();
+    const resumeHTML = resume ? `<div class="resume">
+        <span>${icon('clock')} Session in progress · ${plural(resume.left, 'card')} left</span>
+        <a class="btn small primary" id="resumeBtn" href="#/review${resume.deckId ? '/' + encodeURIComponent(resume.deckId) : ''}">Resume</a></div>` : '';
+    const examsHTML = exams.length ? `
+      <section class="section" aria-labelledby="exTitle">
+        <h2 id="exTitle">Upcoming exams</h2>
+        <div class="exams">${exams.map(({ deck, info }) => `
+          <div class="exam-row" style="--deck:${esc(deck.color)}">
+            <div class="exam-link"><span class="exam-name">${esc(deckPath(data.decks, deck.id))}</span><span class="${badgeClass(info)}${info.daysLeft > 3 && info.daysLeft <= 14 ? ' near' : ''}">${esc(countdown(info))}</span></div>
+            <button class="btn ghost small" type="button" data-prep="${esc(deck.id)}" aria-label="Exam prep for ${esc(deckPath(data.decks, deck.id))}" title="${esc(deckPath(data.decks, deck.id))}"></button>
+            ${newPlanHTML(deck, info, info.daysLeft <= MOCK_DAYS ? `<button class="btn ghost small" type="button" data-mock="${esc(deck.id)}">Take a mock exam</button>` : '')}
+          </div>`).join('')}</div>
+      </section>` : '';
+    const addExamHTML = noExam.length ? `
+      <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : '';
+    // ----- Modern: the queue leads, the decks table under it; progress, forecast and exams in the side column -----
+    const modernBody = () => {
+      const ids = chosen.length ? chosen : allIds;
+      const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
+      const mins = tr.state === 'todo' ? minutesText(c.total, cardMs, c.fresh, learnSteps(c.cards)) : '';
+      const hero = tr.state === 'todo' ? `
+          <span class="eyebrow">Study queue</span>
+          <b class="th-big">${plural(c.total, 'card')} to study</b>
+          <span class="th-sub"><b data-count="due">${c.due.toLocaleString('en')}</b> due · <b data-count="new">${c.fresh.toLocaleString('en')}</b> new</span>
+          <span class="th-time">${icon('clock')} ${esc(mins.replace(/^about/, 'About'))} · ${plural(pickedDecks.length, 'deck')}</span>
+          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start · ${mins} · ${plural(c.total, 'card')}">${icon('play')} Start · ${mins}</button></div>`
+        : `
+          <span class="eyebrow">Study queue</span>
+          <b class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</b>
+          <div class="th-done">
+            <p>Nothing is due right now. ${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
+            <button class="btn ghost th-extra" type="button" id="customLink">Extra study</button></div>`;
+      const progress = `
+        <section class="card mt-progress" aria-labelledby="mtProgT">
+          <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
+          <div class="mt-prog-main">
+            ${ring(tr.frac, 96, 9, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
+            <div class="mt-prog-text">
+              <b>${tr.state === 'nothing' ? 'Nothing due today' : `${tr.done.toLocaleString('en')} <span>of ${tr.total.toLocaleString('en')}</span>`}</b>
+              <span>${tr.state === 'todo' ? `${plural(c.total, 'card')} to go` : tr.state === 'done' ? 'Done for today' : 'Streak is safe'}</span>
+            </div>
+          </div>
+          ${streakHTML(streak, { button: true })}
+          ${weekDotsHTML(streak.week)}
+        </section>`;
+      const deckTable = `
+        <section class="card mt-decks" aria-labelledby="tdTitle">
+          <div class="mt-card-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
+          <div class="mt-thead" aria-hidden="true"><span>Deck</span><span>Due</span><span>New</span><span></span></div>
+          ${top.map(mDeckRow).join('')}
+        </section>`;
+      return `
+      ${resumeHTML}
+      <div class="mt-grid">
+        <div class="mt-main">
+          <section class="today-hero mt-hero" aria-label="Today's work">${hero}
+          </section>
+          ${rescueHTML()}
+          <div id="whatsNewSlot"></div>
+          <div id="ownNoticeSlot"></div>
+          <div id="installSlot"></div>
+          <div id="remindSlot"></div>
+          ${chosen.length ? `<p class="note filtered">Showing ${chosen.length} of ${plural(allIds.length, 'deck')}. <button class="link" type="button" id="allDecksBtn">Show all</button></p>` : ''}
+          ${deckTable}
+        </div>
+        <aside class="mt-side" aria-label="Progress, forecast and exams">
+          ${progress}
+          ${forecastHTML()}
+          ${exams.length || noExam.length ? `<div class="today-side">${examsHTML}${addExamHTML}</div>` : ''}
+        </aside>
+      </div>`;
+    };
+
     el.innerHTML = `
       <div class="screen-head">
-        <div><h1>Today</h1></div>
+        <div><h1>Today</h1>${modern ? `<span class="sh-sub">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</span>` : ''}</div>
         ${data.decks.length ? `<div class="head-actions"><button class="btn ghost small" type="button" id="optBtn">${icon('sliders')} Options</button></div>` : ''}
       </div>
       ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: top.filter(d => d.id !== 'sample').length === 1 ? top.filter(d => d.id !== 'sample')[0].id : '' })
-      : `
-      ${resume ? `<div class="resume">
-        <span>${icon('clock')} Session in progress · ${plural(resume.left, 'card')} left</span>
-        <a class="btn small primary" id="resumeBtn" href="#/review${resume.deckId ? '/' + encodeURIComponent(resume.deckId) : ''}">Resume</a></div>` : ''}
+      : modern ? modernBody() : `
+      ${resumeHTML}
       <section class="today-hero" aria-label="Today's work">
         <div class="th-main">
           ${ring(tr.frac, 84, 8, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
@@ -123,24 +197,14 @@ export async function renderToday(el) {
       <div id="installSlot"></div>
       <div id="remindSlot"></div>
       ${chosen.length ? `<p class="note filtered">Showing ${chosen.length} of ${plural(allIds.length, 'deck')}. <button class="link" type="button" id="allDecksBtn">Show all</button></p>` : ''}
-      ${exams.length || noExam.length ? '<div class="today-side">' : ''}${exams.length ? `
-      <section class="section" aria-labelledby="exTitle">
-        <h2 id="exTitle">Upcoming exams</h2>
-        <div class="exams">${exams.map(({ deck, info }) => `
-          <div class="exam-row" style="--deck:${esc(deck.color)}">
-            <div class="exam-link"><span class="exam-name">${esc(deckPath(data.decks, deck.id))}</span><span class="${badgeClass(info)}${info.daysLeft > 3 && info.daysLeft <= 14 ? ' near' : ''}">${esc(countdown(info))}</span></div>
-            <button class="btn ghost small" type="button" data-prep="${esc(deck.id)}" aria-label="Exam prep for ${esc(deckPath(data.decks, deck.id))}" title="${esc(deckPath(data.decks, deck.id))}"></button>
-            ${newPlanHTML(deck, info, info.daysLeft <= MOCK_DAYS ? `<button class="btn ghost small" type="button" data-mock="${esc(deck.id)}">Take a mock exam</button>` : '')}
-          </div>`).join('')}</div>
-      </section>` : ''}
-      ${noExam.length ? `
-      <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : ''}${exams.length || noExam.length ? '</div>' : ''}
+      ${exams.length || noExam.length ? '<div class="today-side">' : ''}${examsHTML}
+      ${addExamHTML}${exams.length || noExam.length ? '</div>' : ''}
       <section class="section" aria-labelledby="tdTitle">
         <div class="sec-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
         <div class="tdecks">${top.map(d => deckRow(d, new Set(exams.map(e => e.deck.id)))).join('')}</div>
       </section>`}`;
     wire(c);
-    if (tr.state === 'nothing') el.querySelector('.today-hero .ring')?.classList.add('is-full');    // calm, no "you did it" pop when there was nothing to do
+    if (tr.state === 'nothing') el.querySelector('.today-hero .ring, .mt-progress .ring')?.classList.add('is-full');    // calm, no "you did it" pop when there was nothing to do
     else fx.goalRing(el, tr.n, tr.of);
     // One card at a time: what's new (once after an update) goes first, the install and reminder cards wait for the next visit.
     // (Own's note about the scheduler is next in line: it is not drawn, or marked as seen, on a visit that shows what's new.)
@@ -273,6 +337,68 @@ export async function renderToday(el) {
       : `<a class="tdeck done" href="#/deck/${esc(deck.id)}" style="--deck:${esc(deck.color)}" aria-label="${esc(deck.name)}: all done. Open deck">${inner}</a>`;
   };
 
+  // Modern: one course as a table row. The name opens the deck; the Due and New chips start just that part of the deck's session
+  // (the same cards the counts say); the round button studies the lot. A course with no cards offers Add cards.
+  const mDeckRow = deck => {
+    const c = countFor(data, [deck.id]);
+    const inside = subtreeIds(data.decks, deck.id);
+    const size = data.allCards.filter(x => inside.has(x.deckId)).length;
+    const chip = (kind, n) => n
+      ? `<button class="md-chip ${kind}" type="button" data-start="${esc(deck.id)}" data-subset="${kind}" aria-label="Study ${esc(deck.name)}: ${n.toLocaleString('en')} ${kind === 'due' ? 'due' : 'new'} ${n === 1 ? 'card' : 'cards'}"><b>${n.toLocaleString('en')}</b></button>`
+      : `<span class="md-zero" role="img" aria-label="${esc(deck.name)}: no ${kind === 'due' ? 'due' : 'new'} cards">–</span>`;
+    const name = `<a class="md-name" href="#/deck/${esc(deck.id)}"><span class="md-title">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span>` : ''}${esc(deck.name)}</span>
+      <span class="md-meta">${size ? esc(plural(size, 'card')) : 'No cards yet'}</span></a>`;
+    if (!size) return `<div class="mt-row tdeck empty" style="--deck:${esc(deck.color)}">${name}
+      <span class="mt-act"><a class="btn ghost small" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span></div>`;
+    return `<div class="mt-row tdeck${c.total ? '' : ' done'}" style="--deck:${esc(deck.color)}">${name}
+      <span class="md-cell">${chip('due', c.due)}</span><span class="md-cell">${chip('new', c.fresh)}</span>
+      <span class="mt-act">${c.total
+        ? `<button class="md-play" type="button" data-start="${esc(deck.id)}" aria-label="Study ${esc(deck.name)}: ${plural(c.total, 'card')}" title="Study ${plural(c.total, 'card')}">${icon('play')}</button>`
+        : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}</span></div>`;
+  };
+
+  // Modern: cards due on each of the next 7 days (the same dueForecast as Stats: today includes anything overdue, before daily limits),
+  // and per course (a course counts its subdecks) for the day that is clicked.
+  const forecastHTML = () => {
+    const now = Date.now();
+    const byId = new Map(data.decks.map(d => [d.id, d]));
+    const rootOf = id => { let d = byId.get(id); while (d?.parentId && byId.has(d.parentId)) d = byId.get(d.parentId); return d?.id; };
+    const statesBy = new Map();
+    for (const card of data.cards) {
+      const st = data.statesById.get(card.id), root = rootOf(card.deckId);
+      if (st && root) (statesBy.get(root) || statesBy.set(root, []).get(root)).push(st);
+    }
+    const days = dueForecast([].concat(...statesBy.values()), now);
+    const perDeck = top.map(d => ({ deck: d, days: dueForecast(statesBy.get(d.id) || [], now) }));
+    fc = { days, perDeck, cardMs };
+    const total = days.reduce((n, d) => n + d.count, 0), max = Math.max(1, ...days.map(d => d.count));
+    const label = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short' });
+    const full = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    fc.full = full;
+    return `
+        <section class="card mt-forecast" aria-labelledby="mtFcT">
+          <div class="mt-card-head"><h2 id="mtFcT">Review forecast</h2></div>
+          <p class="mf-sub">${total ? `${plural(total, 'card')} due over the next 7 days` : 'Nothing due in the next 7 days'}</p>
+          <div class="mf-chart" role="group" aria-label="Cards due on each of the next 7 days. Pick a day to see its decks.">
+            ${days.map((d, i) => `<button class="mf-day" type="button" data-fday="${i}" aria-pressed="false" aria-label="${esc(full(i))}: ${plural(d.count, 'card')} due">
+              <span class="mf-n" aria-hidden="true">${d.count}</span><span class="mf-col" aria-hidden="true" style="--h:${(d.count / max).toFixed(3)}"></span><span class="mf-l" aria-hidden="true">${esc(label(i))}</span></button>`).join('')}
+          </div>
+          <div class="mf-detail" id="mfDetail"></div>
+        </section>`;
+  };
+  // The line under the chart: tomorrow, or the picked day with its decks.
+  const drawForecastDetail = () => {
+    const box = $('mfDetail');
+    if (!box || !fc) return;
+    const i = fcSel ?? 1, d = fc.days[i];
+    el.querySelectorAll('[data-fday]').forEach(b => b.setAttribute('aria-pressed', String(fcSel !== null && +b.dataset.fday === fcSel)));
+    const when = fcSel === null ? 'Tomorrow' : fc.full(i);
+    const time = d.count ? ` · ${esc(minutesText(d.count, fc.cardMs))}` : '';
+    const rows = fcSel === null ? [] : fc.perDeck.map(x => ({ deck: x.deck, n: x.days[i].count })).filter(x => x.n);
+    box.innerHTML = `<div class="mf-line">${icon('clock')}<span>${esc(when)}</span><b>${plural(d.count, 'card')}${time}</b></div>
+      ${fcSel === null ? '' : rows.length ? `<ul class="mf-decks">${rows.sort((a, b) => b.n - a.n).map(x => `<li style="--deck:${esc(x.deck.color)}"><a href="#/deck/${esc(x.deck.id)}">${esc(x.deck.name)}</a><b>${x.n.toLocaleString('en')}</b></li>`).join('')}</ul>` : '<p class="mf-none">No decks have cards due that day.</p>'}`;
+  };
+
   const wire = c => {
     wireEmptyStart(el);
     $('customLink')?.addEventListener('click', () => openCustomStudy());
@@ -293,7 +419,10 @@ export async function renderToday(el) {
     // The streak opens "Your streak": the freeze, the last 7 days and planned days off (loaded when first needed).
     $('streakBtn')?.addEventListener('click', async () => (await import('./streak-sheet.js')).openStreakSheet({ onChange: () => renderToday(el), returnFocus: 'streakBtn' }));
     $('allDecksBtn')?.addEventListener('click', () => { chosen = []; db.setSetting('reviewDecks', chosen); draw(); });
-    el.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.start], deckId: b.dataset.start })));
+    el.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.start], deckId: b.dataset.start, ...(b.dataset.subset ? { subset: b.dataset.subset } : {}) })));
+    el.querySelectorAll('[data-fday]').forEach(b => b.addEventListener('click', () => { fcSel = fcSel === +b.dataset.fday ? null : +b.dataset.fday; drawForecastDetail(); }));
+    drawForecastDetail();
+    $('mfDetail')?.setAttribute('aria-live', 'polite');      // announce only the day a person picks, not the first line
     el.querySelectorAll('[data-setnew]').forEach(b => b.addEventListener('click', () => askSetNew(b.dataset.setnew)));
     $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], () => renderToday(el), { choices: ids }); });
     el.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.prep], deckId: b.dataset.prep, kind: 'prep' })));
