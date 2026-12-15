@@ -1,0 +1,31 @@
+.trial{display:none}
+.studying:has(.reader) .trial{display:flex;align-items:center;justify-content:center;gap:6px;height:51px;border-bottom:1px solid #2b3244;background:#0c101be0}
+.trial button,.trial a,.trial span{font-size:13px;font-weight:520;color:#aeb9d1;padding:7px 12px;border-radius:7px;text-decoration:none}
+.trial b{font-weight:760}.trial span{font-weight:650;color:#919db5}
+.trial button[aria-pressed=true]{background:#302c54;color:#d3c9ff;box-shadow:inset 0 0 0 1px #61578c}
+.trial a:hover,.trial button:hover{color:white;background:#252c3c}
+#side{border:1px solid #353d51;margin-left:14px}
+.studying:has(.reader) article{height:100dvh;padding-block:clamp(13px,3.3vh,45px);gap:clamp(18px,3vh,34px)}
+.controls{height:clamp(68px,9.6vh,84px);align-items:center}
+.controls button.grade{height:100%;border-radius:13px;background:linear-gradient(#ffffff05,transparent),#1a2233;border:1px solid #3a435a;box-shadow:inset 0 1px #ffffff09,0 3px 0 #090d1a,0 9px 20px #080a1424}
+.grade .gradeIcon{background:color-mix(in srgb,var(--tone) 12%,transparent);color:var(--tone)}
+.grade .gradeText small{color:#a8b5cd}
+.controls button.flip{justify-self:center;height:58px;width:min(100%,440px);border-radius:13px;background:linear-gradient(180deg,#4f4681,#423a6e);border:1px solid #7568ae;box-shadow:inset 0 1px #ffffff12,0 3px 0 #272343,0 6px 14px #05071833;font-size:16px;font-weight:585;letter-spacing:-.12px;color:#f5f3ff}
+.flip kbd{font-size:12px;border-color:#d4ccff4a;color:#ddd7ff;background:#0c10201f;right:18px}
+[data-variant=B] .controls button.flip{background:linear-gradient(#242840,#20243a);border:1px solid #575580;width:100%;height:55px;color:#d2caff;box-shadow:inset 0 1px #ffffff08,0 2px 4px #07081755;border-radius:10px}
+[data-variant=B] .controls .grade{border-radius:10px;justify-content:center;gap:9px;background:#181f2f;box-shadow:inset 0 -2px color-mix(in srgb,var(--tone) 55%,transparent)}
+[data-variant=B] .gradeIcon{display:none}
+[data-variant=B] .gradeText{text-align:center;font-size:17px;color:var(--tone);gap:3px}
+[data-variant=C] .controls button.flip{background:#38365c;color:#e3ddff;border-color:#67618d;width:260px;height:50px;border-radius:30px;box-shadow:inset 0 1px #ffffff0c,0 3px 8px #05071944;gap:16px}
+[data-variant=C] .flip kbd{position:static;transform:none;margin:0}
+[data-variant=C] .controls:has(.grade){gap:0;padding:5px;background:#1a2132;box-shadow:inset 0 0 0 1px #364157,0 4px 10px #07091240;border-radius:15px}
+[data-variant=C] .controls .grade{background:transparent;border:none;box-shadow:none;border-radius:10px;justify-content:center;gap:12px;padding:0}
+[data-variant=C] .controls .grade+.grade:before{content:'';position:absolute;left:0;width:1px;height:52%;background:#374057}
+[data-variant=C] .gradeIcon{background:none;width:auto}
+[data-variant=C] .gradeText{display:flex;align-items:baseline;gap:10px;font-size:16px}
+[data-variant=C] .grade kbd{display:none}
+.controls button.flip:hover{filter:brightness(1.18)}
+body .controls button.grade:hover:not(.waiting){border-color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,#192134);transform:translateY(-1px)}
+.controls button.grade:active{transform:translateY(1px)!important}
+@media(max-width:850px){.trial span{display:none}.trial button,.trial a{font-size:12px;padding:7px 6px}.trial button{gap:5px}[data-variant=C] .gradeText{display:grid;gap:2px;text-align:center}#side{margin-left:0}}
+@media(max-width:610px){.trial button:not(#side){font-size:0;gap:0;padding:7px 12px}.trial b{font-size:13px}.trial{gap:3px}.controls .gradeIcon{display:none}.controls .gradeText{font-size:15px!important}.controls .gradeText small{font-size:12px}.studying:has(.reader) article{padding-block:12px 16px}.controls button.flip{max-width:90%}}
