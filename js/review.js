@@ -830,21 +830,21 @@ async function answer(el, rating) {
     const requeued = (next.state === LEARNING || next.state === RELEARNING) && next.due <= dayEnd(now);
     if (requeued) addWaiting(R.waiting, { card: item.card, kind: 'learn', due: next.due });
     // Forgotten too many times? It becomes a leech: tagged, and suspended unless Settings says tag only.
-    let cardBefore = null, leeched = false;
+    let cardBefore = null, leeched = false, dropped = false;
     if (next.lapses > (prev?.lapses || 0) && isNewLeechCounted(prev?.lapses || 0, next.lapses, await db.getCardLogs(id), R.leech.threshold)) {
       cardBefore = item.card;
       const leech = markLeech(item.card, R.leech.action);
       const inStep2 = R.version === db.scheduleVersion();
       await db.saveCards([leech]);
       if (inStep2) R.version = db.scheduleVersion();
-      if (leech.suspended) dropFromSession(id); else replaceInSession(leech);
+      if (leech.suspended) { dropFromSession(id); dropped = true; } else replaceInSession(leech);
       leeched = true;
       toast(leech.suspended ? 'Leech: suspended. You can fix it at the end of the session.' : 'Leech: tagged “leech”. You can fix it at the end of the session.');
     }
     const spent = Math.min(now - R.shownAt, MAX_CARD_MS);
     R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched });
     R.answered.add(id);
-    R.grades.set(id, [...(R.grades.get(id) || []), rating]);
+    if (!dropped) R.grades.set(id, [...(R.grades.get(id) || []), rating]);      // (a suspended leech is out of the session: nothing to retry)
     if (leeched) R.leeches.push(id);
     R.stats.reviewed++; R.stats.spent += spent;
     if (rating === Rating.Again) R.stats.again++;
@@ -1109,6 +1109,7 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('dialog.occ-view[open], dialog.occ-ed[open]')) return;      // the zoom viewer and the box editor have their own keys
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('.gl-pop')) return;      // a glossary popover has its own keys (Escape, Space and Enter close it)
+  if (e.key === ' ' && e.target.closest?.('.rv-back [tabindex="0"]')) return;      // a focused scroll pane (Modern's split card): Space scrolls it, it doesn't reveal or rate
   const inInput = e.target.matches('input, textarea, select');
   if (e.key === 'Escape' && e.target.id === 'typeIn') { e.preventDefault(); e.target.blur(); return; }      // out of the answer box: the single keys work again
   const onButton = onControl(e, 'flash');   // Enter or Space on a focused button should press that button, not flip or rate

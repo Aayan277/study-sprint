@@ -187,6 +187,9 @@ for (const [label, vp, mobile] of [['1440x900', { width: 1440, height: 900 }, fa
   ok(await p.$eval('#flash', c => !c.classList.contains('split')), 'resize: stacked at 820');
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(400);
   ok(await p.$eval('#flash', c => c.classList.contains('split')), 'resize: side by side again at 1280');
+  // Space on a focused scroll pane scrolls it: it does not rate the card
+  await p.focus('.rv-back .flash-ans[tabindex="0"]'); await p.keyboard.press('Space'); await p.waitForTimeout(200);
+  ok(await p.locator('.rate').count() > 0 && await p.locator('#showBtn').count() === 0 && await p.$eval('.rv-back .flash-ans', e => e.scrollTop > 0), 'Space in a focused answer pane scrolls it and does not rate the card');
   // a short card never splits
   await p.context().close();
   const q = await open('modern');
@@ -248,6 +251,20 @@ for (const [label, vp, mobile] of [['1440x900', { width: 1440, height: 900 }, fa
   if (await p.locator('#showBtn').count()) { await p.focus('#flash'); await p.keyboard.press('@'); }
   await p.waitForSelector('.fin');
   ok(await p.locator('#retryBtn').count() === 0, 'Again, then the card is suspended mid-session: there is no Retry difficult cards button');
+  await p.context().close();
+}
+
+{
+  // a leech that Again suspends mid-session is out of the session: it is not offered for retry
+  const p = await open('modern');
+  await p.evaluate(async () => { const db = await import('./js/db.js'); const now = Date.now();
+    await db.addDeckWithCards({ id: 'lc', name: 'Leech', color: '#3E63DD', created: 3 }, [{ id: 'lc0', deckId: 'lc', front: 'Leechy', back: 'Answer', tags: [], created: 1 }]);
+    await db.setSetting('leechThreshold', 1); await db.setSetting('leechAction', 'suspend');
+    await db.putMany('cardStates', [{ cardId: 'lc0', due: now - 86400000, stability: 5, difficulty: 5, elapsedDays: 3, scheduledDays: 5, learningSteps: 0, reps: 9, lapses: 0, state: 2, lastReview: now - 5 * 86400000 }]); });
+  await p.goto(APP + '#/review/lc'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('1');
+  await p.waitForSelector('.fin');
+  ok(await p.locator('#retryBtn').count() === 0, 'Again on a card that becomes a suspended leech: there is no Retry difficult cards button');
   await p.context().close();
 }
 

@@ -34,6 +34,17 @@ import { backupNote } from './backup-nudge.js';
 import { leftOutNote, notDownloadedLine, estimateBytes } from './lazy-media.js';
 import { contactHTML, legalLinksHTML } from './legal.js';
 import { helpLink } from './help.js';
+
+// The "?" beside Shuffle cards exists only in Modern (in Original the row is hidden, and a hidden link would measure 0x0), so it is added or
+// removed when the style changes while Settings is open.
+const shuffleHelp = () => document.documentElement.dataset.ui === 'modern' ? ' ' + helpLink('shuffle', '?', 'About Shuffle cards') : '';
+addEventListener('themechange', () => {
+  const lbl = document.getElementById('shuffleLbl'); if (!lbl) return;
+  const has = !!lbl.parentElement.querySelector('.help-link');
+  if (has === !!shuffleHelp()) return;
+  if (has) lbl.parentElement.querySelectorAll('.help-link').forEach(a => a.remove());
+  else lbl.insertAdjacentHTML('afterend', shuffleHelp());
+});
 import { LEARN_ORDERS, cleanLearnOrder } from './queue.js';
 
 
@@ -123,7 +134,7 @@ export async function renderSettings(el) {
         <div><b>Reviews per day</b></div>
         <input id="rpd" class="num-box" type="number" inputmode="numeric" min="1" max="9999" placeholder="No limit" value="${Number.isFinite(app.settings.reviewLimit) ? app.settings.reviewLimit : ''}" aria-label="Reviews per day (blank for no limit)">
       </div>
-      <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b>${document.documentElement.dataset.ui === 'modern' ? ' ' + helpLink('shuffle', '?', 'About Shuffle cards') : ''}</span>
+      <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b>${shuffleHelp()}</span>
         <input id="shuffleCards" aria-labelledby="shuffleLbl" type="checkbox" class="switch" ${app.settings.shuffleCards === true ? 'checked' : ''}></label>
       <label class="adv-row switch-row m-only" id="showIntervalsRow" hidden><span><b>Show review intervals</b></span>
         <input id="showIntervals" type="checkbox" class="switch" ${app.settings.showIntervals !== false ? 'checked' : ''}></label>

@@ -362,7 +362,7 @@ export async function renderToday(el) {
   const forecastHTML = () => {
     const now = Date.now();
     const byId = new Map(data.decks.map(d => [d.id, d]));
-    const rootOf = id => { let d = byId.get(id); while (d?.parentId && byId.has(d.parentId)) d = byId.get(d.parentId); return d?.id; };
+    const rootOf = id => ancestors(data.decks, id, byId).pop()?.id;
     const statesBy = new Map();
     for (const card of data.cards) {
       const st = data.statesById.get(card.id), root = rootOf(card.deckId);
