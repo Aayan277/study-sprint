@@ -19,7 +19,7 @@
    Foundation only: layouts are still the app's own (later steps move them). Contrast uses the fixed palette from
    docs/design/v10/experiments-design.md (primary button gradient #7560e1 to #5a3bcf for white text at 4.5:1). */
 
-/* ===============================================================
+/* ======================================================================
    1. Font and shared tokens
    ====================================================================== */
 /* DM Sans is © The DM Sans Project Authors, SIL Open Font License 1.1 (fonts/OFL-dm-sans.txt). One variable file, Latin only:
@@ -1398,7 +1398,6 @@ html[data-ui="modern"] main[data-route="play"] .pl-panel .select{min-height:var(
   html[data-ui="modern"] main[data-route="play"] .mode-ex{margin-top:10px;padding-top:10px}
 }
 /* === V10-PLAY end === */
-=======
 /* === V10-DIALOGS start === */
 /* Dialogs (New deck, Add card, Edit card, the quick-edit drawer). Every rule starts with dialog#sheet.sheet: the id beats the route-scoped rules above, so no !important.
    Radius 17px, padding 28px, inputs 46px, one footer pattern (right-aligned, content-sized). */
