@@ -161,7 +161,9 @@ export async function mountBrowser(box, { deckId, onChange = () => {}, filter, d
   };
   // "3 selected" and what the Select all button will do (select everything shown, or clear if that's already selected).
   const selCount = () => {
-    $('brSel').textContent = `${B.selected.size} selected`;
+    // Modern: selected cards a filter or search is hiding still count, and the bar says how many are out of sight.
+    const off = document.documentElement.dataset.ui === 'modern' && B.selected.size ? (vis => [...B.selected].filter(id => !vis.has(id)).length)(new Set(B.visible.map(x => x.card.id))) : 0;
+    $('brSel').textContent = `${B.selected.size} selected${off ? ` · ${off} hidden by the filter` : ''}`;
     $('brAll').textContent = B.visible.length && B.visible.every(x => B.selected.has(x.card.id)) ? 'Clear' : 'Select all';
   };
 
@@ -1056,6 +1058,7 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
   // A deck with subdecks asks which one (starting with the deck itself).
   const choices = deckChoices(decks, deckId ? subtreeIds(decks, deckId) : null);
   const kind = prefill ? 'basic' : lastKind();
+  const modern = document.documentElement.dataset.ui === 'modern';      // Modern: "Save & add another" (the way Add always worked) and "Save card" (adds, then closes)
   const addParts = basicParts('ac', { frontPh: 'e.g. Mitosis', backPh: 'e.g. Division into two identical cells' });
   openSheet(`
     <h2 id="sheetTitle">${prefill ? 'Add a comparison card' : 'Add a card'}</h2>
@@ -1073,13 +1076,14 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
       <p class="err" id="acErr" role="alert" hidden></p>
       <div class="sheet-actions">
         <p class="ac-why" id="acWhy" aria-live="polite"></p>
-        <button class="btn ghost" type="button" id="acDone">Close</button>
-        <button class="btn primary" type="submit" aria-disabled="true" aria-describedby="acWhy">Add card</button>
+        ${modern ? `<button class="btn ghost" type="submit" id="acAnother" aria-disabled="true" aria-describedby="acWhy">Save &amp; add another</button>
+        <button class="btn primary" type="submit" id="acSave" aria-disabled="true" aria-describedby="acWhy">Save card</button>` : `<button class="btn ghost" type="button" id="acDone">Close</button>
+        <button class="btn primary" type="submit" aria-disabled="true" aria-describedby="acWhy">Add card</button>`}
       </div>
-    </form>`, { side: true });
+    </form>`, { side: !modern });      // (Modern: Add card is V10's centred dialog; the card panel still docks beside the list)
   (kind === 'occlusion' ? $('acOccChoose') : $(kind === 'cloze' ? 'acText' : 'acFront')).focus();
   if (prefill) { setCardText('acFront', prefill.front || ''); setCardText('acBack', prefill.back || ''); $('acBack').focus(); }
-  $('acDone').addEventListener('click', askClose);        // Close with a typed card not added asks "Discard changes?" (as do ×, Back and Esc)
+  $('acDone')?.addEventListener('click', askClose);        // Close with a typed card not added asks "Discard changes?" (as do ×, Back and Esc)
   wireRevSwitch('ac', $('acForm'));
   wireTypeIn('ac', $('acForm'), { kind: () => readKind('ac'), deckDefault: () => !!effectiveDeck(decks, $('acDeck')?.value || target)?.typeAnswers, answer: () => readBack('ac'), both: () => !!$('acRevOn')?.checked });
   let typed = formSnapshot($('acForm'), { textOnly: true });
@@ -1136,6 +1140,7 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
     } finally { adding = false; }
     if (prefill) { closeSheet(); toast('Comparison card added'); refresh(); prefill.onAdded?.(); return; }
     try { localStorage.setItem(LAST_ADD_DECK, deck); } catch { /* fine without */ }
+    if (e.submitter?.id === 'acSave') { closeSheet(); toast(kindNow === 'basic' && !pairAdded ? 'Card added' : `Added ${plural(count, 'card')}`); refresh(); return; }      // Modern's Save card
     // Stay open for the next card, like Anki.
     $('acErr').hidden = true;
     if (kindNow === 'occlusion') { resetOcclusion('ac'); $('acOccChoose').focus(); }

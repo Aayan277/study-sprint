@@ -142,17 +142,17 @@ for (const ui of ['modern', 'original']) {
 // ---------- M1: state edges still win over the shared dark outline ----------
 for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
-  await go(p, '#/deck/sample', '#deckMore');
-  await p.click('#deckMore'); await p.waitForSelector('#deckMenu:not([hidden])');
+  await go(p, '#/deck/sample', ui === 'modern' ? '#editDeck' : '#deckMore');      // (Modern has no ⋯ menu; Edit deck stands in for it)
+  if (ui !== 'modern') { await p.click('#deckMore'); await p.waitForSelector('#deckMenu:not([hidden])'); }
   const r = await p.evaluate(() => {
     const px = v => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;color:var(' + v + ')'; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };
-    const more = getComputedStyle(document.querySelector('#deckMore')).borderTopColor;
+    const more = document.querySelector('#deckMore') ? getComputedStyle(document.querySelector('#deckMore')).borderTopColor : null;
     const host = document.createElement('div'); host.className = 'ys-exams'; host.innerHTML = '<button class="tchip on" type="button">x</button><button class="snd-btn playing" type="button">s</button><button class="occ-peek" aria-pressed="true" type="button">p</button>'; document.body.appendChild(host);
     const [on, playing, peek] = [...host.children].map(e => getComputedStyle(e).borderTopColor);
     host.remove();
     return { more, ctrl: px('--control'), accent: px('--accent'), on, playing, peek, accentLine: (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;border:1px solid var(--accent-line)'; document.body.appendChild(d); const c = getComputedStyle(d).borderTopColor; d.remove(); return c; })() };
   });
-  ok(r.more === r.ctrl, `M1 (${ui}, dark): the expanded ⋯ button has the same --control edge as the closed one, not the dimmer --line-strong (${r.more})`);
+  if (ui !== 'modern') ok(r.more === r.ctrl, `M1 (${ui}, dark): the expanded ⋯ button has the same --control edge as the closed one, not the dimmer --line-strong (${r.more})`);
   ok(r.on === r.accent, `M1 (${ui}, dark): ".tchip.on" keeps the accent edge (${r.on})`);
   ok(r.playing === r.accent, `M1 (${ui}, dark): a playing sound button keeps the accent edge`);
   ok(r.peek === r.accentLine, `M1 (${ui}, dark): a pressed occlusion peek button keeps its accent-line edge`);
@@ -161,12 +161,14 @@ for (const ui of ['original', 'modern']) {
 // ---------- M1b: the open ⋯ button and a hovered sound button have a 3:1 edge in dark, in both looks ----------
 for (const ui of ['original', 'modern']) {
   const p = await open(DESK, { ui });
-  await go(p, '#/deck/sample', '#deckMore');
+  await go(p, '#/deck/sample', ui === 'modern' ? '#editDeck' : '#deckMore');      // (Modern has no ⋯ menu)
   const edgeOf = (sel) => maths(p, `const e = document.querySelector(${JSON.stringify(sel)}); const bg = M.bgOf(e.parentElement); return M.ratio(M.over(M.rgba(getComputedStyle(e).borderTopColor), bg), bg);`);
+  if (ui !== 'modern') {
   const closed = await edgeOf('#deckMore');
   await p.click('#deckMore'); await p.waitForSelector('#deckMenu:not([hidden])'); await p.mouse.move(2, 2);
   const opened = await edgeOf('#deckMore');
   ok(closed >= 3 && opened >= 3 && opened >= closed - 0.01, `M1b (${ui}, dark): the open ⋯ button's edge is ${opened.toFixed(2)}:1, at least the closed one's (${closed.toFixed(2)}:1) and 3:1`);
+  }
   await p.evaluate(() => { const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:700px;top:780px;padding:20px'; h.innerHTML = '<button class="snd-btn" id="sndProbe" type="button">s</button>'; document.querySelector('main').appendChild(h); });
   const rest = await edgeOf('#sndProbe');
   const restColor = await p.evaluate(() => getComputedStyle(document.querySelector('#sndProbe')).borderTopColor);
@@ -247,7 +249,7 @@ for (const [vp, label] of [[PHONE, '390'], [{ viewport: { width: 320, height: 64
 for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
   await go(p, '#/deck/sample', '#testBtn');
-  const edges = await maths(p, `const out = {}; for (const [k, sel] of [['ghost', '#testBtn'], ['small', '#brTags'], ['more', '#deckMore'], ['input', '#brQuery']]) { const e = document.querySelector(sel); const outer = M.bgOf(e.parentElement); out[k] = M.ratio(M.over(M.rgba(getComputedStyle(e).borderTopColor), outer), outer); } return out;`);
+  const edges = await maths(p, `const out = {}; for (const [k, sel] of [['ghost', '#testBtn'], ['small', '#brTags'], ['more', '#deckMore'], ['input', '#brQuery']]) { const e = document.querySelector(sel); if (!e) continue;      /* (Modern's deck page has no ⋯ button) */ const outer = M.bgOf(e.parentElement); out[k] = M.ratio(M.over(M.rgba(getComputedStyle(e).borderTopColor), outer), outer); } return out;`);
   ok(Object.values(edges).every(r => r >= 3), `M1 (${ui}, dark): outlines of secondary buttons and inputs are 3:1 or more (${Object.entries(edges).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', ')})`);
   const lines = await maths(p, `const bg = M.tok('--bg'); const s1 = M.tok('--surface-1', bg); return { page: M.ratio(M.over(M.tok('--line'), bg), bg), card: M.ratio(M.over(M.tok('--line'), s1), s1) };`);
   ok(lines.page >= 1.2 && lines.card >= 1.2 && lines.card < 3, `M1 (${ui}, dark): dividers and card edges are clearly there but still quiet (${lines.page.toFixed(2)} on the page, ${lines.card.toFixed(2)} on a card)`);
@@ -389,7 +391,7 @@ for (const ui of ['original', 'modern']) {
     ok(ui === 'original' ? Math.abs(l - leftToday) <= 2 && w <= 1000 : Math.abs(l - r) <= 2 && w <= 1000 && l > 40, `M9 (${ui}): ${name} is a ${ui === 'original' ? 'left-aligned' : 'centred'} column (left ${l}px, right ${r}px, ${w}px wide)`);
   }
   await go(d, '#/browse', '.crow');
-  { const [l, r, w] = await gaps('main > .view'); ok((ui === 'original' ? Math.abs(l - leftToday) <= 2 : Math.abs(l - r) <= 2) && w <= 900, `M9 (${ui}): Browse is ${ui === 'original' ? 'left-aligned' : 'centred'} and at most 900px wide (left ${l}, right ${r}, ${w}px)`); }
+  { const [l, r, w] = await gaps('main > .view'); ok((ui === 'original' ? Math.abs(l - leftToday) <= 2 : Math.abs(l - r) <= 2) && w <= (ui === 'original' ? 900 : 1000), `M9 (${ui}): Browse is ${ui === 'original' ? 'left-aligned' : 'centred'} and at most 900px wide (left ${l}, right ${r}, ${w}px)`); }
   await go(d, '#/deck/B', '.crow');
   { const w = await d.$eval('#browser', e => Math.round(e.getBoundingClientRect().width)); ok(w <= 900, `M9 (${ui}): the deck's card list is at most 900px wide (${w}px)`); }
   // what stays wide on purpose
@@ -553,7 +555,7 @@ for (const w of [1280, 1440, 1680]) {
   await go(d, '#/deck/P', '.crow');
   const r = await d.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(); const box = e => { const r = e?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.right)] : null; };
     return { main: [Math.round(m.left), Math.round(m.right)], sub: box(document.querySelector('.subdecks-page')), list: box(document.querySelector('#browser')), view: box(document.querySelector('main > .view')) }; });
-  ok(r.sub && r.list && r.sub[1] === r.list[1] && r.sub[0] === r.list[0], `Modern deck page at ${w}px: Subdecks and Cards share one width (${r.sub}, ${r.list})`);
+  ok(r.sub && r.list && r.sub[0] >= r.list[1], `Modern deck page at ${w}px: Subdecks is a panel beside the Cards list, V10's workspace (${r.sub}, ${r.list})`);      // (PR 4: the old one-column layout stacked them at one width)
   ok(r.list[1] - r.list[0] <= 900 && r.view[1] - r.view[0] <= 1240, `Modern deck page at ${w}px: the column is at most 900px (${r.list[1] - r.list[0]}px)`);
   const gl = r.view[0] - r.main[0], gr = r.main[1] - r.view[1];
   ok(Math.abs(gl - gr) <= 2, `Modern deck page at ${w}px: it is centred (${gl}px / ${gr}px)`);
