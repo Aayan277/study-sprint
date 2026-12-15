@@ -995,8 +995,7 @@ html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .bulkb
   background:var(--surface-3);border:1px solid var(--m-focus);border-radius:var(--r-lg);box-shadow:0 12px 32px rgb(0 0 0 / .35)}
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .bulkbar #brSel{font-size:var(--m-fs-body);font-weight:var(--m-w-strong);color:var(--text)}
 @media (max-width:1023.98px){html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .bulkbar{bottom:calc(64px + env(safe-area-inset-bottom,0px))}}
-@media (max-width:1199.98px){html[data-ui="modern"] main[data-route="browse"] > .view{max-width:none}}
-@media (min-width:1200px){html[data-ui="modern"] main[data-route="browse"] > .view{max-width:1000px}}
+html[data-ui="modern"] main[data-route="browse"] > .view{max-width:1000px}
 @media (max-width:520px){html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-head,html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-controls,html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-count,html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-hint{padding-left:var(--s-4);padding-right:var(--s-4)}html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .crow-btn{padding-left:var(--s-4);padding-right:var(--s-4)}}
 
 /* ---------- dialogs opened from a deck's page or Browse: Add card, Deck options, Export, the sheets Tools opens ---------- */

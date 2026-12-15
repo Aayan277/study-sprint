@@ -344,6 +344,40 @@ for (const [label, vp, mobile] of [['1440x900', { width: 1440, height: 900 }, fa
   await p.context().close();
 }
 
+// ------------------------------------------------------------------ the outcome row, the studied count and Undo agree after a suspension
+{
+  const stat = async p => ({ n: await p.$eval('.fin-sub', e => +e.textContent.match(/(\d+) card/)[1]), o: await p.$$eval('.fin-outcome .v', els => els.map(e => +e.textContent)) });   // [Remembered, Difficult, Forgotten]
+  const seed = (p, threshold) => p.evaluate(async threshold => { const db = await import('./js/db.js'); const now = Date.now();
+    await db.addDeckWithCards({ id: 'ob', name: 'Outcome', color: '#3E63DD', created: 3 }, [0, 1].map(i => ({ id: 'ob' + i, deckId: 'ob', front: 'Outcome ' + i, back: 'Answer', tags: [], created: i })));
+    await db.setSetting('leechThreshold', threshold); await db.setSetting('leechAction', 'suspend');
+    await db.putMany('cardStates', [0, 1].map(i => ({ cardId: 'ob' + i, due: now - 86400000 + i, stability: 5, difficulty: 5, elapsedDays: 3, scheduledDays: 5, learningSteps: 0, reps: 9, lapses: 0, state: 2, lastReview: now - 5 * 86400000 }))); }, threshold);
+  // a leech that is suspended counts as studied and forgotten; Undo then takes it back out of both
+  let p = await open('modern'); await seed(p, 1);
+  await p.goto(APP + '#/review/ob'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('1');       // Again: a leech, suspended
+  await p.waitForFunction(() => !document.querySelector('.rate')); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('3');
+  await p.waitForSelector('.fin');
+  let r = await stat(p);
+  ok(r.n === 2 && r.o.join() === '1,0,1', `a suspended leech is studied and forgotten: ${r.n} cards, outcomes ${r.o}`);
+  await p.click('#undoLast'); await p.waitForSelector('#showBtn'); await p.click('#endBtn'); await p.waitForSelector('.fin');
+  r = await stat(p);
+  ok(r.n === 1 && r.o.join() === '0,0,1', `after Undo of the last answer, the leech still counts: ${r.n} card, outcomes ${r.o}`);
+  await p.context().close();
+  // an answered card that is suspended by hand keeps its answer in both
+  p = await open('modern'); await seed(p, 8);
+  await p.goto(APP + '#/review/ob'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('1');       // Again (relearning, comes back)
+  await p.waitForFunction(() => !document.querySelector('.rate')); await p.waitForSelector('#showBtn');
+  const t = await p.$eval('.flash-front', e => e.textContent.trim());
+  if (t === 'Outcome 0') { await p.keyboard.press('@'); } else { await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('3'); await p.waitForSelector('#showBtn, .fin'); if (await p.locator('#showBtn').count()) await p.keyboard.press('@'); }
+  await p.waitForSelector('.fin');
+  r = await stat(p);
+  ok(r.o.reduce((a, b) => a + b, 0) === r.n, `outcomes add up to the cards studied after a manual suspension (${r.n} cards, outcomes ${r.o})`);
+  ok(await p.locator('#retryBtn').count() === 0 || !(await p.$eval('#retryBtn', b => b.textContent)).includes('· 2'), 'the retry count leaves out the suspended card');
+  await p.context().close();
+}
+
 // ------------------------------------------------------------------ the same grades and schedules as Original
 async function session(ui) {
   const p = await open(ui);
