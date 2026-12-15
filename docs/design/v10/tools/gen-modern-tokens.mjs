@@ -16,17 +16,17 @@ const mix = (a, b, t) => '#' + [0, 1, 2].map(i => Math.round(rgb(a)[i] * (1 - t)
 
 // Fixed surfaces per mode (the same for every skin: V10 keeps its navy, only the accents turn)
 const SURF = {
-  dark:  { s2: '#222b3d', s3: '#2c3750', sunk: '#101624', control: '#707d99', lineStrong: '#364156', scrim: 'rgb(5 8 20 / .68)',
+  dark:  { hair: '#303a4e', track: '#303c52', grid: '#344056', s2: '#222b3d', s3: '#2c3750', sunk: '#101624', control: '#707d99', lineStrong: '#364156', scrim: 'rgb(5 8 20 / .68)',
            hi: 'rgb(255 255 255 / .04)', onRole: '#0A0C12', pat: 'rgb(255 255 255 / .3)', tint: .16, line: .36, rt: .13, rl: .36,
            e1: 'inset 0 1px 0 rgb(255 255 255 / .03),0 0 0 1px #303a50,0 2px 3px rgb(0 0 0 / .2)',
            e2: 'inset 0 1px 0 rgb(255 255 255 / .03),0 0 0 1px #303a50,0 8px 20px rgb(0 0 0 / .133),0 2px 3px rgb(0 0 0 / .2)',
            e3: 'inset 0 1px 0 rgb(255 255 255 / .03),0 0 0 1px #303a50,0 18px 44px -14px rgb(0 0 0 / .6)' },
-  oled:  { s1: '#0e1119', s2: '#171b26', s3: '#222838', sunk: '#06080d', control: '#6c7893', lineStrong: '#2c3548', scrim: 'rgb(0 0 0 / .78)',
+  oled:  { hair: '#262e40', track: '#2a3345', grid: '#2a3345', s1: '#0e1119', s2: '#171b26', s3: '#222838', sunk: '#06080d', control: '#6c7893', lineStrong: '#2c3548', scrim: 'rgb(0 0 0 / .78)',
            hi: 'rgb(255 255 255 / .04)', onRole: '#0A0C12', pat: 'rgb(255 255 255 / .3)', tint: .16, line: .36, rt: .13, rl: .36,
            e1: 'inset 0 1px 0 rgb(255 255 255 / .03),0 0 0 1px #262e40',
            e2: 'inset 0 1px 0 rgb(255 255 255 / .03),0 0 0 1px #262e40,0 8px 20px rgb(0 0 0 / .4)',
            e3: 'inset 0 1px 0 rgb(255 255 255 / .03),0 0 0 1px #262e40,0 18px 44px -14px rgb(0 0 0 / .8)' },
-  light: { s2: '#f1eefb', s3: '#ebe7f8', sunk: '#efecf9', control: '#7a7496', lineStrong: '#d3cbec', scrim: 'rgb(23 19 46 / .45)',
+  light: { hair: '#ddd7ef', track: '#d9d3ee', grid: '#e2ddf2', s2: '#f1eefb', s3: '#ebe7f8', sunk: '#efecf9', control: '#7a7496', lineStrong: '#d3cbec', scrim: 'rgb(23 19 46 / .45)',
            hi: 'rgb(255 255 255 / .7)', onRole: '#FFFFFF', pat: 'rgb(0 0 0 / .22)', tint: .10, line: .35, rt: .08, rl: .34,
            e1: '0 1px 2px rgb(23 19 46 / .05),0 0 0 1px #d6cfee',
            e2: '0 6px 16px -4px rgb(23 19 46 / .10),0 0 0 1px #d6cfee',
@@ -75,6 +75,7 @@ function block(skin, mode) {
     'nav-active': hexOf(t.navActive), 'nav-active-bg': cssv(t.navActiveBg), 'nav-text': hexOf(t.navText),
     'bar-a': hexOf(t.barA), 'bar-b': hexOf(t.barB), 'ring-fg': hexOf(t.ringFg), 'ring-track': hexOf(t.ringTrack),
     'answer-text': hexOf(t.answerText), tag: hexOf(t.tag), focus: hexOf(t.focus),
+    hair: S.hair, track: S.track, grid: S.grid, 'shadow-panel': S.e2,
     exam: hexOf(t.exam), streak: mode === 'light' ? '#8f5300' : '#ffd197'
   };
   for (const [k, val] of Object.entries(m)) add('--m-' + k, val);
