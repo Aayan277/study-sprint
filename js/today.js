@@ -13,7 +13,7 @@ import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak,
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
 import { extraNewToday, NEW } from './queue.js';
-import { subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
+import { chainMap, summariesByDeck, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
 import { dueForecast } from './stats-calc.js';
 import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
@@ -83,6 +83,16 @@ export async function renderToday(el) {
   let typing = data.settings.reviewTyping;
   const top = data.decks.filter(d => !data.depth.get(d.id));       // courses: decks not inside another deck
   const modern = document.documentElement.dataset.ui === 'modern';  // Modern (Beta) lays Today out in two columns: queue and decks, then progress, forecast and exams
+  // Share Decks' levels and parent rollup. Due/New still come from the limited study queue.
+  let mastery;
+  if (modern) {
+    const { cardLevel } = await import('./decks.js');
+    if (!el.isConnected) return;
+    mastery = summariesByDeck(data.decks, data.allCards, chainMap(data.decks), {
+      levelOf: card => cardLevel(data.statesById.get(card.id)),
+      hiddenOf: () => false, dueOf: () => false  // unused for mastery
+    });
+  }
   let fc = null, fcSel = null;                                      // Modern's 7-day forecast (drawn by draw), and the day whose decks are listed
 
   // ----- the screen -----
@@ -111,46 +121,41 @@ export async function renderToday(el) {
       <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : '';
     // ----- Modern: the queue leads, the decks table under it; progress, forecast and exams in the side column -----
     const modernBody = () => {
-      const ids = chosen.length ? chosen : allIds;
       const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
       const mins = tr.state === 'todo' ? minutesText(c.total, cardMs, c.fresh, learnSteps(c.cards)) : '';
       const hero = tr.state === 'todo' ? `
           <span class="eyebrow">Study queue</span>
-          <b class="th-big">${plural(c.total, 'card')} to study</b>
+          <h2 class="th-big">${plural(c.total, 'card')} to study</h2>
           <span class="th-sub"><b data-count="due">${c.due.toLocaleString('en')}</b> due · <b data-count="new">${c.fresh.toLocaleString('en')}</b> new</span>
           <span class="th-time">${icon('clock')} ${esc(mins.replace(/^about/, 'About'))} · ${plural(pickedDecks.length, 'deck')}</span>
-          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start · ${mins} · ${plural(c.total, 'card')}">${icon('play')} Start · ${mins}</button></div>`
+          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">${icon('play')} Start studying</button></div>`
         : `
           <span class="eyebrow">Study queue</span>
-          <b class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</b>
+          <h2 class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
           <div class="th-done">
-            <p>Nothing is due right now. ${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
+            <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
             <button class="btn ghost th-extra" type="button" id="customLink">Extra study</button></div>`;
       const progress = `
         <section class="card mt-progress" aria-labelledby="mtProgT">
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
           <div class="mt-prog-main">
-            ${ring(tr.frac, 96, 9, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
-            <div class="mt-prog-text">
-              <b>${tr.state === 'nothing' ? 'Nothing due today' : `${tr.done.toLocaleString('en')} <span>of ${tr.total.toLocaleString('en')}</span>`}</b>
-              <span>${tr.state === 'todo' ? `${plural(c.total, 'card')} to go` : tr.state === 'done' ? 'Done for today' : 'Streak is safe'}</span>
-            </div>
+            ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
+            <div class="mt-prog-text">${streakHTML(streak, { button: true })}</div>
           </div>
-          ${streakHTML(streak, { button: true })}
           ${weekDotsHTML(streak.week)}
         </section>`;
       const deckTable = `
         <section class="card mt-decks" aria-labelledby="tdTitle">
           <div class="mt-card-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
-          <div class="mt-thead" aria-hidden="true"><span>Deck</span><span>Due</span><span>New</span><span></span></div>
+          <div class="mt-thead" aria-hidden="true"><span>Deck</span><span>Due</span><span>New</span><span>Mastery</span><span></span></div>
           ${top.map(mDeckRow).join('')}
         </section>`;
       return `
       ${resumeHTML}
       <div class="mt-grid">
+        <section class="today-hero mt-hero" aria-label="Today's work">${hero}</section>
+        ${progress}
         <div class="mt-main">
-          <section class="today-hero mt-hero" aria-label="Today's work">${hero}
-          </section>
           ${rescueHTML()}
           <div id="whatsNewSlot"></div>
           <div id="ownNoticeSlot"></div>
@@ -159,8 +164,7 @@ export async function renderToday(el) {
           ${chosen.length ? `<p class="note filtered">Showing ${chosen.length} of ${plural(allIds.length, 'deck')}. <button class="link" type="button" id="allDecksBtn">Show all</button></p>` : ''}
           ${deckTable}
         </div>
-        <aside class="mt-side" aria-label="Progress, forecast and exams">
-          ${progress}
+        <aside class="mt-side" aria-label="Forecast and exams">
           ${forecastHTML()}
           ${exams.length || noExam.length ? `<div class="today-side">${examsHTML}${addExamHTML}</div>` : ''}
         </aside>
@@ -341,8 +345,8 @@ export async function renderToday(el) {
   // (the same cards the counts say); the round button studies the lot. A course with no cards offers Add cards.
   const mDeckRow = deck => {
     const c = countFor(data, [deck.id]);
-    const inside = subtreeIds(data.decks, deck.id);
-    const size = data.allCards.filter(x => inside.has(x.deckId)).length;
+    const { total: size, young, mature } = mastery.get(deck.id);
+    const learned = size ? Math.round((young + mature) / size * 100) : 0;
     const chip = (kind, n) => n
       ? `<button class="md-chip ${kind}" type="button" data-start="${esc(deck.id)}" data-subset="${kind}" aria-label="Study ${esc(deck.name)}: ${n.toLocaleString('en')} ${kind === 'due' ? 'due' : 'new'} ${n === 1 ? 'card' : 'cards'}"><b>${n.toLocaleString('en')}</b></button>`
       : `<span class="md-zero" role="img" aria-label="${esc(deck.name)}: no ${kind === 'due' ? 'due' : 'new'} cards">–</span>`;
@@ -352,6 +356,9 @@ export async function renderToday(el) {
       <span class="mt-act"><a class="btn ghost small" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span></div>`;
     return `<div class="mt-row tdeck${c.total ? '' : ' done'}" style="--deck:${esc(deck.color)}">${name}
       <span class="md-cell">${chip('due', c.due)}</span><span class="md-cell">${chip('new', c.fresh)}</span>
+      <span class="md-cell md-mast" role="img" aria-label="${esc(deck.name)}: ${learned}% mastered">
+        <span class="md-bar"><i style="width:${learned}%"></i></span><b>${learned}%</b>
+      </span>
       <span class="mt-act">${c.total
         ? `<button class="md-play" type="button" data-start="${esc(deck.id)}" aria-label="Study ${esc(deck.name)}: ${plural(c.total, 'card')}" title="Study ${plural(c.total, 'card')}">${icon('play')}</button>`
         : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}</span></div>`;
