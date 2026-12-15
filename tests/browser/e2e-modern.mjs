@@ -295,10 +295,11 @@ async function focusRing(page, sel, what) {
 // Each scene: set the page up, then it is shot and audited. `data` says which seed it needs.
 const SCENES = [
   { n: 'today', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.tdeck'); } },
-  { n: 'collapsed', desktop: true, run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#sideCollapse'); await p.click('#sideCollapse'); await p.waitForFunction(() => document.documentElement.dataset.rail === 'on'); await p.$eval('#sideCollapse', b => b.blur()); },
+  // (Modern has a top bar, no sidebar and no rail: a collapsed-sidebar choice saved on this device from Original must not break it)
+  { n: 'rail-ignored', desktop: true, run: async p => { await p.evaluate(() => localStorage.setItem('study-sprint-rail', '1')); await p.reload(); await p.waitForSelector('.tdeck'); },
     after: async p => { await p.evaluate(() => localStorage.setItem('study-sprint-rail', '0')); await p.reload(); await p.waitForSelector('.tdeck'); await p.waitForFunction(() => document.documentElement.dataset.rail !== 'on'); } },
-  { n: 'focus-today', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.tdeck'); await focusRing(p, '.tdeck', 'a Today deck row'); } },
-  { n: 'focus-decks', run: async p => { await p.goto(URL + '#/decks'); await p.waitForSelector('.deck'); await focusRing(p, '.decks .deck-open, .decks .deck-go', 'a Decks row'); } },
+  { n: 'focus-today', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.tdeck'); await focusRing(p, '.tdeck .md-name', 'a Today deck row'); } },
+  { n: 'focus-decks', run: async p => { await p.goto(URL + '#/decks'); await p.waitForSelector('.deck'); await focusRing(p, '.mdecks .md-name', 'a Decks row'); } },
   { n: 'focus-exam', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.exam-row'); await focusRing(p, '.exams a, .exams button', 'an exam row'); } },
   { n: 'done', data: 'done', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.th-done'); } },
   { n: 'today-sheet', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#addExamBtn'); await p.click('#addExamBtn'); await p.waitForSelector('dialog[open]'); }, after: p => p.keyboard.press('Escape') },

@@ -416,10 +416,21 @@ test('launchStudy hands over the options for an ids session, and the scope names
   globalThis.location = { hash: '' };
   launchStudy({ kind: 'ids', cardIds: ['a', 'b'], includeSuspended: true, spread: true, label: 'Tag: step' });
   assert.equal(globalThis.location.hash, '#/review');
-  assert.deepEqual(takeLaunch(), { deckIds: [], deckId: undefined, kind: 'ids', days: 3, cardIds: ['a', 'b'], includeSuspended: true, spread: true, label: 'Tag: step' });
+  assert.deepEqual(takeLaunch(), { deckIds: [], deckId: undefined, kind: 'ids', days: 3, cardIds: ['a', 'b'], includeSuspended: true, spread: true, label: 'Tag: step', subset: null });
   assert.equal(takeLaunch(), null);
   assert.notEqual(scopeKey([], 'ids', 3, ['a', 'b']), scopeKey([], 'ids', 3, ['a', 'c']));
   delete globalThis.location;
+});
+
+test('a Due or New chip session has its own scope, and Original scopes are unchanged', async () => {
+  const { launchStudy, takeLaunch } = await import('../js/study-data.js');
+  globalThis.location = { hash: '' };
+  launchStudy({ deckIds: ['d1'], subset: 'new' });
+  assert.equal(takeLaunch().subset, 'new');
+  delete globalThis.location;
+  assert.equal(scopeKey(['d1']), 'today:d1:3');
+  assert.equal(scopeKey(['d1'], null, 3, [], 'due'), 'today-due:d1:3');
+  assert.notEqual(scopeKey(['d1'], null, 3, [], 'due'), scopeKey(['d1'], null, 3, [], 'new'));
 });
 
 test('ring: a card answered today that is now suspended still counts as done, even in its learning steps', () => {

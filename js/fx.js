@@ -123,7 +123,7 @@ export function countUp(el, ms = 650, delay = 0, from = 0) {
 // Fills from the value last shown today to the value now (not from empty on every visit), counts the number along,
 // and when today is done turns green with a halo and a check that pops.
 export const goalRing = safe('goalRing', (view, answered, goal) => {
-  const ring = view.querySelector('.today-hero .ring');
+  const ring = view.querySelector('.today-hero .ring, .mt-progress .ring');
   if (!ring) return;
   const fg = ring.querySelector('.ring-fg');
   const frac = goal ? Math.min(1, answered / goal) : 0;

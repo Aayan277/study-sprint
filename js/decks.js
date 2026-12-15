@@ -111,6 +111,7 @@ const savedSort = () => { try { const v = localStorage.getItem(SORT_KEY); return
 
 export async function renderLibrary(el) {
   const today = await loadAll(), list = loadDecks(today);
+  const modern = document.documentElement.dataset.ui === 'modern';      // Modern draws one table-style list (the Compact deck list setting is for Original)
   const compact = today.settings.compactDecks !== false;
   const leeches = today.allCards.filter(c => (c.tags || []).includes('leech')).length;      // cards you keep forgetting, waiting for a fix
   const top = list.filter(x => x.depth === 0);            // counts already include subdecks
@@ -170,6 +171,44 @@ export async function renderLibrary(el) {
     </details>`;
   };
   const matches = (item, q) => `${item.deck.name} ${item.deck.course || ''}`.toLowerCase().includes(q);
+  // Modern (Beta): a table row per deck, subdecks underneath it (folded until opened: remembered on this device). The chevron is only on a deck
+  // that really has subdecks, the name opens the deck, and the Due and New chips start just that part of today's session. Zero is a quiet dash.
+  const mchip = (deck, kind, n) => n
+    ? `<button class="md-chip ${kind}" type="button" data-study="${esc(deck.id)}" data-subset="${kind}" aria-label="Study ${esc(deck.name)}: ${n.toLocaleString('en')} ${kind === 'due' ? 'due' : 'new'} ${n === 1 ? 'card' : 'cards'}"><b>${n.toLocaleString('en')}</b></button>`
+    : `<span class="md-zero" role="img" aria-label="${esc(deck.name)}: no ${kind === 'due' ? 'due' : 'new'} cards">–</span>`;
+  const mrow = (item, q = '', showAll = false) => {
+    const { deck, stats, depth } = item, c = cnt(deck.id), go = c.total;
+    const selfHit = showAll || !q || matches(item, q);
+    const hit = k => matches(k, q) || view.hits?.get(k.deck.id) || inside(list, k.deck.id).some(x => matches(x, q) || view.hits?.get(x.deck.id));
+    const kids = inside(list, deck.id).filter(k => k.depth === depth + 1 && (selfHit || hit(k)));
+    const open = q ? true : foldOpen('deck-' + deck.id);
+    const learned = stats.total ? Math.round((stats.young + stats.mature) / stats.total * 100) : 0;
+    const info = examInfo(deck), hits = view.hits?.get(deck.id);
+    const meta = stats.total
+      ? [plural(stats.total, 'card'), kids.length ? plural(kids.length, 'subdeck') : ''].filter(Boolean).map(esc).join(' · ')
+      : 'No cards yet';
+    return `<div class="md-node deck" data-depth="${depth}">
+      <div class="md-row" style="--deck:${esc(deck.color)};--depth:${depth}">
+        ${kids.length ? `<button class="md-tw" type="button" data-mfold="${esc(deck.id)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} subdecks of ${esc(deck.name)}">${icon('chevron')}</button>` : '<span class="md-tw-gap" aria-hidden="true"></span>'}
+        <button class="md-name" type="button" data-open="${esc(deck.id)}">
+          <span class="md-title">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span>` : ''}${esc(deck.name)}</span>
+          <span class="md-meta">${meta}${info ? ` · <span class="${badgeNear(info)}">${esc(countdown(info))}</span>` : ''}${hits ? ` · <span class="hit"><b>${hits.toLocaleString('en')}</b> matching</span>` : ''}</span>
+        </button>
+        <span class="md-cell md-due-c">${stats.total ? mchip(deck, 'due', c.due) : ''}</span>
+        <span class="md-cell md-new-c">${stats.total ? mchip(deck, 'new', c.fresh) : ''}</span>
+        <span class="md-cell md-mast">${stats.total ? `<span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${learned}% mastered"><i style="width:${learned}%"></i></span><b aria-hidden="true">${learned}%</b>` : ''}</span>
+        <span class="md-acts">
+          <button class="md-ib" type="button" data-edit="${esc(deck.id)}" aria-label="Edit ${esc(deck.name)}">${icon('more')}</button>
+          <a class="md-ib" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')}</a>
+          ${!stats.total ? '<span class="md-ib-gap" aria-hidden="true"></span>'
+            : go ? `<button class="md-play" type="button" data-study="${esc(deck.id)}" aria-label="Study ${esc(deck.name)}: ${plural(go, 'card')}" title="Study ${plural(go, 'card')}">${icon('play')}</button>`
+              : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}
+        </span>
+      </div>
+      ${kids.length ? `<div class="md-kids"${open ? '' : ' hidden'}${q ? ' data-forced' : ''}>${kids.map(k => mrow(k, q, selfHit)).join('')}</div>` : ''}
+    </div>`;
+  };
+
   // The courses to show, in the chosen order (the numbers are today's: the same ones Today and the play button use).
   const shown = () => {
     const q = view.query.trim().toLowerCase();
@@ -182,18 +221,19 @@ export async function renderLibrary(el) {
       az: (a, b) => a.deck.name.localeCompare(b.deck.name, undefined, { sensitivity: 'base', numeric: true })
     }[view.sort];
     const rows = top.filter(x => !q || matches(x, q) || view.hits?.get(x.deck.id) || inside(list, x.deck.id).some(k => matches(k, q)));
-    return { q, rows: compact ? rows.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(a => a[0]) : rows };
+    return { q, rows: compact || modern ? rows.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(a => a[0]) : rows };
   };
 
   el.innerHTML = `
     <div class="screen-head">
-      <div><h1>Decks</h1></div>
+      <div><h1>Decks</h1>${modern && list.length ? `<span class="sh-sub">${plural(list.length, 'deck')} · ${plural(sum('total'), 'card')}</span>` : ''}</div>
       <div class="head-actions">
-        <a class="btn ghost small" href="#/import">Import</a>
-        <button class="btn primary small" type="button" id="newDeck">+ New deck</button>
+        <a class="btn ghost small" href="#/import">${modern ? icon('upload') + ' ' : ''}Import</a>
+        <button class="btn primary small" type="button" id="newDeck">${modern ? icon('plus') + ' New deck' : '+ New deck'}</button>
       </div>
     </div>
-    ${compact ? (list.length ? `<div class="deck-tools">
+    ${compact || modern ? (list.length ? `<div class="deck-tools">
+      ${modern ? `<div class="md-links"><a class="link" href="#/browse">${icon('layers')} Browse cards</a>${leeches ? `<a class="link" href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</div>` : ''}
       <label class="deck-search">${icon('search')}<input id="deckSearch" type="search" placeholder="Search ${plural(list.length, 'deck')}" aria-label="Search decks" autocomplete="off"></label>
       <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
     </div>` : '') : `<div class="dsum" aria-label="All decks">
@@ -202,9 +242,9 @@ export async function renderLibrary(el) {
       <span><b class="mono">${sum('total').toLocaleString('en')}</b> cards</span>
       <a class="link" href="#/today">Today ${icon('chevron')}</a>
     </div>`}
-    ${list.length ? `<div class="decks${compact ? ' compact' : ''}" id="deckGrid"></div><p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
+    ${list.length ? `<div class="${modern ? 'mdecks' : 'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div><p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
     : emptyStartHTML()}
-    ${list.length ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
+    ${list.length && !modern ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
   `;
 
   // The tiles are drawn from the search text and the sort, so both just redraw this part.
@@ -213,7 +253,7 @@ export async function renderLibrary(el) {
     if (!grid?.isConnected) return;
     const { q, rows } = shown();
     const firstDue = view.sort === 'due' ? rows.find(x => cnt(x.deck.id).total) : null;
-    grid.innerHTML = rows.map(x => tile(x, q, x === firstDue)).join('');
+    grid.innerHTML = modern ? (rows.length ? '<div class="md-head" aria-hidden="true"><span></span><span>Deck</span><span>Due</span><span>New</span><span>Mastery</span><span></span></div>' : '') + rows.map(x => mrow(x, q)).join('') : rows.map(x => tile(x, q, x === firstDue)).join('');
     const total = view.hits ? top.reduce((n, x) => n + (view.hits.get(x.deck.id) || 0), 0) : 0;
     const html = total ? `<button class="link" type="button" id="showHits">Show ${total.toLocaleString('en')} matching ${total === 1 ? 'card' : 'cards'}</button>` : '';
     if (hitsLive && hitsLive.dataset.src !== html) { hitsLive.dataset.src = html; hitsLive.innerHTML = html; }      // only when it changed, so sort clicks are not announced again
@@ -255,9 +295,16 @@ export async function renderLibrary(el) {
   }));
   // One listener for all the tiles, so redrawing them needs no re-wiring.
   grid?.addEventListener('click', e => {
-    const open = e.target.closest('[data-open]'), study = e.target.closest('[data-study]'), edit = e.target.closest('[data-edit]');
-    if (open) navGo(`#/deck/${open.dataset.open}`);
-    else if (study) startStudy({ deckIds: [study.dataset.study], deckId: study.dataset.study });
+    const open = e.target.closest('[data-open]'), study = e.target.closest('[data-study]'), edit = e.target.closest('[data-edit]'), tw = e.target.closest('[data-mfold]');
+    if (tw) {         // Modern: the chevron folds that deck's subdecks (remembered, unless a search forced them open)
+      const kids = tw.closest('.md-node').querySelector(':scope > .md-kids'), now = tw.getAttribute('aria-expanded') !== 'true';
+      kids.hidden = !now;
+      tw.setAttribute('aria-expanded', String(now));
+      tw.setAttribute('aria-label', `${now ? 'Hide' : 'Show'} subdecks of ${tw.getAttribute('aria-label').replace(/^(Show|Hide) subdecks of /, '')}`);
+      if (!('forced' in kids.dataset)) saveFold('deck-' + tw.dataset.mfold, now);
+    }
+    else if (open) navGo(`#/deck/${open.dataset.open}`);
+    else if (study) startStudy({ deckIds: [study.dataset.study], deckId: study.dataset.study, ...(study.dataset.subset ? { subset: study.dataset.subset } : {}) });
     else if (edit) openDeckEditor(list.find(x => x.deck.id === edit.dataset.edit).deck, () => renderLibrary(el));
   });
   // 'toggle' doesn't bubble, so it is caught on the way down. A fold the search opened is not remembered.

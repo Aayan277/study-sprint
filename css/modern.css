@@ -237,8 +237,287 @@ html[data-ui="modern"] :is(.tab,.icon-btn,.link,.chip span,.tchip,.deck-go,.tdec
 /* === SHELL-TODAY-DECKS start === */
 /* PR 2: top bar, Today, Decks list. Only that PR edits between these markers. */
 
+/* ---- Shared by Today and Decks: the page heading, count chips, round buttons ---- */
+html[data-ui="modern"] .sh-sub{font-size:.875rem;font-weight:400;color:var(--text-2);letter-spacing:0}
+html[data-ui="modern"] .screen-head > div:has(> .sh-sub){display:flex;flex-wrap:wrap;align-items:center;row-gap:4px}
+html[data-ui="modern"] .screen-head > div:has(> .sh-sub) .sh-sub{margin-left:8px;padding-left:19px;border-left:1px solid var(--line-strong);line-height:1.5}
+html[data-ui="modern"] main:is([data-route="today"],[data-route="decks"]) .screen-head{margin:0 0 22px;min-height:62px}
+html[data-ui="modern"] main:is([data-route="today"],[data-route="decks"]) .head-actions .btn.small{min-height:40px;padding:0 16px;border-radius:var(--r-md);font-size:.875rem;display:inline-flex;align-items:center;gap:8px}
+html[data-ui="modern"] main:is([data-route="today"],[data-route="decks"]) .head-actions .btn .ico{width:16px;height:16px}
 
+/* a Due or New count that starts that part of the session: soft violet and mint; zero is a quiet dash */
+html[data-ui="modern"] .md-chip{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;min-width:48px;min-height:33px;padding:5px 10px;border-radius:var(--r-md);
+  font:730 1rem/1 var(--f-num);font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color var(--t-fast),box-shadow var(--t-fast)}
+html[data-ui="modern"] .md-chip.due{background:var(--m-due-chip);color:var(--m-due-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-due-text) 15%,transparent)}
+html[data-ui="modern"] .md-chip.new{background:var(--m-new-chip);color:var(--m-new-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-new-text) 15%,transparent)}
+html[data-ui="modern"] .md-chip b{font-weight:inherit}
+@media (hover:hover) and (pointer:fine){
+  html[data-ui="modern"] .md-chip.due:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-due-text) 55%,transparent),0 0 0 3px rgb(var(--acc) / .2)}
+  html[data-ui="modern"] .md-chip.new:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-new-text) 55%,transparent),0 0 0 3px color-mix(in srgb,var(--m-new-text) 18%,transparent)}
+}
+html[data-ui="modern"] .md-chip:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+html[data-ui="modern"] .md-zero{display:inline-grid;place-items:center;min-width:48px;min-height:33px;color:var(--text-3);font-weight:400}
+html[data-ui="modern"] .md-play{all:unset;box-sizing:border-box;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;cursor:pointer;
+  background:color-mix(in srgb,var(--accent) 36%,var(--surface-2));color:var(--m-nav-active);box-shadow:inset 0 0 0 1px rgb(255 255 255 / .07);transition:background-color var(--t-fast),box-shadow var(--t-fast)}
+html[data-ui="modern"] .md-play .ico{width:15px;height:15px;fill:currentColor}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-play:not(.done):hover{background:color-mix(in srgb,var(--accent) 52%,var(--surface-2));box-shadow:0 0 0 3px rgb(var(--acc) / .22)}}
+html[data-ui="modern"] .md-play:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+html[data-ui="modern"] .md-play.done{cursor:default;background:var(--good-tint);color:var(--good);box-shadow:inset 0 0 0 1px var(--good-line)}
+html[data-ui="modern"] .md-play.done .ico{fill:none}
+@media (pointer:coarse){html[data-ui="modern"] :is(.md-chip,.md-zero){min-height:44px}html[data-ui="modern"] .md-play{width:44px;height:44px}}
+/* a deck's name: opens the deck. The course code sits in front of the name, small; the line under it is data (cards, subdecks, exam) */
+html[data-ui="modern"] .md-name{all:unset;box-sizing:border-box;display:grid;gap:3px;min-width:0;cursor:pointer;border-radius:var(--r-sm);text-align:left}
+html[data-ui="modern"] .md-title{display:flex;align-items:center;gap:0;min-width:0;font-size:.9375rem;font-weight:var(--m-w-strong);color:var(--text);letter-spacing:-.01em;overflow-wrap:anywhere}
+html[data-ui="modern"] .md-title::before{content:"";flex:none;width:9px;height:9px;margin-right:10px;border-radius:50%;background:var(--deck)}
+html[data-ui="modern"] .md-title .deck-code{display:inline;margin-right:8px;font:520 .75rem var(--f-ui);letter-spacing:.02em;color:var(--text-2)}
+html[data-ui="modern"] .md-meta{padding-left:19px;font-size:.75rem;font-weight:450;color:var(--text-2)}
+html[data-ui="modern"] .md-meta .exam-badge{display:inline;padding:0;background:none;box-shadow:none;color:var(--m-exam);font-size:inherit;font-weight:600}
+html[data-ui="modern"] .md-meta .exam-badge.soon{color:var(--again)}
+html[data-ui="modern"] .md-meta .hit b{color:var(--text)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-name:hover .md-title{color:var(--accent-text)}}
+html[data-ui="modern"] .md-name:focus-visible{outline:2px solid var(--m-focus);outline-offset:3px}
+html[data-ui="modern"] .md-cell{display:grid;place-items:center}
 
+/* ---- Decks: one panel, a table of rows, subdecks folded under their deck ---- */
+html[data-ui="modern"] .mdecks{border:1px solid var(--m-edge);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--e-1);
+  background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%)}
+html[data-ui="modern"] .md-head,html[data-ui="modern"] .md-row{display:grid;align-items:center;column-gap:10px;
+  grid-template-columns:28px minmax(0,1fr) 82px 82px minmax(0,178px) 132px}
+html[data-ui="modern"] .md-head{min-height:37px;padding:10px 23px;background:color-mix(in srgb,var(--surface-sunken) 55%,transparent);border-bottom:1px solid var(--line);
+  font-size:.75rem;font-weight:540;color:var(--text-2)}
+html[data-ui="modern"] .md-head span:nth-child(3){color:var(--m-due-text);text-align:center}
+html[data-ui="modern"] .md-head span:nth-child(4){color:var(--m-new-text);text-align:center}
+html[data-ui="modern"] .md-node + .md-node > .md-row,html[data-ui="modern"] .md-kids .md-row{border-top:1px solid var(--line)}
+html[data-ui="modern"] .md-row{min-height:68px;padding:13px 23px 13px calc(23px + var(--depth,0) * 32px)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-row:hover{background:rgb(255 255 255 / .02)}}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"][data-theme="light"] .md-row:hover{background:rgb(23 19 46 / .025)}}
+html[data-ui="modern"] .md-kids .md-row{background:color-mix(in srgb,var(--surface-sunken) 45%,transparent)}
+html[data-ui="modern"] .md-tw{all:unset;box-sizing:border-box;display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r-sm);color:var(--text-2);cursor:pointer}
+html[data-ui="modern"] .md-tw .ico{width:16px;height:16px;transition:transform var(--t-fast)}
+html[data-ui="modern"] .md-tw[aria-expanded="true"] .ico{transform:rotate(90deg)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-tw:hover{background:var(--surface-2);color:var(--text)}}
+html[data-ui="modern"] .md-tw:focus-visible{outline:2px solid var(--m-focus);outline-offset:1px}
+html[data-ui="modern"] .md-mast{display:flex;align-items:center;gap:10px;min-width:0}
+html[data-ui="modern"] .md-bar{flex:1 1 auto;max-width:120px;min-width:36px;height:6px;border-radius:6px;background:var(--m-ring-track);overflow:hidden}
+html[data-ui="modern"] .md-bar i{display:block;height:100%;border-radius:6px;background:color-mix(in srgb,var(--deck) 62%,#fff)}
+html[data-ui="modern"][data-theme="light"] .md-bar i{background:color-mix(in srgb,var(--deck) 82%,#000)}
+html[data-ui="modern"] .md-mast b{flex:none;min-width:36px;font:550 .75rem var(--f-num);font-variant-numeric:tabular-nums;color:var(--text-2)}
+html[data-ui="modern"] .md-acts{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+html[data-ui="modern"] .md-ib{all:unset;box-sizing:border-box;display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-md);color:var(--text-2);cursor:pointer;transition:background-color var(--t-fast),color var(--t-fast)}
+html[data-ui="modern"] .md-ib .ico{width:18px;height:18px}
+html[data-ui="modern"] .md-ib-gap{width:36px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-ib:hover{background:var(--surface-2);color:var(--text)}}
+html[data-ui="modern"] .md-ib:focus-visible{outline:2px solid var(--m-focus);outline-offset:1px}
+@media (pointer:coarse){html[data-ui="modern"] .md-ib{width:44px;height:44px}}
+/* the toolbar above the list: Browse cards and the leech link on the left, search and sort on the right */
+html[data-ui="modern"] main[data-route="decks"] .deck-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:0 0 16px}
+html[data-ui="modern"] .md-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-right:auto}
+html[data-ui="modern"] .md-links .link{display:inline-flex;align-items:center;gap:8px;padding:5px;min-height:34px;color:var(--accent-text);font-weight:var(--m-w-strong);font-size:.8125rem;text-decoration:none}
+html[data-ui="modern"] .md-links .ico{width:16px;height:16px}
+html[data-ui="modern"] main[data-route="decks"] .deck-search{flex:0 1 280px}
+html[data-ui="modern"] main[data-route="decks"] .deck-search input{height:40px;font-size:.875rem}
+html[data-ui="modern"] main[data-route="decks"] .deck-sort{box-shadow:none;border:1px solid var(--control);background:var(--surface-sunken)}
+html[data-ui="modern"] main[data-route="decks"] .deck-sort button{min-height:32px;font-size:.8125rem;font-weight:var(--m-w-strong)}
+
+/* ---- Today: queue and decks on the left, progress, forecast and exams on the right ---- */
+html[data-ui="modern"] .mt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
+html[data-ui="modern"] .mt-main,html[data-ui="modern"] .mt-side{display:grid;gap:22px;min-width:0;align-content:start}
+html[data-ui="modern"] .mt-main > *,html[data-ui="modern"] .mt-side > *{margin:0}
+html[data-ui="modern"] .mt-main > :is(#whatsNewSlot,#ownNoticeSlot,#installSlot,#remindSlot):empty{display:none}
+html[data-ui="modern"] .mt-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+html[data-ui="modern"] .mt-card-head h2{margin:0;font-size:var(--m-fs-h2)}
+html[data-ui="modern"] .mt-card-head .link{padding:4px 6px;min-height:28px;color:var(--accent-text);font-weight:var(--m-w-strong);font-size:.8125rem}
+html[data-ui="modern"] .mt-icon-link{display:grid;place-items:center;width:32px;height:32px;margin:-6px -8px -6px 0;border-radius:var(--r-md);color:var(--text-2)}
+html[data-ui="modern"] .mt-icon-link .ico{width:18px;height:18px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .mt-icon-link:hover{background:var(--surface-2);color:var(--text)}}
+html[data-ui="modern"] .mt-grid .card{padding:23px 25px;border:1px solid var(--m-edge);border-radius:var(--r-xl)}
+
+/* the queue hero: the next action leads, with the real counts */
+html[data-ui="modern"] .today-hero.mt-hero{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0;padding:31px 34px;min-height:262px;border-radius:var(--r-xl);
+  background:var(--hero);grid-template-columns:none}
+html[data-ui="modern"] .mt-hero .eyebrow{margin-bottom:4px;font-size:.75rem;font-weight:750;letter-spacing:.14em;color:var(--m-hero-eyebrow)}
+html[data-ui="modern"] .mt-hero .th-big{display:block;font-size:2.375rem;font-weight:700;letter-spacing:-.04em;line-height:1.1;color:var(--m-hero-text)}
+html[data-ui="modern"] .mt-hero .th-sub{font-size:1rem;color:var(--m-hero-meta)}
+html[data-ui="modern"] .mt-hero .th-sub b{color:var(--m-hero-text);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] .mt-hero .th-time{display:inline-flex;align-items:center;gap:8px;font-size:.9375rem;color:var(--m-hero-meta)}
+html[data-ui="modern"] .mt-hero .th-time .ico{width:17px;height:17px}
+html[data-ui="modern"] .mt-hero-acts{margin-top:14px}
+html[data-ui="modern"] .mt-hero .btn.big{min-height:48px;min-width:0;width:auto;padding:0 22px;border-radius:var(--r-md);font-size:.9375rem;font-weight:var(--m-w-button)}
+html[data-ui="modern"] .mt-hero .th-done{width:100%;max-width:420px;margin-top:10px}
+html[data-ui="modern"] .mt-hero .th-done p{color:var(--m-hero-meta)}
+html[data-ui="modern"] .mt-hero .th-done p b{color:var(--m-hero-text)}
+html[data-ui="modern"] .mt-hero .th-done .th-extra{width:auto;min-height:44px;padding:0 20px;border-radius:var(--r-md)}
+
+/* progress: today's work (a real count, not a goal), the streak, the last 7 days */
+html[data-ui="modern"] .mt-prog-main{display:flex;align-items:center;gap:20px;margin-bottom:18px}
+html[data-ui="modern"] .mt-progress .ring{flex:none}
+html[data-ui="modern"] .mt-progress .ring-in b{font-size:1.5rem;font-weight:700;letter-spacing:-.04em}
+html[data-ui="modern"] .mt-progress .ring-in small{font-size:.6875rem;color:var(--text-2)}
+html[data-ui="modern"] .mt-progress .ring-check{width:30px;height:30px;color:var(--m-ring-fg)}
+html[data-ui="modern"] .mt-prog-text{display:grid;gap:2px;min-width:0}
+html[data-ui="modern"] .mt-prog-text b{font-size:1.75rem;font-weight:700;letter-spacing:-.03em;line-height:1.15}
+html[data-ui="modern"] .mt-prog-text b span{font-size:.875rem;font-weight:500;letter-spacing:0;color:var(--text-2)}
+html[data-ui="modern"] .mt-prog-text > span{font-size:.875rem;color:var(--text-2)}
+html[data-ui="modern"] .mt-progress .streak-btn{all:unset;box-sizing:border-box;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 12px;margin:0 0 14px;
+  border-radius:var(--r-md);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);color:var(--text-2);font-size:.875rem;cursor:pointer}
+html[data-ui="modern"] .mt-progress .streak-btn b{color:var(--m-streak);font-size:.9375rem}
+html[data-ui="modern"] .mt-progress .streak-btn .ico{width:17px;height:17px;color:var(--hard)}
+html[data-ui="modern"] .mt-progress .streak-btn > span:not(.frz-pill):not(.sr-only){flex-basis:auto;padding-left:0}
+html[data-ui="modern"] .mt-progress .streak-btn .chip-sr,html[data-ui="modern"] .mt-progress .streak-btn .frz-pill:not(.used){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html[data-ui="modern"] .mt-progress .streak-btn .frz-pill{margin:0;padding:0;background:none;box-shadow:none;bgap:0}
+html[data-ui="modern"] .mt-progress .streak-btn .sb-go{position:static;margin:0 0 0 auto;width:16px;height:16px;color:var(--text-3)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .mt-progress .streak-btn:hover{background:var(--surface-3)}}
+html[data-ui="modern"] .mt-progress .streak-btn:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+html[data-ui="modern"] .mt-progress .week{padding:14px 0 0;margin:0;border-top:1px solid var(--line);justify-content:space-between}
+html[data-ui="modern"] .mt-progress .wd{font-size:.6875rem;font-weight:500;gap:6px;color:var(--text-2)}
+html[data-ui="modern"] .mt-progress .wd i{width:26px;height:26px;border-radius:50%}
+html[data-ui="modern"] .mt-progress .wd.on i{background:var(--good-tint);box-shadow:inset 0 0 0 1px var(--good-line)}
+html[data-ui="modern"] .mt-progress .wd.on i::after{border-color:var(--good);width:5px;height:10px;transform:rotate(45deg) translate(-1px,-1px)}
+html[data-ui="modern"] .mt-progress .wd.today i{box-shadow:0 0 0 3px rgb(var(--acc) / .22),inset 0 0 0 1px var(--line-strong)}
+html[data-ui="modern"] .mt-progress .wd.today.on i{background:var(--m-primary-a);box-shadow:0 0 0 3px rgb(var(--acc) / .22)}
+html[data-ui="modern"] .mt-progress .wd.today.on i::after{border-color:#fff}
+
+/* the 7-day forecast: a bar per day (a button: it lists that day's decks) */
+html[data-ui="modern"] .mt-forecast .mt-card-head{margin-bottom:6px}
+html[data-ui="modern"] .mf-sub{margin:0 0 14px;font-size:.8125rem;color:var(--text-2)}
+html[data-ui="modern"] .mf-chart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:196px;margin-bottom:0}
+html[data-ui="modern"] .mf-day{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;min-width:0;padding:0 5px;cursor:pointer;border-radius:var(--r-sm)}
+html[data-ui="modern"] .mf-n{font:500 .75rem var(--f-num);font-variant-numeric:tabular-nums;color:var(--text-2)}
+html[data-ui="modern"] .mf-col{display:block;width:100%;max-width:30px;height:max(calc(var(--h) * 130px),3px);border-radius:5px 5px 0 0;background:linear-gradient(var(--m-bar-a),var(--m-bar-b));
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .28);transition:box-shadow var(--t-fast),filter var(--t-fast)}
+html[data-ui="modern"] .mf-l{width:calc(100% + 10px);margin:0 -5px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line-strong) 80%,transparent);text-align:center;font-size:.6875rem;color:var(--text-2)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .mf-day:hover .mf-col{filter:brightness(1.12)}}
+html[data-ui="modern"] .mf-day[aria-pressed="true"] .mf-col{box-shadow:inset 0 1px 0 rgb(255 255 255 / .28),0 0 0 2px var(--m-focus)}
+html[data-ui="modern"] .mf-day[aria-pressed="true"] .mf-l{color:var(--text);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] .mf-day:focus-visible{outline:2px solid var(--m-focus);outline-offset:1px}
+html[data-ui="modern"] .mf-detail{margin-top:0;padding-top:14px;border-top:1px solid var(--line)}
+html[data-ui="modern"] .mf-chart + .mf-detail{border-top:0}
+html[data-ui="modern"] .mf-line{display:flex;align-items:center;gap:10px;font-size:.875rem;color:var(--text-2)}
+html[data-ui="modern"] .mf-line .ico{width:18px;height:18px;flex:none}
+html[data-ui="modern"] .mf-line b{margin-left:auto;color:var(--text);font-weight:var(--m-w-strong);font-size:.875rem}
+html[data-ui="modern"] .mf-decks{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+html[data-ui="modern"] .mf-decks li{display:flex;align-items:center;gap:10px;font-size:.875rem}
+html[data-ui="modern"] .mf-decks li::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--deck)}
+html[data-ui="modern"] .mf-decks a{min-width:0;color:var(--text);text-decoration:none;font-weight:var(--m-w-label);overflow-wrap:anywhere}
+html[data-ui="modern"] .mf-decks b{margin-left:auto;font:600 .875rem var(--f-num);font-variant-numeric:tabular-nums;color:var(--text)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .mf-decks a:hover{color:var(--accent-text)}}
+html[data-ui="modern"] .mf-none{margin:12px 0 0;font-size:.875rem;color:var(--text-2)}
+
+/* exams in the side column: one under the other */
+html[data-ui="modern"] .mt-side .today-side{display:grid;gap:12px}
+html[data-ui="modern"] .mt-side .today-side > .section{margin:0}
+html[data-ui="modern"] .mt-side .exams{grid-template-columns:minmax(0,1fr)}
+html[data-ui="modern"] .mt-side .today-side h2{font-size:var(--m-fs-h2);margin:0 0 12px}
+html[data-ui="modern"] .mt-side .exam-add{margin:0}
+
+/* the decks table: Deck, Due, New, start */
+html[data-ui="modern"] .mt-decks.card{padding:0;overflow:hidden}
+html[data-ui="modern"] .mt-decks .mt-card-head{padding:21px 25px 17px;margin:0}
+html[data-ui="modern"] .mt-thead{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px 44px;column-gap:10px;align-items:center;padding-left:25px;padding-right:25px;min-height:37px;background:color-mix(in srgb,var(--surface-sunken) 55%,transparent);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:.75rem;font-weight:540;color:var(--text-2)}
+html[data-ui="modern"] .mt-thead span:nth-child(2){color:var(--m-due-text);text-align:center}
+html[data-ui="modern"] .mt-thead span:nth-child(3){color:var(--m-new-text);text-align:center}
+/* (a row also carries the Original class tdeck, which tools and tests wait for: its Original look is cleared first) */
+html[data-ui="modern"] .mt-row.tdeck{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) 64px 64px 44px;column-gap:10px;align-items:center;min-height:68px;padding:13px 25px;border-top:1px solid var(--line);color:var(--text)}
+html[data-ui="modern"] .mt-thead + .mt-row.tdeck{border-top:0}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .mt-row.tdeck:hover{background:rgb(255 255 255 / .02);box-shadow:none}}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"][data-theme="light"] .mt-row.tdeck:hover{background:rgb(23 19 46 / .025)}}
+html[data-ui="modern"] .mt-act{display:flex;justify-content:flex-end}
+html[data-ui="modern"] .mt-row.empty .mt-act{grid-column:2 / -1}
+html[data-ui="modern"] .mt-row.done .md-title{color:var(--text-2)}
+/* (the Decks rows likewise carry the Original class deck on their wrapper) */
+html[data-ui="modern"] main[data-route="decks"] .md-node.deck{all:unset;display:block;box-sizing:border-box}
+html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
+
+/* ---- The top bar (desktop, from 1024px): logo and sections on the left, Add cards, sync, help, light/dark and the streak on the right ---- */
+@media (min-width:1024px){
+  html[data-ui="modern"]{--side:0px;--top-h:73px;--page-w:1176px;--m-gutter:calc((100% - min(92%,1176px)) / 2);scroll-padding-top:88px}
+  html[data-ui="modern"] .top{position:fixed;left:0;right:0;top:0;width:auto;height:73px;padding:0;border-right:0;border-bottom:1px solid var(--line)}
+  html[data-ui="modern"] .top-in{width:min(92%,1176px);max-width:none;height:72px;margin:0 auto;padding:0;justify-content:flex-start}
+  html[data-ui="modern"] .brand{width:210px;margin:0;gap:10px;font-size:1.375rem;font-weight:800;letter-spacing:-.04em}
+  html[data-ui="modern"] .brand-mark{width:32px;height:32px}
+  /* the nav is a row on top of the bar: its box lets clicks through, its items do not */
+  html[data-ui="modern"] .tabs{top:0;left:0;right:0;bottom:auto;width:auto;height:72px;padding:0 var(--m-gutter) 0 calc(var(--m-gutter) + 210px);
+    display:flex;flex-direction:row;align-items:center;gap:6px;overflow:visible;background:none;bbox-shadow:none;z-index:6;pointer-events:none}
+  html[data-ui="modern"] :is(.tabs-in,.side-foot,.side-tools){display:contents}
+  html[data-ui="modern"] :is(.side-decks,#sideCollapse,.side-tip){display:none}
+  html[data-ui="modern"] :is(.tab,.side-set,.side-add,.side-streak,.side-sync,.side-help,.side-ib){pointer-events:auto}
+  html[data-ui="modern"] :is(.tab,.side-set){flex:none;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;width:auto;height:38px;min-height:38px;margin:0;padding:0 14px;
+    border-radius:9px;font:610 .875rem/1 var(--f-ui);letter-spacing:0;white-space:nowrap;color:var(--m-nav-text);background:none;box-shadow:none;position:relative}
+  html[data-ui="modern"] :is(.tab,.side-set) svg{width:18px;height:18px;flex:none}
+  html[data-ui="modern"] .side-set span{display:inline}
+  html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"]{color:var(--m-nav-active);background:var(--m-nav-active-bg);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
+  html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"] svg{color:var(--m-nav-active)}
+  html[data-ui="modern"] .tab[aria-current="true"]{color:var(--text)}
+  @media (hover:hover) and (pointer:fine){
+    html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-streak,.side-sync):hover:not([aria-current="page"]){background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
+  }
+  html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-streak,.side-sync):focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+  html[data-ui="modern"] .side-badge{position:static;flex:none;margin:0 -4px 0 2px;width:auto;height:18px;min-width:22px;padding:0 6px;font-size:.75rem;font-weight:700;background:var(--m-due-chip);color:var(--m-due-text);box-shadow:none}
+  html[data-ui="modern"] .tab[aria-current="page"] .side-badge,html[data-ui="modern"][data-rail="on"] .tab[aria-current="page"] .side-badge{background:var(--m-due-chip);color:var(--m-due-text);box-shadow:none}
+  html[data-ui="modern"] .side-dot{position:static;flex:none;margin:0 2px 0 2px;box-shadow:0 0 0 3px var(--exam-tint)}
+  html[data-ui="modern"] .side-dot.soon{box-shadow:0 0 0 3px var(--again-tint)}
+  /* the right side */
+  html[data-ui="modern"] .side-add{flex:none;margin:0 8px 0 auto;width:38px;height:38px;padding:0;justify-content:center;gap:0;font:610 .875rem/1 var(--f-ui);white-space:nowrap;
+    border-radius:9px;background:none;box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--m-nav-text)}
+  html[data-ui="modern"] .side-add span{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  html[data-ui="modern"] .side-add svg{width:16px;height:16px;color:var(--m-nav-active)}
+  html[data-ui="modern"] .side-add[aria-current="page"]{color:var(--m-nav-active);background:var(--m-nav-active-bg)}
+  html[data-ui="modern"] .side-add[aria-current="page"]::before{display:none}
+  html[data-ui="modern"] .side-sync{flex:none;display:flex;align-items:center;gap:8px;height:38px;max-width:210px;padding:0 12px;border-radius:9px;font-size:.8125rem;font-weight:500;color:var(--text-2)}
+  /* signed in and fine: just the dot (the words are in its name and its tooltip); signed out or in trouble: the words */
+  html[data-ui="modern"] .side-sync:not(.out):not(.warn) span{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  html[data-ui="modern"] .side-sync.out{color:var(--m-nav-active)}
+  html[data-ui="modern"] .side-sync.warn{color:var(--m-exam)}
+  html[data-ui="modern"] .side-help{flex:none;display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:9px;color:var(--m-nav-text)}
+  html[data-ui="modern"] .side-help svg{width:18px;height:18px}
+  html[data-ui="modern"] #sideMode{flex:none;margin:0;width:38px;height:38px;border-radius:9px;color:var(--m-nav-text)}
+  html[data-ui="modern"] #sideMode svg{width:18px;height:18px}
+  html[data-ui="modern"] .side-streak{flex:none;display:flex;align-items:center;gap:8px;height:41px;padding:0 12px;border-radius:9px;color:var(--m-streak);white-space:nowrap}
+  html[data-ui="modern"] .side-streak .ring{width:28px!important;height:28px!important}
+  html[data-ui="modern"] .side-streak .ring-in .ico,html[data-ui="modern"] .side-streak.kept .ring-in .ico{width:14px;height:14px;color:var(--m-streak)}
+  html[data-ui="modern"] .side-st{display:flex;align-items:center}
+  html[data-ui="modern"] .side-st b{font-size:.875rem;font-weight:610;color:var(--m-streak)}
+  html[data-ui="modern"] .side-st > span{display:none}
+  /* the page sits under the bar, on the same side margins as the bar's content */
+  html[data-ui="modern"] main{margin-left:0;padding-top:calc(var(--top-h) + 22px)}
+  html[data-ui="modern"] main:not([data-route="deck"]){padding-left:var(--m-gutter);padding-right:var(--m-gutter)}
+  html[data-ui="modern"] body.welcome main{padding-top:32px}
+  /* no sidebar, so no collapsed rail: the deck-page tree that only showed beside the rail has no home yet (the deck page is PR 4's) */
+  html[data-ui="modern"] .deck-tree{display:none}
+  html[data-ui="modern"][data-rail="on"] main[data-route="deck"]{margin-left:0}
+  /* sticky bars inside pages stick under the top bar */
+  html[data-ui="modern"] .ed-bar{top:var(--top-h)}
+  html[data-ui="modern"] .t-nav{top:calc(var(--top-h) + var(--s-4))}
+  /* Today: two columns, about 2 : 1 */
+  html[data-ui="modern"] .mt-grid{grid-template-columns:minmax(0,1.97fr) minmax(0,1fr)}
+  html[data-ui="modern"] .mt-forecast .mf-chart{height:240px}
+}
+/* a narrower desktop: the sections lose their icons, sync and streak lose their words (they keep their names for screen readers) */
+@media (min-width:1024px) and (max-width:1279px){
+  html[data-ui="modern"] .brand{width:180px}
+  html[data-ui="modern"] .tabs{padding-left:calc(var(--m-gutter) + 180px);gap:2px}
+  html[data-ui="modern"] :is(.tab,.side-set) svg{display:none}
+  html[data-ui="modern"] :is(.tab,.side-set){padding:0 11px}
+  html[data-ui="modern"] .side-sync span,html[data-ui="modern"] .side-st{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+/* a screen that is too narrow for the table: the Mastery column goes, then the rows stack their numbers under the name */
+@media (max-width:900px){
+  html[data-ui="modern"] .md-head{display:none}
+  html[data-ui="modern"] .md-mast{display:none}
+  html[data-ui="modern"] .md-row{grid-template-columns:28px auto auto minmax(0,1fr);grid-template-areas:"tw name name name" "tw due new acts";row-gap:8px;padding:12px 14px 12px calc(14px + var(--depth,0) * 20px)}
+  html[data-ui="modern"] .md-row > :is(.md-tw,.md-tw-gap){grid-area:tw;align-self:start}
+  html[data-ui="modern"] .md-row > .md-name{grid-area:name}
+  html[data-ui="modern"] .md-row > .md-due-c{grid-area:due;justify-self:start}
+  html[data-ui="modern"] .md-row > .md-new-c{grid-area:new;justify-self:start}
+  html[data-ui="modern"] .md-row > .md-acts{grid-area:acts}
+  html[data-ui="modern"] .mt-thead{display:none}
+  html[data-ui="modern"] .mt-row.tdeck{grid-template-columns:minmax(0,1fr) auto auto auto;padding-left:16px;padding-right:16px}
+  html[data-ui="modern"] .mt-decks .mt-card-head{padding:18px 16px 12px}
+  html[data-ui="modern"] .mt-grid .card{padding:18px 16px}
+  html[data-ui="modern"] .mt-grid .mt-decks.card{padding:0}
+  html[data-ui="modern"] .today-hero.mt-hero{padding:24px 20px;min-height:0}
+  html[data-ui="modern"] .mt-hero .th-big{font-size:1.875rem}
+}
 
 /* === SHELL-TODAY-DECKS end === */
 
