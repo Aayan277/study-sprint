@@ -268,6 +268,82 @@ for (const [label, vp, mobile] of [['1440x900', { width: 1440, height: 900 }, fa
   await p.context().close();
 }
 
+// ------------------------------------------------------------------ the Retry count is the cards the session will get
+{
+  const rateKey = async (p, k) => { await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press(k); await p.waitForFunction(() => !document.querySelector('.rate')); await p.waitForSelector('#showBtn, .fin'); };
+  const p = await open('modern');
+  await p.goto(APP + '#/review/fx'); await p.waitForSelector('#showBtn');
+  await rateKey(p, '1'); await rateKey(p, '2'); await rateKey(p, '3');
+  const ids = (await p.evaluate(async () => { const db = await import('./js/db.js'); return (await db.getAll('reviewLog')).sort((a, b) => a.timestamp - b.timestamp).map(l => [l.cardId, l.rating]); }));
+  const hard = ids.filter(([, r]) => r <= 2).map(([id]) => id);
+  // one of the two difficult cards is suspended, the other is deleted, before the session ends: nothing is left to retry
+  await p.evaluate(async ([a]) => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(x => x.id === a); await db.saveCards([{ ...c, suspended: true }]); }, [hard[0]]);
+  await p.click('#endBtn'); await p.waitForSelector('.fin');
+  const one = await p.$eval('#retryBtn', b => b.textContent.trim()).catch(() => null);
+  ok(hard.length === 2 && one === 'Retry difficult cards · 1', `a difficult card suspended meanwhile is not counted ("${one}")`);
+  await p.click('#retryBtn'); await p.waitForSelector('#showBtn');
+  const left = await p.$eval('.rv-counts', e => e.textContent.replace(/\D+/g, ' ').trim().split(' ').map(Number).reduce((a, b) => a + b, 0));
+  ok(left === 1, `and the session holds exactly that one card (${left})`);
+  await p.context().close();
+}
+{
+  const rateKey = async (p, k) => { await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press(k); await p.waitForFunction(() => !document.querySelector('.rate')); await p.waitForSelector('#showBtn, .fin'); };
+  const p = await open('modern');
+  await p.goto(APP + '#/review/fx'); await p.waitForSelector('#showBtn');
+  await rateKey(p, '1');
+  const id = await p.evaluate(async () => { const db = await import('./js/db.js'); return (await db.getAll('reviewLog'))[0].cardId; });
+  await p.evaluate(async id => { const db = await import('./js/db.js'); await db.deleteCards([id]); }, id);
+  const gone = await p.evaluate(async id => { const db = await import('./js/db.js'); return !(await db.getAll('cards')).some(c => c.id === id); }, id);
+  await p.click('#endBtn'); await p.waitForSelector('.fin');
+  ok(gone && await p.locator('#retryBtn').count() === 0, 'the only difficult card was deleted meanwhile: the button is hidden at 0');
+  await p.context().close();
+}
+
+// ------------------------------------------------------------------ Shuffle cards leaves a close exam in order
+{
+  const order = async (examDays) => {
+    const p = await open('modern');
+    await p.evaluate(async days => {
+      const db = await import('./js/db.js');
+      const d = new Date(); d.setDate(d.getDate() + days);
+      const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const deck = (await db.getDecks()).find(x => x.id === 'fx');
+      await db.saveDeck({ ...deck, ...(days === null ? {} : { examDate: ds }) });
+      await db.setSetting('shuffleCards', true);
+      await db.setSetting('newPerDay', 20);
+    }, examDays);
+    await p.goto(APP + '#/review/fx'); await p.waitForSelector('#showBtn');
+    const seen = [];
+    for (let i = 0; i < 8; i++) { seen.push(+(await p.$eval('.flash-front', e => e.textContent)).replace(/\D/g, '')); await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('3'); await p.waitForFunction(() => !document.querySelector('.rate')); await p.waitForSelector('#showBtn, .fin'); }
+    await p.context().close();
+    return seen;
+  };
+  const inOrder = a => a.every((v, i) => i === 0 || v > a[i - 1]);
+  ok(inOrder(await order(2)), 'an exam in 2 days: Shuffle cards leaves the session in order');
+  ok(inOrder(await order(0)), 'an exam today: in order too');
+  ok(!inOrder(await order(30)), 'an exam 30 days away: shuffled');
+}
+
+// ------------------------------------------------------------------ Undo after a leech suspension restores the earlier ratings
+{
+  const p = await open('modern');
+  await p.evaluate(async () => { const db = await import('./js/db.js'); const now = Date.now();
+    await db.addDeckWithCards({ id: 'lc', name: 'Leech', color: '#3E63DD', created: 3 }, [{ id: 'lc0', deckId: 'lc', front: 'Leechy', back: 'Answer', tags: [], created: 1 }]);
+    await db.setSetting('leechThreshold', 1); await db.setSetting('leechAction', 'suspend');
+    await db.putMany('cardStates', [{ cardId: 'lc0', due: now - 86400000, stability: 5, difficulty: 5, elapsedDays: 3, scheduledDays: 5, learningSteps: 0, reps: 9, lapses: 0, state: 2, lastReview: now - 5 * 86400000 }]); });
+  await p.goto(APP + '#/review/lc'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('1');
+  await p.waitForSelector('.fin');
+  await p.click('#undoLast'); await p.waitForSelector('#showBtn');
+  const card = await p.evaluate(async () => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(x => x.id === 'lc0'); return { s: !!c.suspended, leech: (c.tags || []).includes('leech') }; });
+  ok(!card.s && !card.leech, 'Undo takes back the leech suspension and tag');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.keyboard.press('2');   // Hard
+  await p.waitForSelector('.fin');
+  const retry = await p.$eval('#retryBtn', b => b.textContent.trim()).catch(() => null);
+  ok(retry === 'Retry difficult cards · 1', `after Undo the card's ratings are exactly what was given since ("${retry}")`);
+  await p.context().close();
+}
+
 // ------------------------------------------------------------------ the same grades and schedules as Original
 async function session(ui) {
   const p = await open(ui);
