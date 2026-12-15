@@ -525,10 +525,277 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
 
 
 /* === REVIEW start === */
-/* PR 3: review and session finish. Only that PR edits between these markers. */
+/* PR 3: review and session finish. Only that PR edits between these markers.
+   Review (while a round runs, body.focus): one focused column of at most 1080px. The top row is End, the real New / Learn / Due counts with the
+   progress bar, and Undo. The card has its own header (deck, mode, read aloud, Scratchpad, Edit, card actions). The card keeps one height
+   whatever it holds, so Show answer and the four ratings never move: a long card scrolls inside its panes instead of growing.
+   js/review.js draws the extra markup only in Modern (.rv-tools, .rv-end, .rate-ico, .rv-more, .fin). */
+html[data-ui="modern"]{
+  --rv-w:1080px; --rv-gap:27px;
+  --rv-study:radial-gradient(at 50% 14%,#202540 0%,#121726 46%,#0c101b 86%);
+  --rv-card-shadow:inset 0 1px 0 rgb(255 255 255 / .055),0 6px 0 -2px #29314a,0 7px 0 -2px #43506b,0 25px 45px -9px rgb(5 8 21 / .49);
+  --rv-tools-bg:rgb(12 17 33 / .192);
+  --rv-body:color-mix(in srgb,var(--text) 86%,var(--m-reader));
+}
+html[data-ui="modern"][data-theme="light"]{
+  --rv-study:radial-gradient(at 50% 14%,#fbfaff 0%,#f2effb 46%,#ece9f6 86%);
+  --rv-card-shadow:inset 0 1px 0 rgb(255 255 255 / .8),0 6px 0 -2px #e3def5,0 7px 0 -2px #cfc7ea,0 22px 40px -12px rgb(23 19 46 / .2);
+  --rv-tools-bg:rgb(79 70 129 / .05);
+}
+html[data-ui="modern"][data-oled="on"]:not([data-theme="light"]){--rv-study:#000;--rv-tools-bg:rgb(255 255 255 / .03)}
 
+/* ---- the page: no sidebar, one centred column ---- */
+html[data-ui="modern"]:has(body.focus main[data-route="review"]),
+html[data-ui="modern"]:has(main[data-route="review"] .fin){background:var(--rv-study) fixed no-repeat,var(--m-canvas)}
+html[data-ui="modern"] body.focus:has(main[data-route="review"]),
+html[data-ui="modern"] body:has(main[data-route="review"] .fin){background:none}
+@media (min-width:1024px){
+  html[data-ui="modern"] body.focus:has(main[data-route="review"]) :is(.top,.tabs){display:none}
+  html[data-ui="modern"] body.focus:has(main[data-route="review"]) main{margin-left:0}
+  html[data-ui="modern"] body.focus:has(main[data-route="review"]) :is(.toast,.update-bar){left:50%}
+}
+html[data-ui="modern"] body.focus main[data-route="review"]{
+  box-sizing:border-box;height:100dvh;min-height:560px;display:flex;flex-direction:column;
+  padding:max(clamp(10px,3.3vh,30px),env(safe-area-inset-top)) clamp(12px,3vw,24px) max(clamp(12px,3.3vh,30px),env(safe-area-inset-bottom))}
+html[data-ui="modern"] body.focus main[data-route="review"] > .view{
+  flex:1 1 auto;width:100%;max-width:var(--rv-w);min-height:0;margin:0 auto;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr) auto auto;align-items:center;column-gap:12px}
+@media (min-width:900px){
+  html[data-ui="modern"] body.focus main[data-route="review"] > .view{grid-template-columns:minmax(0,1fr) minmax(0,500px) minmax(0,1fr)}
+}
+html[data-ui="modern"] main[data-route="review"] > .view > *{max-width:none}
+html[data-ui="modern"] body.focus main[data-route="review"] > .view > .rv-head{display:contents}
+html[data-ui="modern"] body.focus main[data-route="review"] .rv-end{grid-column:1;grid-row:1 / span 2;justify-self:start}
+html[data-ui="modern"] body.focus main[data-route="review"] .rv-counts{grid-column:2;grid-row:1}
+html[data-ui="modern"] body.focus main[data-route="review"] #undoBtn{grid-column:3;grid-row:1 / span 2;justify-self:end}
+html[data-ui="modern"] body.focus main[data-route="review"] .rv-prog{grid-column:2;grid-row:2}
+html[data-ui="modern"] body.focus main[data-route="review"] #flash{grid-column:1 / -1;grid-row:3;align-self:stretch;margin-top:var(--rv-gap)}
+html[data-ui="modern"] body.focus main[data-route="review"] .typeform{grid-column:1 / -1;grid-row:4;margin:14px auto 0;width:min(640px,100%)}
+html[data-ui="modern"] body.focus main[data-route="review"] .ratebar{grid-column:1 / -1;grid-row:5;margin-top:var(--rv-gap)}
 
+/* ---- the top row: End, the counts with the progress bar, Undo ---- */
+html[data-ui="modern"] main[data-route="review"] :is(.rv-end,#undoBtn){
+  display:inline-flex;align-items:center;gap:9px;width:auto;height:46px;min-height:46px;padding:12px 16px;border-radius:var(--r-md);
+  background:rgb(255 255 255 / .02);border:1px solid var(--m-edge);box-shadow:0 2px 4px rgb(7 10 20 / .1);
+  color:var(--text);font:535 15px/1 var(--f-ui);letter-spacing:-.005em}
+html[data-ui="modern"][data-theme="light"] main[data-route="review"] :is(.rv-end,#undoBtn){background:rgb(255 255 255 / .6);box-shadow:0 2px 4px rgb(23 19 46 / .06)}
+html[data-ui="modern"] main[data-route="review"] :is(.rv-end,#undoBtn) .ico{width:18px;height:18px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="review"] :is(.rv-end,#undoBtn):hover{background:var(--surface-2);color:var(--text)}}
+html[data-ui="modern"] main[data-route="review"] .rv-counts{
+  display:flex;justify-content:space-between;gap:8px;margin:0;padding:0;background:none;box-shadow:none;border-radius:0;font:535 14px/1.2 var(--f-ui)}
+html[data-ui="modern"] main[data-route="review"] .rv-counts span{display:inline-flex;align-items:center;gap:7px;padding:0;border-radius:0;color:var(--text-2);box-shadow:none;background:none}
+html[data-ui="modern"] main[data-route="review"] .rv-counts span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--rv-dot,var(--text-3));font:inherit}
+html[data-ui="modern"] main[data-route="review"] .rv-counts span::after{content:attr(data-label)}
+html[data-ui="modern"] main[data-route="review"] .rv-counts .c-new{--rv-dot:var(--accent-text)}
+html[data-ui="modern"] main[data-route="review"] .rv-counts .c-learn{--rv-dot:var(--again)}
+html[data-ui="modern"] main[data-route="review"] .rv-counts .c-rev{--rv-dot:var(--text-3)}
+html[data-ui="modern"] main[data-route="review"] .rv-counts .now{color:var(--text);font-weight:650;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:var(--rv-dot)}
+html[data-ui="modern"] main[data-route="review"] .rv-counts .now::before{background:var(--rv-dot)}
+html[data-ui="modern"] main[data-route="review"] .rv-prog{height:6px;margin:8px 0 0;border-radius:6px;background:var(--m-prog-track,color-mix(in srgb,var(--text) 14%,transparent));overflow:hidden}
+html[data-ui="modern"] main[data-route="review"] .rv-prog i{border-radius:6px;background:linear-gradient(90deg,var(--m-bar-b),var(--m-bar-a))}
+html[data-ui="modern"] #undoBtn span,html[data-ui="modern"] .rv-end span{display:inline}
 
+/* ---- the card ---- */
+html[data-ui="modern"] body.focus main[data-route="review"] #flash.rv-card{
+  position:relative;display:flex;flex-direction:column;gap:0;min-height:240px;padding:0;overflow:hidden;perspective:none;
+  background:radial-gradient(at 50% 0,rgb(48 56 84 / .5),transparent 80%),var(--m-reader);
+  border:1px solid var(--m-reader-edge);border-radius:var(--m-r-reader);box-shadow:var(--rv-card-shadow)}
+html[data-ui="modern"][data-theme="light"] body.focus main[data-route="review"] #flash.rv-card{background:var(--m-reader)}
+html[data-ui="modern"] #flash.rv-card.enter{animation-duration:var(--t-med)}
+/* the card header */
+html[data-ui="modern"] .rv-tools{position:relative;z-index:5;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:63px;padding:10px 24px;
+  background:var(--rv-tools-bg);border-bottom:1px solid var(--line)}
+html[data-ui="modern"] .rv-deck{display:flex;align-items:center;gap:14px;min-width:0}
+html[data-ui="modern"] .rv-deck b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:650 15px/1.2 var(--f-ui);color:var(--text);letter-spacing:-.01em}
+html[data-ui="modern"] .rv-deck span{flex:none;padding-left:14px;border-left:1px solid var(--line-strong);font:500 13px/1 var(--f-ui);color:var(--text-2)}
+html[data-ui="modern"] .rv-acts{display:flex;align-items:center;gap:2px;flex:none}
+html[data-ui="modern"] .rv-tool,html[data-ui="modern"] .rv-tools .rv-speak{
+  position:static;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:42px;height:42px;padding:10px 12px;border:0;border-radius:var(--r-md);
+  background:none;box-shadow:none;color:var(--text-2);font:530 14px/1 var(--f-ui);cursor:pointer}
+html[data-ui="modern"] .rv-tool .ico,html[data-ui="modern"] .rv-tools .rv-speak svg{width:18px;height:18px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .rv-tool:hover,html[data-ui="modern"] .rv-tools .rv-speak:hover{background:rgb(255 255 255 / .06);color:var(--text)}
+  html[data-ui="modern"][data-theme="light"] .rv-tool:hover,html[data-ui="modern"][data-theme="light"] .rv-tools .rv-speak:hover{background:rgb(79 70 129 / .08)}}
+html[data-ui="modern"] .rv-tool[aria-pressed="true"]{background:rgb(var(--acc) / .16);color:var(--accent-text);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .3)}
+/* drawing with the scratchpad: its tools sit just under the header, and the header's buttons stay reachable */
+html[data-ui="modern"] #flash .scratch-tools{top:72px!important;right:14px!important}
+
+/* ---- the question and answer faces: no turn; the answer replaces the front ---- */
+html[data-ui="modern"] main[data-route="review"] .rv-turn{flex:1 1 auto;min-height:0;display:flex;transform:none!important;transition:none;transform-style:flat}
+html[data-ui="modern"] main[data-route="review"] .rv-face{
+  flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;padding:0;gap:0;transform:none;backface-visibility:visible;-webkit-backface-visibility:visible;
+  background:radial-gradient(at 50% 0,rgb(48 56 84 / .5),transparent 80%),var(--m-reader);border:0;border-radius:0;box-shadow:none;opacity:1;transition:none}
+html[data-ui="modern"][data-theme="light"] main[data-route="review"] .rv-face{background:var(--m-reader)}
+html[data-ui="modern"] main[data-route="review"] .rv-card:not(.flipped) .rv-back,
+html[data-ui="modern"] main[data-route="review"] .rv-card.flipped .rv-front{display:none}
+html[data-ui="modern"] main[data-route="review"] .rv-face .flash-deck{display:none}
+html[data-ui="modern"] main[data-route="review"] .rv-back:focus,html[data-ui="modern"] main[data-route="review"] .rv-back:focus-visible{outline:none}
+html[data-ui="modern"] main[data-route="review"] .rv-front{overflow:auto;overscroll-behavior:contain;padding:clamp(20px,4vh,60px) 5%;scrollbar-width:thin}
+html[data-ui="modern"] main[data-route="review"] .rv-front .flash-front{margin:auto 0;max-width:100%}
+/* the region names */
+html[data-ui="modern"] main[data-route="review"] :is(.rv-front .flash-front,.rv-back > .flash-recap,.rv-back > .flash-ans)::before{
+  content:"Question" / "";display:block;position:static;width:auto;height:auto;margin:0 0 14px;background:none;text-align:inherit;
+  font:750 12px/1 var(--f-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-text)}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-ans::before{content:"Answer" / "";display:block;color:var(--m-tag)}
+/* a back with no question above it (cloze, picture cards) has no label, no divider and no gap for them */
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-ans:not(.flash-recap + .flash-ans){padding-top:0;padding-bottom:0}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-ans:not(.flash-recap + .flash-ans)::before{display:none}
+/* type: the question, big and centred; a long one is read, so it is smaller and left-aligned */
+html[data-ui="modern"] main[data-route="review"] .flash-front{font-size:38px;font-weight:600;letter-spacing:-.035em;line-height:1.32;text-align:center;color:var(--text)}
+html[data-ui="modern"] main[data-route="review"] html[data-ui="modern"] main[data-route="review"] .flash-front.long{font-size:30px;font-weight:580}
+html[data-ui="modern"] main[data-route="review"] .flash-front.xlong{font-size:1.375rem;font-weight:500;letter-spacing:normal;line-height:1.55;text-align:left}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap{
+  margin:0;font-size:32.4px;font-weight:600;letter-spacing:-.035em;line-height:1.32;color:var(--text);text-align:center}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap.small{font-size:1.125rem;font-weight:500;letter-spacing:normal;line-height:1.55;text-align:left}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap .rv-in{margin:0}
+html[data-ui="modern"][data-align="center"] main[data-route="review"] :is(.flash-front,.flash-recap){text-align:center}
+html[data-ui="modern"][data-align="left"] main[data-route="review"] :is(.flash-front,.flash-recap){text-align:left}
+html[data-ui="modern"] main[data-route="review"] .flash-back{
+  margin:0;font-size:34px;font-weight:620;letter-spacing:-.03em;line-height:1.22;text-align:center;color:var(--m-answer-text)}
+html[data-ui="modern"] main[data-route="review"] .flash-back.cloze-full{font-size:28px;font-weight:550;line-height:1.4;color:var(--text)}
+html[data-ui="modern"] main[data-route="review"] .flash-back:is(.long,.xlong,.steps-back){font-size:17px;font-weight:425;letter-spacing:-.005em;line-height:1.6;text-align:left;color:var(--rv-body)}
+html[data-ui="modern"] main[data-route="review"] .flash-back.xlong{font-size:16px}
+html[data-ui="modern"] main[data-route="review"] .flash-back .ans-lead{margin-bottom:.7em;color:var(--m-answer-text)}
+html[data-ui="modern"] main[data-route="review"] .flash-back.ans-lead,
+html[data-ui="modern"] main[data-route="review"] .flash-back .ans-more{color:var(--rv-body)}
+html[data-ui="modern"] main[data-route="review"] .flash-back:not(.long):not(.xlong) .ans-more{font-size:17px;font-weight:425;line-height:1.55}
+html[data-ui="modern"] main[data-route="review"] .flash-back b{font-weight:650}
+html[data-ui="modern"] main[data-route="review"] .flash-back .steps-final-l,html[data-ui="modern"] main[data-route="review"] .flash-back .step b:first-child{color:var(--m-tag)}
+html[data-ui="modern"] main[data-route="review"] .flash-extra{margin:14px 0 0;font-size:17px;line-height:1.55;color:var(--text-2);text-align:center}
+html[data-ui="modern"] main[data-route="review"] .flash-fields{margin-top:14px}
+html[data-ui="modern"] main[data-route="review"] .rv-typed{margin:0 0 12px}
+html[data-ui="modern"] main[data-route="review"] .rv-card .occ{max-width:min(100%,calc(44dvh * var(--ar,1.5)))}
+html[data-ui="modern"] main[data-route="review"] :is(.flash-front,.flash-recap) .card-img{max-height:min(32dvh,300px)}
+html[data-ui="modern"] main[data-route="review"] .flash-back .card-img{max-height:min(34dvh,320px)}
+
+/* ---- the back: the question and the answer, one above the other (or side by side when that does not fit, see fitPanes in js/review.js) ---- */
+html[data-ui="modern"] main[data-route="review"] .rv-card.flipped .rv-back{flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+html[data-ui="modern"] main[data-route="review"] .rv-back > :is(.flash-recap,.flash-ans){
+  position:relative;text-align:center;flex:1 1 0;min-height:min-content;min-width:0;margin:0;padding:clamp(18px,3.4vh,40px) 5%;display:flex;flex-direction:column;justify-content:center}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap + .flash-ans{border-top:1px solid var(--line)}
+html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-ans{background:linear-gradient(135deg,rgb(78 191 171 / .035),rgb(13 25 40 / .2))}
+html[data-ui="modern"][data-theme="light"] main[data-route="review"] .rv-back > .flash-ans{background:linear-gradient(135deg,rgb(8 117 86 / .05),transparent)}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .rv-back{flex-direction:row;overflow:hidden}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .rv-back > :is(.flash-recap,.flash-ans){
+  min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;justify-content:flex-start;text-align:left;padding:clamp(22px,4.4vh,44px) 44px}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .rv-back > .flash-recap{flex:0 0 43%}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .rv-back > .flash-recap + .flash-ans{border-top:0;border-left:1px solid var(--line)}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .rv-back > .flash-recap{font-size:1.4375rem;font-weight:500;letter-spacing:normal;line-height:1.55;text-align:left}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .flash-back{font-size:17px;font-weight:425;letter-spacing:-.005em;line-height:1.6;text-align:left;color:var(--rv-body)}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .flash-back .ans-lead{font-size:1.2em;font-weight:650;color:var(--m-answer-text)}
+html[data-ui="modern"] main[data-route="review"] .rv-card.split .flash-extra{text-align:left}
+html[data-ui="modern"] main[data-route="review"] .rv-back > :is(.flash-recap,.flash-ans):focus-visible{outline-offset:-3px}
+@media (prefers-reduced-motion:no-preference){
+  html[data-ui="modern"] main[data-route="review"] .rv-card.flipped .rv-back > .flash-ans{animation:ans-in var(--t-fast) ease-out both}
+}
+/* "More below": shown while a pane has text under the fold */
+html[data-ui="modern"] .rv-more{position:absolute;right:24px;bottom:20px;z-index:4;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:30px;
+  border:1px solid color-mix(in srgb,var(--accent-text) 45%,transparent);background:color-mix(in srgb,var(--accent) 30%,var(--surface-1));color:var(--text);
+  font:610 13px/1 var(--f-ui);cursor:pointer;box-shadow:0 3px 14px rgb(8 14 32 / .667)}
+html[data-ui="modern"][data-theme="light"] .rv-more{background:#fdfcff;border-color:var(--accent);color:var(--accent-hover);box-shadow:0 3px 14px rgb(23 19 46 / .18)}
+html[data-ui="modern"] .rv-more[hidden]{display:none}
+html[data-ui="modern"] .rv-more.at-left{right:auto;left:24px}
+html[data-ui="modern"] .rv-more .ico{width:16px;height:16px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .rv-more:hover{border-color:var(--accent-text)}}
+
+/* ---- the controls under the card: they stay where they are ---- */
+html[data-ui="modern"] body.focus main[data-route="review"] .ratebar{
+  position:static;margin-inline:0;padding:0;background:none;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+html[data-ui="modern"] main[data-route="review"] .ratebar .btn.wide{width:min(440px,100%);min-height:58px;border-radius:var(--m-r-key);font-size:16px;letter-spacing:-.12px;position:relative;padding:10px 72px}
+html[data-ui="modern"] main[data-route="review"] .ratebar .btn.ghost.wide{padding:10px 24px}
+html[data-ui="modern"] #stepBtn.btn.primary{background:linear-gradient(var(--m-flip-a),var(--m-flip-b));color:var(--m-flip-text);border-color:var(--m-flip-edge);border-radius:var(--m-r-key);
+  font-weight:585;box-shadow:inset 0 1px 0 rgb(255 255 255 / .07),0 3px 0 var(--m-flip-shadow),0 6px 14px rgb(5 7 24 / .2)}
+html[data-ui="modern"] #stepBtn .key-hint{color:var(--m-flip-text);border-color:rgb(245 243 255 / .4)}
+html[data-ui="modern"] main[data-route="review"] #showBtn .key-hint,
+html[data-ui="modern"] main[data-route="review"] #stepBtn .key-hint{position:absolute;right:16px;top:50%;transform:translateY(-50%);min-width:50px;height:22px;display:inline-grid;place-items:center;font:500 12px/1 var(--f-ui)}
+html[data-ui="modern"] main[data-route="review"] .step-actions{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;width:100%}
+html[data-ui="modern"] main[data-route="review"] .step-actions .btn.wide{width:min(440px,100%)}
+html[data-ui="modern"] main[data-route="review"] :is(.step-try,.el-sum){margin:0;text-align:center;color:var(--text-2);font-size:14px}
+html[data-ui="modern"] main[data-route="review"] .rate-note{margin:0;font-size:13px;color:var(--text-2)}
+html[data-ui="modern"] main[data-route="review"] .typeform input{height:58px;border-radius:var(--m-r-key);font-size:17px;padding:0 18px}
+html[data-ui="modern"] main[data-route="review"] .typeform .btn{min-height:58px;border-radius:var(--m-r-key);padding:0 26px}
+/* the four ratings: the same resting look for all four; the colour is only in the icon, the interval's tile and the hover */
+html[data-ui="modern"] main[data-route="review"] .rates{width:100%;gap:14px}
+html[data-ui="modern"] main[data-route="review"] .rate{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico label key" "ico int key";align-items:center;column-gap:16px;row-gap:3px;
+  min-height:84px;padding:0 20px;text-align:left;
+  background:linear-gradient(rgb(255 255 255 / .02),transparent),var(--m-grade-bg);border:1px solid var(--m-grade-edge);border-radius:var(--m-r-key)}
+html[data-ui="modern"] main[data-route="review"] .rate .rate-ico{grid-area:ico;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;
+  background:color-mix(in srgb,currentColor 12%,transparent);color:inherit}
+html[data-ui="modern"] main[data-route="review"] .rate .rate-ico .ico{width:21px;height:21px}
+html[data-ui="modern"] main[data-route="review"] .rate b{grid-area:label;align-self:end;font-size:18px;font-weight:640;letter-spacing:-.35px;line-height:1.1}
+html[data-ui="modern"] main[data-route="review"] .rate .mono{grid-area:int;align-self:start;font:455 14px/1.1 var(--f-ui);color:var(--m-grade-small)}
+html[data-ui="modern"] main[data-route="review"] .rate .key-hint{grid-area:key;justify-self:end;align-self:center;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;
+  font:500 12px/1 var(--f-ui);background:transparent;color:var(--m-grade-small)}
+html[data-ui="modern"] main[data-route="review"] .rate .sug-l{position:absolute;top:9px;right:12px;font:650 10px/1 var(--f-ui);letter-spacing:.08em;color:var(--m-grade-small)}
+html[data-ui="modern"] main[data-route="review"] .rate.suggested{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor,0 3px 0 var(--m-grade-shadow),0 9px 20px rgb(8 10 20 / .14)}
+/* hover waits for a real pointer move (a bar drawn under a pointer that is not moving lights nothing: .waiting is set in js/review.js) */
+@media (hover:hover) and (pointer:fine){
+  html[data-ui="modern"] main[data-route="review"] .ratebar:not(.waiting) .rate:hover{border-color:color-mix(in srgb,currentColor 60%,var(--m-grade-edge));
+    background:linear-gradient(color-mix(in srgb,currentColor 7%,transparent),transparent),var(--m-grade-bg);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .035),0 3px 0 var(--m-grade-shadow),0 9px 20px rgb(8 10 20 / .14)}
+  html[data-ui="modern"] main[data-route="review"] .ratebar.waiting .rate:hover{border-color:var(--m-grade-edge);background:linear-gradient(rgb(255 255 255 / .02),transparent),var(--m-grade-bg);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .035),0 3px 0 var(--m-grade-shadow),0 9px 20px rgb(8 10 20 / .14)}
+  html[data-ui="modern"] .ratebar.waiting :is(#showBtn,#stepBtn).btn.primary:hover{background:linear-gradient(var(--m-flip-a),var(--m-flip-b));
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .07),0 3px 0 var(--m-flip-shadow),0 6px 14px rgb(5 7 24 / .2)}
+}
+html[data-ui="modern"] main[data-route="review"] .rate:focus-visible,html[data-ui="modern"] main[data-route="review"] .ratebar .btn:focus-visible{outline:3px solid var(--m-focus);outline-offset:3px}
+
+/* ---- narrower windows: the same layout, tighter ---- */
+@media (max-width:950px){
+  html[data-ui="modern"] main[data-route="review"] .rate{grid-template-columns:minmax(0,1fr);grid-template-areas:"label" "int";justify-items:center;row-gap:4px;padding:0 8px}
+  html[data-ui="modern"] main[data-route="review"] .rate :is(.rate-ico,.key-hint){display:none}
+  html[data-ui="modern"] main[data-route="review"] .rate :is(b,.mono){justify-self:center;text-align:center}
+}
+@media (max-width:699px){
+  html[data-ui="modern"] body.focus main[data-route="review"] .rv-counts{font-size:13px;gap:6px}
+  html[data-ui="modern"] main[data-route="review"] :is(.rv-end,#undoBtn){height:40px;min-height:40px;padding:0 12px;gap:6px;font-size:14px}
+  html[data-ui="modern"] body.focus main[data-route="review"] #flash.rv-card{margin-top:18px;border-radius:16px}
+  html[data-ui="modern"] .rv-tools{min-height:52px;padding:6px 8px 6px 16px}
+  html[data-ui="modern"] .rv-tool span{display:none}
+  html[data-ui="modern"] .rv-tool,html[data-ui="modern"] .rv-tools .rv-speak{width:44px;height:44px;padding:0}
+  html[data-ui="modern"] .rv-deck{gap:10px}
+  html[data-ui="modern"] .rv-deck span{padding-left:10px}
+  html[data-ui="modern"] main[data-route="review"] .rv-front{padding:20px 5%}
+  html[data-ui="modern"] main[data-route="review"] .flash-front{font-size:30px}
+  html[data-ui="modern"] main[data-route="review"] .flash-front.long{font-size:24px}
+  html[data-ui="modern"] main[data-route="review"] .flash-front.xlong,html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap.small{font-size:19px}
+  html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap:not(.small){font-size:24px}
+  html[data-ui="modern"] main[data-route="review"] .flash-back:not(.long):not(.xlong):not(.cloze-full):not(.steps-back){font-size:26px}
+  html[data-ui="modern"] body.focus main[data-route="review"] .ratebar{margin-top:14px;min-height:66px}
+  html[data-ui="modern"] main[data-route="review"] .rates{gap:8px}
+  html[data-ui="modern"] main[data-route="review"] .rate{min-height:66px;border-radius:12px}
+  html[data-ui="modern"] main[data-route="review"] .rate b{font-size:16px}
+  html[data-ui="modern"] main[data-route="review"] .rate .mono{font-size:13px}
+  html[data-ui="modern"] main[data-route="review"] .ratebar .btn.wide{width:100%}
+  html[data-ui="modern"] .rv-more{right:14px;bottom:14px}
+}
+
+/* ---- the finish screen ---- */
+html[data-ui="modern"] main[data-route="review"] .fin{max-width:750px;margin:clamp(8px,5vh,64px) auto 0}
+html[data-ui="modern"] main[data-route="review"] .fin-card{display:grid;justify-items:center;padding:clamp(28px,5vh,56px) clamp(18px,4vw,46px) clamp(24px,4vh,40px);
+  background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--m-r-reader);
+  box-shadow:0 10px 0 -4px #252d41,0 19px 0 -9px #1a2132,0 32px 50px rgb(0 0 0 / .267)}
+html[data-ui="modern"][data-theme="light"] main[data-route="review"] .fin-card{box-shadow:0 10px 0 -4px #e3def5,0 19px 0 -9px #d3ccec,0 28px 44px rgb(23 19 46 / .14)}
+html[data-ui="modern"] .fin-ico{display:block;width:48px;height:48px;color:var(--m-new)}
+html[data-ui="modern"] .fin-ico .ico{width:100%;height:100%;stroke-width:1.6}
+html[data-ui="modern"] .fin h1{margin:20px 0 0;font-size:31px;font-weight:700;letter-spacing:-.45px;text-align:center}
+html[data-ui="modern"] .fin-sub{margin:18px 0 26px;font-size:19px;color:var(--text-2);text-align:center}
+html[data-ui="modern"] .fin .stats4{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;background:none;box-shadow:none;border-radius:0;
+  border-block:1px solid var(--line)}
+html[data-ui="modern"] .fin .stats4 > div{padding:18px 8px;text-align:center}
+html[data-ui="modern"] .fin .stats4 .v{font-size:26px;font-weight:700;letter-spacing:-.03em;color:var(--m-new)}
+html[data-ui="modern"] .fin .stats4 > div + div .v{color:var(--accent-text)}
+html[data-ui="modern"] .fin .stats4 .l{margin-top:2px;font-size:13px;color:var(--text-2)}
+html[data-ui="modern"] .fin .note{margin:14px 0 0;text-align:center;color:var(--text-2)}
+html[data-ui="modern"] .fin .res-actions{justify-content:center;margin-top:24px;gap:12px}
+html[data-ui="modern"] .fin .res-actions .btn{min-height:46px;padding:13px 22px;font-size:14px}
+html[data-ui="modern"] .fin .fin-links{justify-content:center;margin:20px 0 0;gap:10px;color:var(--text-3)}
+html[data-ui="modern"] .fin .fin-links .link{min-height:32px;padding:5px 8px;font-size:13px;font-weight:610;color:var(--accent-text);text-decoration:none}
+html[data-ui="modern"] .fin .fin-links .link:first-child{padding-left:8px}
+html[data-ui="modern"] .fin .finish-more{margin-top:34px}
+html[data-ui="modern"] .fin .finish-next{margin-top:18px;padding:0;background:none;box-shadow:none;text-align:center}
+html[data-ui="modern"] .fin .finish-next .streak{justify-content:center}
+@media (max-width:519px){html[data-ui="modern"] .fin .res-actions .btn{flex:1 1 100%}}
 
 /* === REVIEW end === */
 

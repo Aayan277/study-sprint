@@ -48,6 +48,12 @@ export const SECTIONS = [
       </ul>` },
     { id: 'review-counts', q: 'What are the New, Learn and Due numbers at the top of Review?', a: `
       <p><b>New</b> is cards you haven’t seen yet, <b>Learn</b> is cards still on their short learning steps, and <b>Due</b> is reviews that are waiting. The one you’re working on is underlined, and the numbers go down as you answer.</p>` },
+    { id: 'long-cards', q: 'What is “More below” on a long card? (Modern style)', a: `
+      <p>In the Modern style, a long question or answer is shown side by side on a wide screen, so you can read the question while you read the answer. Each side scrolls on its own, and <b>More below</b> appears while a side has text under the edge. Tap it, or scroll, to read on. On a narrow screen the two stack and scroll together. The rating buttons never move, and they never cover the last line.</p>` },
+    { id: 'retry-difficult', q: 'What does “Retry difficult cards” do? (Modern style)', a: `
+      <p>At the end of a session, <b>Retry difficult cards</b> starts a new round with only the cards you pressed <b>Again</b> or <b>Hard</b> on in that session (the number is on the button). Your answers in the retry round count as real reviews and change the schedule, like Custom study’s review of chosen cards. Cards you suspended, buried or deleted meanwhile are left out.</p>` },
+    { id: 'session-time', q: 'How is the session time on the finish screen counted? (Modern style)', a: `
+      <p>It is the time you spent answering. A pause longer than two minutes on one card counts as two minutes.</p>` },
     { id: 'compare', q: 'What is Compare?', a: `
       <p>When two cards keep getting mixed up, the end of a session, the leech helper and a card’s page in Browse offer <b>Compare</b>: it shows them side by side, with how many times you mixed them up recently, and can add a card that sets them apart. The sheet notes how many times you mixed them up in the last few weeks. <b>Not confused</b> hides the pair until you mix them up twice more (on this device).</p>` },
     { id: 'play', q: 'What are Play and Practice test? Do they change my schedule?', a: `
