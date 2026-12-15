@@ -83,12 +83,16 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
   await p.click('#brAdd'); await p.waitForSelector('#acForm');
   ok(await p.evaluate(() => { const s = document.getElementById('sheet'), r = s.getBoundingClientRect(); return !s.classList.contains('side') && r.left > 200 && r.right < innerWidth - 200; }), 'Add card opens as a centred dialog');
   ok(await p.locator('#acAnother').count() === 1 && await p.locator('#acSave').count() === 1 && await p.locator('#acDone').count() === 0, 'Add card has "Save & add another" and "Save card"');
+  const metaN = async () => parseInt((await p.textContent('.dw-meta')).trim(), 10);
+  const metaBefore = await metaN();
   await p.fill('#acTags', 'keepme');
   await p.click('#acFront'); await p.keyboard.type('Front one'); await p.click('#acBack'); await p.keyboard.type('Back one');
   await p.click('#acAnother'); await p.waitForTimeout(500);
   ok(await cardCount(p, 'chem') === before + 1, 'Save & add another saved the card');
   ok(await p.isVisible('#acForm') && (await p.evaluate(() => document.getElementById('acFront').textContent.trim())) === '' && await p.inputValue('#acTags') === 'keepme' && await p.evaluate(() => document.querySelector('input[name=acKind]:checked')?.value) === 'basic',
     'the dialog stays open with the fields cleared and the tags and type kept');
+  await p.waitForFunction(n => parseInt(document.querySelector('.dw-meta').textContent, 10) === n + 1, metaBefore, { timeout: 5000 }).catch(() => {});
+  ok(await metaN() === metaBefore + 1, `the header card count goes up after Save & add another (${metaBefore} to ${await metaN()})`);
   await p.click('#acFront'); await p.keyboard.type('Front two'); await p.click('#acBack'); await p.keyboard.type('Back two');
   await p.click('#acSave'); await p.waitForTimeout(500);
   ok(await cardCount(p, 'chem') === before + 2 && await p.evaluate(() => !document.getElementById('sheet').open), 'Save card saved the second card and closed the dialog');
@@ -103,7 +107,7 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
   await p.locator('.crow-btn').nth(0).click(); await p.locator('.crow-btn').nth(1).click();
   ok((await p.textContent('#brSel')).trim() === '2 selected' && await p.isVisible('#brBulk'), 'two cards are selected and the bar shows the count');
   await p.fill('#brQuery', 'zzz no such card'); await p.waitForTimeout(500);
-  ok((await p.textContent('#brSel')).includes('2 selected') && (await p.textContent('#brSel')).includes('2 hidden by the filter') && await p.isVisible('#brBulk'), 'a filter that hides them keeps the bar and says "2 hidden by the filter"');
+  ok((await p.textContent('#brSel')).includes('2 selected') && (await p.textContent('#brSel')).includes('2 hidden by search or filter') && await p.isVisible('#brBulk'), 'a filter that hides them keeps the bar and says "2 hidden by search or filter"');
   await p.fill('#brQuery', ''); await p.waitForTimeout(500);
   ok((await p.textContent('#brSel')).trim() === '2 selected', 'clearing the filter brings the plain count back');
   const total = await p.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')).length);

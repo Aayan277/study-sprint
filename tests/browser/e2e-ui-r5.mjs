@@ -42,8 +42,8 @@ const box = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect();
   const p = await open(PC, false);
   await seed(p);
   await go(p, '#/deck/bio', '#reviewBtn');
-  const modernDeck = !!(await p.$('.dw-side'));      // Modern's deck page is a workspace: Review sits first in the Study panel, Edit deck and Add card in the header
-  const order = await p.$$eval(modernDeck ? '.dw-study .btn' : '.head-actions > .btn', bs => bs.map(b => ({ id: b.id || b.textContent.trim(), x: b.getBoundingClientRect().x })).sort((a, b) => a.x - b.x).map(b => b.id));
+  ok(!(await p.$('.dw-side')), 'Original has no workspace');
+  const order = await p.$$eval('.head-actions > .btn', bs => bs.map(b => ({ id: b.id || b.textContent.trim(), x: b.getBoundingClientRect().x })).sort((a, b) => a.x - b.x).map(b => b.id));
   ok(order[0] === 'reviewBtn', '3: PC deck page (exam 9 days): Review is the first button: ' + order.join(', '));
   const dom = await p.$$eval('.head-actions > .btn', bs => bs.map(b => b.id));
   ok(dom[0] === 'reviewBtn' && dom.indexOf('reviewBtn') < dom.indexOf('prepBtn'), '3: Tab order follows the DOM: Review comes before Exam prep: ' + dom.join(', '));

@@ -263,11 +263,11 @@ html[data-ui="modern"] :is(.tab,.icon-btn,.link,.chip span,.tchip,.deck-go,.tdec
    Add card is a centred dialog; a card's own panel still docks beside the list (so you can go from card to card, and drag the divider). Import is drawn as one dialog-sized panel. */
 
 /* ---------- the page: header, then cards beside the panels ---------- */
-html[data-ui="modern"] main[data-route="deck"] > .view{max-width:1180px;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-4);align-items:start;align-content:start}
+html[data-ui="modern"] main[data-route="deck"] > .view{max-width:var(--page-w,1180px);display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-4);align-items:start;align-content:start}
 html[data-ui="modern"] main[data-route="deck"] > .view > *{margin-top:0;margin-bottom:0}
 html[data-ui="modern"] main[data-route="deck"] .dw-head{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:var(--s-3) var(--s-5);flex-wrap:wrap;margin:0}
 html[data-ui="modern"] main[data-route="deck"] .dw-head > div:not(.head-actions){flex:1 1 220px;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
-html[data-ui="modern"] main[data-route="deck"] .dw-head .back{display:inline-flex;align-items:center;flex:0 0 auto;margin:0 -4px 0 0;padding:5px 6px;min-height:0;border-radius:var(--r-md);color:var(--accent-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] main[data-route="deck"] .dw-head .back{display:inline-flex;align-items:center;flex:0 0 auto;margin:0 -4px 0 0;padding:5px 6px;min-height:44px;border-radius:var(--r-md);color:var(--accent-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong)}
 html[data-ui="modern"] main[data-route="deck"] .dw-head .eyebrow,html[data-ui="modern"] main[data-route="deck"] .dw-head .crumbs{flex:0 0 100%;margin:0}
 html[data-ui="modern"] main[data-route="deck"] .dw-head h1{margin:0}
 html[data-ui="modern"] main[data-route="deck"] .dw-head h1::before{display:none}
@@ -283,7 +283,6 @@ html[data-ui="modern"] main[data-route="deck"] .dw-head .head-actions .btn .ico{
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) #browser,html[data-ui="modern"] main[data-route="deck"] .dw-panel,html[data-ui="modern"] main[data-route="deck"] .subdecks-page{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl);box-shadow:none}
 html[data-ui="modern"] main[data-route="deck"] .dw-panel,html[data-ui="modern"] main[data-route="deck"] .subdecks-page{padding:var(--s-6) 27px 27px;margin:0}
 html[data-ui="modern"] main[data-route="deck"] .dw-side{display:flex;flex-direction:column;gap:var(--s-4);min-width:0}
-html[data-ui="modern"] main[data-route="deck"] .dw-study{order:-1}
 html[data-ui="modern"] main[data-route="deck"] .dw-study:not(:has(.dw-body > :not([hidden]))){display:none}      /* an empty deck has nothing to study yet */
 html[data-ui="modern"] main[data-route="deck"] .dw-title,html[data-ui="modern"] main[data-route="deck"] .subdecks-page h2{display:flex;align-items:center;justify-content:flex-start;gap:10px;margin:0 0 var(--s-4);font-size:var(--m-fs-h2);font-weight:var(--m-w-title);letter-spacing:-.024em}
 html[data-ui="modern"] main[data-route="deck"] .dw-title .ico,html[data-ui="modern"] main[data-route="deck"] .subdecks-page h2 .ico{width:21px;height:21px;color:var(--accent-text);flex:none}
@@ -294,8 +293,6 @@ html[data-ui="modern"] main[data-route="deck"] .dw-body > .btn,html[data-ui="mod
   html[data-ui="modern"] main[data-route="deck"] > .view > .dw-head{grid-column:1 / -1}
   html[data-ui="modern"] main[data-route="deck"] > .view > #browser{grid-column:1;grid-row:2}
   html[data-ui="modern"] main[data-route="deck"] > .view > .dw-side{grid-column:2;grid-row:2}
-  html[data-ui="modern"] main[data-route="deck"] .dw-study{order:0}
-  html[data-ui="modern"] main[data-route="deck"] .dw-side > .subdecks-page{order:-2}
 }
 
 /* Subdecks: one outline button per subdeck, its counts on the right */
@@ -330,7 +327,7 @@ html[data-ui="modern"] main[data-route="deck"] .dw-exam .exam-line-link,html[dat
 
 /* Organise: Add subdeck, Import, Export, Share as quiet links */
 html[data-ui="modern"] main[data-route="deck"] .dw-org .dw-body{display:flex;flex-wrap:wrap;gap:2px 4px;margin:0 -10px}
-html[data-ui="modern"] main[data-route="deck"] .dw-link{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 10px;border-radius:var(--r-md);color:var(--accent-text);font:var(--m-w-strong) var(--m-fs-small)/1 var(--f-ui);cursor:pointer;white-space:nowrap}
+html[data-ui="modern"] main[data-route="deck"] .dw-link{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 10px;border-radius:var(--r-md);color:var(--accent-text);font:var(--m-w-strong) var(--m-fs-small)/1 var(--f-ui);cursor:pointer;white-space:nowrap}
 html[data-ui="modern"] main[data-route="deck"] .dw-link .ico{width:16px;height:16px}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="deck"] .dw-link:hover{background:var(--m-nav-active-bg);color:var(--text)}}
 html[data-ui="modern"] main[data-route="deck"] .dw-link:focus-visible{outline:2px solid var(--m-focus);outline-offset:-2px}
@@ -341,7 +338,7 @@ html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) #brows
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-head{margin:0;padding:var(--s-6) 27px var(--s-3);gap:var(--s-3)}
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-head h2{margin:0;font-size:var(--m-fs-h2);font-weight:var(--m-w-title);letter-spacing:-.024em}
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-head .head-actions{margin-left:auto;gap:var(--s-2)}
-html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-head .head-actions .btn{min-height:36px;padding:0 14px;font-size:var(--m-fs-small)}
+html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-head .head-actions .btn{min-height:44px;padding:0 14px;font-size:var(--m-fs-small)}
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--s-2);margin:0;padding:0 27px var(--s-4)}
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-controls input,html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-controls select{min-height:40px;padding:8px 12px;font-size:var(--m-fs-body);background:var(--m-field,var(--surface-sunken))}
 html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .br-controls select{padding-right:32px}
@@ -404,7 +401,7 @@ html[data-ui="modern"] dialog.sheet.side .sheet-x{background:none;box-shadow:non
 
 /* ---------- Import: one dialog-sized panel, the source on the left and "N ready to import" on the right ---------- */
 html[data-ui="modern"] main[data-route="import"] > .view{max-width:660px;margin-inline:auto;padding:30px;background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl)}
-html[data-ui="modern"] main[data-route="import"] > .view > .back{align-self:flex-start;margin:0 0 var(--s-2);padding:5px 6px;min-height:0;color:var(--accent-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] main[data-route="import"] > .view > .back{align-self:flex-start;margin:0 0 var(--s-2);padding:5px 6px;min-height:44px;color:var(--accent-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong)}
 html[data-ui="modern"] main[data-route="import"] > .view > .screen-head{margin:0 0 var(--s-4)}
 html[data-ui="modern"] main[data-route="import"] > .view > .screen-head h1{font-size:var(--m-fs-h2);letter-spacing:-.024em}
 html[data-ui="modern"] main[data-route="import"] > .view > .section:not(#preview){margin:0 0 var(--s-3);padding:0;background:none;box-shadow:none;border-radius:0}
@@ -414,7 +411,7 @@ html[data-ui="modern"] main[data-route="import"] .field > span:first-child{font-
 html[data-ui="modern"] main[data-route="import"] :is(.field select,.field input:not([type=checkbox]):not([type=radio]),#pasteBox,.row-form input){background:var(--surface-sunken);border-color:var(--control);min-height:44px}
 html[data-ui="modern"] main[data-route="import"] #pasteBox{min-height:170px;font-size:var(--m-fs-small);line-height:1.55;border-radius:var(--r-sm)}
 html[data-ui="modern"] main[data-route="import"] .seg{background:var(--surface-sunken);border:1px solid var(--m-edge);border-radius:11px;padding:4px;box-shadow:none;gap:4px}
-html[data-ui="modern"] main[data-route="import"] .seg button{border-radius:var(--r-sm);font-weight:var(--m-w-strong);font-size:var(--m-fs-small);min-height:34px}
+html[data-ui="modern"] main[data-route="import"] .seg button{border-radius:var(--r-sm);font-weight:var(--m-w-strong);font-size:var(--m-fs-small);min-height:44px}
 html[data-ui="modern"] main[data-route="import"] .seg button[aria-selected="true"]{background:var(--m-nav-active-bg);color:var(--m-nav-active);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
 html[data-ui="modern"] main[data-route="import"] .drop{background:var(--surface-sunken);border-color:var(--control);border-radius:var(--r-sm)}
 html[data-ui="modern"] main[data-route="import"] #preview{margin:0}

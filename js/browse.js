@@ -163,7 +163,7 @@ export async function mountBrowser(box, { deckId, onChange = () => {}, filter, d
   const selCount = () => {
     // Modern: selected cards a filter or search is hiding still count, and the bar says how many are out of sight.
     const off = document.documentElement.dataset.ui === 'modern' && B.selected.size ? (vis => [...B.selected].filter(id => !vis.has(id)).length)(new Set(B.visible.map(x => x.card.id))) : 0;
-    $('brSel').textContent = `${B.selected.size} selected${off ? ` · ${off} hidden by the filter` : ''}`;
+    $('brSel').textContent = `${B.selected.size} selected${off ? ` · ${off} hidden by search or filter` : ''}`;
     $('brAll').textContent = B.visible.length && B.visible.every(x => B.selected.has(x.card.id)) ? 'Clear' : 'Select all';
   };
 
@@ -1076,7 +1076,7 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
       <p class="err" id="acErr" role="alert" hidden></p>
       <div class="sheet-actions">
         <p class="ac-why" id="acWhy" aria-live="polite"></p>
-        ${modern ? `<button class="btn ghost" type="submit" id="acAnother" aria-disabled="true" aria-describedby="acWhy">Save &amp; add another</button>
+        ${modern ? `${prefill ? '' : '<button class="btn ghost" type="submit" id="acAnother" aria-disabled="true" aria-describedby="acWhy">Save &amp; add another</button>'}
         <button class="btn primary" type="submit" id="acSave" aria-disabled="true" aria-describedby="acWhy">Save card</button>` : `<button class="btn ghost" type="button" id="acDone">Close</button>
         <button class="btn primary" type="submit" aria-disabled="true" aria-describedby="acWhy">Add card</button>`}
       </div>

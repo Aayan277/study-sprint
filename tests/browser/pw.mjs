@@ -96,7 +96,7 @@ export const chromium = {
 // Modern's deck page has no ⋯ menu: Edit deck is in the header and Add subdeck, Import, Export and Share sit in the Organise panel, always visible.
 export async function deckMenu(page) {
   await page.waitForSelector('#deckMore, .dw-side');
-  if (!(await page.$('#deckMore'))) return;
+  if (await page.evaluate(() => document.documentElement.dataset.ui === 'modern')) return;
   if (!(await page.isVisible('#deckMenu'))) await page.click('#deckMore');
   await page.waitForSelector('#deckMenu:not([hidden])');
 }

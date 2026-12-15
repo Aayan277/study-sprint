@@ -388,7 +388,7 @@ function modernWorkspace(el, s) {
   const subs = q('.subdecks-page');
   if (subs) subs.querySelector('h2')?.insertAdjacentHTML('afterbegin', icon('grid'));
   side.append(...[subs, panel('dw-study', 'Study this deck', 'layers', study), panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
-  q('#browser').before(side);
+  q('#browser').after(side);      // (after the list in the DOM, so Tab follows the picture: list, then panels; they stack below it on a narrow window)
   q('.more-wrap')?.remove();
   if (options) acts.prepend(options);
 }
@@ -479,6 +479,8 @@ async function refreshCounts(el, deckId) {
   if (!box) return;
   const today = await loadAll(), list = loadDecks(today);
   const item = list.find(x => x.deck.id === deckId);
+  const meta = el.querySelector('.dw-meta');
+  if (item && meta) meta.firstChild.textContent = plural(item.stats.total, 'card');      // Modern's header count
   if (item && box.isConnected) { box.innerHTML = summaryHTML(item.stats, countFor(today, [deckId])); box.hidden = !item.stats.total; }
 }
 
