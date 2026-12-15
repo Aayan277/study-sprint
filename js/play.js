@@ -40,9 +40,7 @@ import { $, esc, plural, toast, onControl, setFocusMode, openSheet, closeSheet, 
 import * as fx from './fx.js';
 
 const FORMATS = { classic: 'Classic', survival: 'Survival', lightning: 'Lightning' };
-// Modern's format cards each get a line icon (Classic: layers, Survival: a heart, Lightning: a bolt). The heart is drawn here, not in ui.js.
-const HEART_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-8-4.8-8-10.6A4.6 4.6 0 0 1 8.6 5.3c1.4 0 2.7.7 3.4 1.9.7-1.2 2-1.9 3.4-1.9A4.6 4.6 0 0 1 20 9.9c0 5.8-8 10.6-8 10.6z"/></svg>';
-const MODE_ICONS = { classic: () => icon('layers'), survival: () => HEART_ICON, lightning: () => icon('bolt') };
+const MODE_ICONS = { classic: 'v10Layers', survival: 'v10Heart', lightning: 'v10Zap' };
 // qtypeByDeck remembers the question type you picked for each deck. Play is one deck (and its subdecks) per game: no 'all'.
 const DEFAULT_PREFS = { deckId: '', fmt: 'classic', qtype: 'front', hard: false, flash: 0, len: 20, untimed: false, qtypeByDeck: {} };
 
@@ -192,7 +190,7 @@ export async function renderPlay(el) {
         <div class="modes three">
           ${[['classic', `${prefs.len} Q`], ['survival', '<span class="hearts" aria-hidden="true">●●●</span>'], ['lightning', '<span class="clock">1:00</span>']].map(([v, ex]) => `
             <label class="mode"><input type="radio" name="fmt" value="${v}" ${prefs.fmt === v ? 'checked' : ''}>
-              ${modern ? `<span class="mode-ico" aria-hidden="true">${MODE_ICONS[v]()}</span>` : ''}<span class="mode-ex">${ex}</span><span class="mode-name">${FORMATS[v]}</span></label>`).join('')}
+              ${modern ? `<span class="mode-ico" aria-hidden="true">${icon(MODE_ICONS[v])}</span>` : ''}<span class="mode-ex">${ex}</span><span class="mode-name">${FORMATS[v]}</span></label>`).join('')}
         </div>
       </fieldset>`;
     const customHTML = `

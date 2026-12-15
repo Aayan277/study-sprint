@@ -1198,6 +1198,117 @@ html[data-ui="modern"] main[data-route="stats"] .ready-line b{font-weight:var(--
 
 
 
+/* === V10-TODAY start === */
+@media (min-width:1024px){
+  html[data-ui="modern"] .mt-grid{align-items:stretch;grid-template-columns:minmax(0,1.97fr) minmax(340px,1fr)}
+}
+html[data-ui="modern"] .mt-grid > .mt-progress{margin:0;display:flex;flex-direction:column;justify-content:center}
+html[data-ui="modern"] .today-hero.mt-hero{position:relative;isolation:isolate;justify-content:center;gap:0;overflow:hidden}
+html[data-ui="modern"] .mt-hero::before,html[data-ui="modern"] .mt-hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+html[data-ui="modern"] .mt-hero::before{background:radial-gradient(#e8daff44 .8px,transparent 1px) 0 0/15px 15px;mask-image:linear-gradient(90deg,transparent 20%,black)}
+html[data-ui="modern"] .mt-hero::after{background:url(../icons/v10/stack.svg) right 10px center/auto 100% no-repeat;left:49%}
+html[data-ui="modern"] .mt-hero > *{max-width:54%}
+html[data-ui="modern"] .mt-hero .eyebrow{margin:0;letter-spacing:1.65px}
+html[data-ui="modern"] .mt-hero .th-big{font-size:var(--m-fs-hero);letter-spacing:var(--m-ls-hero);line-height:1.15;margin:15px 0 8px}
+html[data-ui="modern"] .mt-hero .th-sub{font-size:var(--m-fs-body)}
+html[data-ui="modern"] .mt-hero .th-time{gap:7px}
+html[data-ui="modern"] .mt-hero .th-time .ico{width:16px;height:16px}
+html[data-ui="modern"] .mt-hero-acts{margin-top:26px}
+html[data-ui="modern"] .mt-hero .btn.big{min-height:var(--m-h-target);padding:0 18px}
+html[data-ui="modern"] .mt-hero .th-done{max-width:54%;margin:0}
+html[data-ui="modern"] .mt-hero .th-done p:empty{display:none}
+html[data-ui="modern"] .mt-hero .btn.ghost.th-extra{border-color:var(--m-hero-meta)}
+html[data-ui="modern"] .mt-hero :focus-visible{outline-color:white}
+@media (max-height:850px) and (min-width:901px){
+  html[data-ui="modern"] .today-hero.mt-hero{padding:21px 26px;min-height:0}
+  html[data-ui="modern"] .mt-hero .th-big{font-size:2.1875rem}
+}
+@media (max-width:1120px){
+  html[data-ui="modern"] .mt-hero::after{left:0;background-size:43% auto}
+  html[data-ui="modern"] .mt-hero .th-big{font-size:2rem}
+}
+@media (max-width:780px){
+  html[data-ui="modern"] .mt-hero::after{background-size:42% auto;background-position:right -15px top 0}
+  html[data-ui="modern"] .mt-hero .th-big{font-size:1.625rem}
+  html[data-ui="modern"] .mt-hero > *,html[data-ui="modern"] .mt-hero .th-done{max-width:66%}
+}
+html[data-ui="modern"] .mt-prog-main{gap:24px}
+html[data-ui="modern"] .mt-progress .ring-in b{font-size:1.4375rem;font-weight:750;letter-spacing:-1px}
+html[data-ui="modern"] .mt-progress .streak-btn{flex-wrap:wrap;min-height:var(--m-h-target);padding:8px;margin:0;gap:5px}
+html[data-ui="modern"] .mt-progress .streak-btn b{font-size:var(--m-fs-body)}
+html[data-ui="modern"] .mt-progress .streak-btn > span:not(.frz-pill):not(.sr-only,.chip-sr,:empty){flex-basis:100%;order:1}
+html[data-ui="modern"] .mt-progress .wd i{width:23px;height:23px}
+html[data-ui="modern"] .mt-icon-link,html[data-ui="modern"] .mt-row .md-play{width:var(--m-h-target);height:var(--m-h-target)}
+html[data-ui="modern"] .mt-icon-link{margin:-10px -10px -10px 0}
+html[data-ui="modern"] .mt-grid :is(.md-chip,.md-name,.link,.mf-decks a,.mt-act a){min-height:var(--m-h-target)}
+html[data-ui="modern"] .mt-grid :is(.mf-decks a,.mt-card-head .link){display:inline-flex;align-items:center;gap:5px}
+html[data-ui="modern"] .mt-decks .mt-card-head{padding-block:10px}
+html[data-ui="modern"] .mt-row .md-title{font-size:var(--m-fs-deck);font-weight:var(--m-w-deck)}
+html[data-ui="modern"] .mt-row .md-mast{gap:9px;justify-content:flex-start}
+html[data-ui="modern"] .mt-row .md-bar{flex:0 1 56%;background:var(--m-track);border-radius:7px}
+html[data-ui="modern"] .mt-row .md-bar i{background:color-mix(in srgb,var(--deck) 55%,white)}
+html[data-ui="modern"][data-theme="light"] .mt-row .md-bar i{background:color-mix(in srgb,var(--deck) 65%,black)}
+@media (min-width:901px){
+  html[data-ui="modern"] .mt-thead,html[data-ui="modern"] .mt-row.tdeck{grid-template-columns:minmax(0,1fr) minmax(54px,10%) minmax(54px,10%) 21% var(--m-h-target);padding-inline:24px}
+}
+html[data-ui="modern"] .mt-forecast .mf-chart{height:196px;grid-template-columns:repeat(7,minmax(var(--m-h-target),1fr));overflow-x:auto}
+html[data-ui="modern"] .mt-forecast .mf-day:focus-visible{outline-offset:-2px}
+html[data-ui="modern"] .mt-forecast .mf-col{width:74%;max-width:28px}
+@media (max-width:390px),(min-width:1024px) and (max-width:1190px){
+  html[data-ui="modern"] .mt-grid .mt-forecast{padding-inline:12px;min-width:0}
+  html[data-ui="modern"] .mt-prog-main{gap:10px}
+}
+/* === V10-TODAY end === */
+
+/* === V10-PLAY start === */
+html[data-ui="modern"] main[data-route="play"] > .view:has(.pl-panel){max-width:var(--page-w)}
+html[data-ui="modern"] main[data-route="play"] .modes .mode{--art:#af98ff;--mc:var(--art);--mode-bg:#192132;isolation:isolate;
+  --mode-fill:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--art) 16%,transparent),transparent 72%),var(--mode-bg);
+  background:var(--mode-fill);border:1px solid var(--m-edge);box-shadow:inset 0 1px #ffffff0a,0 6px 14px #0002}
+html[data-ui="modern"] main[data-route="play"] .modes .mode:nth-child(2){--art:#ff8797}
+html[data-ui="modern"] main[data-route="play"] .modes .mode:nth-child(3){--art:#ffc46d}
+html[data-ui="modern"][data-theme="light"] main[data-route="play"] .modes .mode{--mode-bg:var(--m-panel-a);--mc:color-mix(in srgb,var(--art) 52%,black)}
+html[data-ui="modern"] main[data-route="play"] .modes .mode::after{border-color:var(--text-2)}
+html[data-ui="modern"] main[data-route="play"] .modes .mode:has(input:checked){background:var(--mode-fill);border-color:var(--mc);box-shadow:inset 0 0 0 1px var(--mc),0 6px 16px #0003}
+html[data-ui="modern"] main[data-route="play"] .modes .mode:has(input:checked)::after{border-color:var(--mc)}
+html[data-ui="modern"] main[data-route="play"] .mode-ico{position:relative;width:100%;height:112px;margin-bottom:20px;box-shadow:none;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--art) 14%,transparent),transparent 70%)}
+html[data-ui="modern"] main[data-route="play"] .mode-ico::before,html[data-ui="modern"] main[data-route="play"] .mode-ico::after{content:"";position:absolute;width:min(146px,75%);height:76px;
+  border:1px solid color-mix(in srgb,var(--mc) 26%,transparent);border-radius:50%;transform:rotate(-17deg)}
+html[data-ui="modern"] main[data-route="play"] .mode-ico::after{width:min(194px,100%);height:98px;border-style:dashed;opacity:.7}
+html[data-ui="modern"] main[data-route="play"] .mode-ico .ico{z-index:1;width:68px;height:68px;stroke-width:2;transform:rotate(-9deg)}
+html[data-ui="modern"] main[data-route="play"] .mode-name{font-size:var(--m-fs-play);letter-spacing:var(--m-ls-play)}
+html[data-ui="modern"] main[data-route="play"] .mode-ex{width:100%;margin-top:18px;padding-top:15px;border-top:1px solid var(--m-hair);color:var(--mc)}
+html[data-ui="modern"] main[data-route="play"] .mode-ex .hearts{color:inherit}
+html[data-ui="modern"] main[data-route="play"] .fs-help > .help-link{min-width:var(--m-h-target);min-height:var(--m-h-target)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel :is(.chip span,.slider-row input,.switch-row){min-height:var(--m-h-target)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel .chip span{justify-content:center;min-width:var(--m-h-target);padding-inline:10px}
+html[data-ui="modern"] main[data-route="play"] .pl-panel .switch-row{margin:0}
+html[data-ui="modern"] main[data-route="play"] .pl-panel .select{min-height:var(--m-h-input);width:100%}
+@media (min-width:561px){
+  html[data-ui="modern"] main[data-route="play"] .mode{padding:24px 26px}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody > fieldset{grid-column:1 / -1}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel fieldset:has(input[name=flash]){grid-column:auto}
+}
+@media (min-width:971px){
+  html[data-ui="modern"] main[data-route="play"] .pl-panel{grid-template-columns:minmax(240px,1.3fr) minmax(156px,.8fr) minmax(0,1.2fr) minmax(180px,1fr)}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel > fieldset,html[data-ui="modern"] main[data-route="play"] .pl-panel fieldset:has(#pace){grid-column:auto}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody > fieldset{grid-column:span 2}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel .settings:last-child fieldset:has(#pace){grid-column:3 / -1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel .chips{gap:6px}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel .start-row{border-top:1px solid var(--m-hair);padding-top:14px}
+}
+@media (max-width:560px){
+  html[data-ui="modern"] main[data-route="play"] .mode-ico{height:64px;margin-bottom:10px}
+  html[data-ui="modern"] main[data-route="play"] .mode-ico .ico{width:36px;height:36px}
+  html[data-ui="modern"] main[data-route="play"] .mode-ico::before{height:38px}
+  html[data-ui="modern"] main[data-route="play"] .mode-ico::after{height:49px}
+  html[data-ui="modern"] main[data-route="play"] .mode-name{font-size:clamp(.8125rem,4vw,1rem)}
+  html[data-ui="modern"] main[data-route="play"] .mode-ex{margin-top:10px;padding-top:10px}
+}
+/* === V10-PLAY end === */
+
 /* === SETTINGS-OTHER start === */
 /* PR 6: Settings, sync/account, other sheets. Only that PR edits between these markers. */
 
