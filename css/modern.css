@@ -298,8 +298,9 @@ html[data-ui="modern"] .md-name:focus-visible{outline:2px solid var(--m-focus);o
 html[data-ui="modern"] .md-cell{display:grid;place-items:center}
 
 /* ---- Decks: one panel, a table of rows, subdecks folded under their deck ---- */
-html[data-ui="modern"] .mdecks{border:1px solid var(--m-edge);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--e-1);
+html[data-ui="modern"] .mdecks-panel{border:1px solid var(--m-edge);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--e-1);
   background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%)}
+html[data-ui="modern"] .mdecks-panel > .mdecks{border:0;border-radius:0;box-shadow:none;background:none}
 html[data-ui="modern"] .md-head,html[data-ui="modern"] .md-row{display:grid;align-items:center;column-gap:10px;
   grid-template-columns:28px minmax(0,1fr) 82px 82px minmax(0,178px) 132px}
 html[data-ui="modern"] .md-head{min-height:37px;padding:10px 23px;background:color-mix(in srgb,var(--surface-sunken) 55%,transparent);border-bottom:1px solid var(--line);
@@ -328,15 +329,31 @@ html[data-ui="modern"] .md-ib-gap{width:36px}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-ib:hover{background:var(--surface-2);color:var(--text)}}
 html[data-ui="modern"] .md-ib:focus-visible{outline:2px solid var(--m-focus);outline-offset:1px}
 @media (pointer:coarse){html[data-ui="modern"] .md-ib{width:44px;height:44px}}
-/* the toolbar above the list: Browse cards and the leech link on the left, search and sort on the right */
-html[data-ui="modern"] main[data-route="decks"] .deck-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:0 0 16px}
+/* the toolbar is the top row of the table panel: Browse cards on the left, a compact search and the sort on the right */
+html[data-ui="modern"] main[data-route="decks"] .deck-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;padding:12px 23px;border-bottom:1px solid var(--line)}
 html[data-ui="modern"] .md-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-right:auto}
-html[data-ui="modern"] .md-links .link{display:inline-flex;align-items:center;gap:8px;padding:5px;min-height:34px;color:var(--accent-text);font-weight:var(--m-w-strong);font-size:.8125rem;text-decoration:none}
+html[data-ui="modern"] .md-links .link{display:inline-flex;align-items:center;gap:8px;padding:5px;min-height:44px;color:var(--text-2);font-weight:var(--m-w-strong);font-size:.8125rem;text-decoration:none}
 html[data-ui="modern"] .md-links .ico{width:16px;height:16px}
-html[data-ui="modern"] main[data-route="decks"] .deck-search{flex:0 1 280px}
-html[data-ui="modern"] main[data-route="decks"] .deck-search input{height:40px;font-size:.875rem}
-html[data-ui="modern"] main[data-route="decks"] .deck-sort{box-shadow:none;border:1px solid var(--control);background:var(--surface-sunken)}
-html[data-ui="modern"] main[data-route="decks"] .deck-sort button{min-height:32px;font-size:.8125rem;font-weight:var(--m-w-strong)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-links .link:hover{color:var(--text)}}
+html[data-ui="modern"] main[data-route="decks"] .deck-search{flex:0 1 240px}
+html[data-ui="modern"] main[data-route="decks"] .deck-search input{height:38px;min-height:38px;padding-top:0;padding-bottom:0;font-size:.875rem}
+html[data-ui="modern"] main[data-route="decks"] .deck-sort{box-shadow:none;border:1px solid var(--control);background:var(--surface-sunken);padding:2px}
+html[data-ui="modern"] main[data-route="decks"] .deck-sort button{min-height:32px;padding:0 12px;font-size:.8125rem;font-weight:var(--m-w-strong)}
+
+/* a deck's name 15/610 with its course code, cards and exam in a quieter line; 44px hit areas around the small controls; an elbow marks a subdeck */
+html[data-ui="modern"] .mdecks .md-row{position:relative}
+html[data-ui="modern"] .mdecks .md-title{font-size:var(--m-fs-deck);font-weight:var(--m-w-deck)}
+html[data-ui="modern"] .mdecks .md-meta{font-size:.75rem;color:var(--text-2)}
+html[data-ui="modern"] .mdecks .md-meta .deck-code{display:inline;margin:0;font:inherit;font-weight:560;letter-spacing:.01em;color:var(--text-2)}
+html[data-ui="modern"] .mdecks :is(.md-chip,.md-play,.md-ib,.md-tw){position:relative}
+html[data-ui="modern"] .mdecks :is(.md-chip,.md-play,.md-ib,.md-tw)::after{content:"";position:absolute}
+html[data-ui="modern"] .mdecks .md-chip::after{inset:-6px -3px}
+html[data-ui="modern"] .mdecks :is(.md-play,.md-ib)::after{inset:-4px}
+html[data-ui="modern"] .mdecks .md-tw::after{inset:-8px}
+html[data-ui="modern"] .mdecks .md-acts{gap:8px}
+html[data-ui="modern"] .mdecks .md-ib{color:var(--text-2)}
+html[data-ui="modern"] .mdecks .md-kids .md-row::before{content:"";position:absolute;left:calc(23px + (var(--depth,1) - 1) * 32px + 14px);top:0;width:14px;height:50%;border-left:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);border-bottom-left-radius:7px;pointer-events:none}
+@media (max-width:900px){html[data-ui="modern"] .mdecks .md-kids .md-row::before{display:none}html[data-ui="modern"] .mdecks-panel .deck-tools{padding:10px 16px}}
 
 /* ---- Today: queue and decks on the left, progress, forecast and exams on the right ---- */
 html[data-ui="modern"] .mt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
@@ -464,6 +481,15 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
     border-radius:9px;font:610 .875rem/1 var(--f-ui);letter-spacing:0;white-space:nowrap;color:var(--m-nav-text);background:none;box-shadow:none;position:relative}
   html[data-ui="modern"] :is(.tab,.side-set) svg{width:18px;height:18px;flex:none}
   html[data-ui="modern"] .side-set span{display:inline}
+  /* V10's icons: the tab's own svg is hidden (it is shared with Original) and the V10 file is drawn as a mask in the text colour; Play keeps its bolt */
+  html[data-ui="modern"] :is(.tab:not([data-tab="play"]),.side-set) > svg{display:none}
+  html[data-ui="modern"] :is(.tab:not([data-tab="play"]),.side-set)::before{content:"";display:block;position:static;flex:none;width:18px;height:18px;inset:auto;border-radius:0;background:currentColor;-webkit-mask:var(--m-nav-ico) center/contain no-repeat;mask:var(--m-nav-ico) center/contain no-repeat}
+  html[data-ui="modern"] .tab[data-tab="today"]{--m-nav-ico:url(../icons/v10/layout-dashboard.svg)}
+  html[data-ui="modern"] .tab[data-tab="decks"]{--m-nav-ico:url(../icons/v10/layers.svg)}
+  html[data-ui="modern"] .tab[data-tab="stats"]{--m-nav-ico:url(../icons/v10/chart-no-axes-column.svg)}
+  html[data-ui="modern"] .side-set{--m-nav-ico:url(../icons/v10/settings.svg)}
+  /* Help and light/dark live in Settings */
+  html[data-ui="modern"] :is(.side-help,#sideMode){display:none}
   html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"]{color:var(--m-nav-active);background:var(--m-nav-active-bg);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
   html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"] svg{color:var(--m-nav-active)}
   html[data-ui="modern"] .tab[aria-current="true"]{color:var(--text)}
@@ -516,6 +542,7 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] .brand{width:180px}
   html[data-ui="modern"] .tabs{padding-left:calc(var(--m-gutter) + 180px);gap:2px}
   html[data-ui="modern"] :is(.tab,.side-set) svg{display:none}
+  html[data-ui="modern"] :is(.tab,.side-set)::before{display:none}
   html[data-ui="modern"] :is(.tab,.side-set){padding:0 11px}
   html[data-ui="modern"] .side-sync span,html[data-ui="modern"] .side-st{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
@@ -1001,6 +1028,20 @@ html[data-ui="modern"] dialog.sheet.side .sheet-x{background:none;box-shadow:non
   html[data-ui="modern"] body.has-side main[data-route="deck"] > .view > #browser{grid-column:1;grid-row:auto}
   html[data-ui="modern"] body.has-side main[data-route="deck"] .dw-side{display:none}
 }
+
+/* deck detail: quieter secondary links, one compact toolbar row on the card list */
+html[data-ui="modern"] main[data-route="deck"] .dw-head .back{color:var(--text-2)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="deck"] .dw-head .back:hover{color:var(--text)}}
+html[data-ui="modern"] main[data-route="deck"] .dw-link{color:var(--text-2)}
+html[data-ui="modern"] main[data-route="deck"] .dw-link .ico{color:var(--text-2)}
+html[data-ui="modern"] main[data-route="deck"] .dw-title .ico,html[data-ui="modern"] main[data-route="deck"] .subdecks-page h2 .ico{color:var(--text-2)}
+html[data-ui="modern"] main[data-route="deck"] .br-head{padding-bottom:var(--s-2)}
+html[data-ui="modern"] main[data-route="deck"] .br-controls{grid-template-columns:minmax(0,1fr) 150px 150px;padding-bottom:var(--s-3)}
+@media (min-width:641px){html[data-ui="modern"] main[data-route="deck"] .br-controls input{grid-column:auto}}
+html[data-ui="modern"] main[data-route="deck"] .br-controls :is(input,select){min-height:38px;height:38px;padding-top:0;padding-bottom:0;font-size:.875rem}
+@media (max-width:640px){html[data-ui="modern"] main[data-route="deck"] .br-controls{grid-template-columns:1fr 1fr}}
+html[data-ui="modern"] main[data-route="deck"] .br-head .head-actions .btn:not(.primary){background:none;box-shadow:none;border-color:var(--control);color:var(--text-2)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="deck"] .br-head .head-actions .btn:not(.primary):hover{color:var(--text)}}
 
 /* ---------- Import: one dialog-sized panel, the source on the left and "N ready to import" on the right ---------- */
 html[data-ui="modern"] main[data-route="import"] > .view{max-width:660px;margin-inline:auto;padding:30px;background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl)}

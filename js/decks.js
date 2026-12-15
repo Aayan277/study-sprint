@@ -191,8 +191,8 @@ export async function renderLibrary(el) {
       <div class="md-row" style="--deck:${esc(deck.color)};--depth:${depth}">
         ${kids.length ? `<button class="md-tw" type="button" data-mfold="${esc(deck.id)}" aria-expanded="${open}" aria-controls="md-kids-${esc(deck.id)}" aria-label="${open ? 'Hide' : 'Show'} subdecks of ${esc(deck.name)}">${icon('chevron')}</button>` : '<span class="md-tw-gap" aria-hidden="true"></span>'}
         <button class="md-name" type="button" data-open="${esc(deck.id)}">
-          <span class="md-title">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span>` : ''}${esc(deck.name)}</span>
-          <span class="md-meta">${meta}${info ? ` · <span class="${badgeNear(info)}">${esc(countdown(info))}</span>` : ''}${hits ? ` · <span class="hit"><b>${hits.toLocaleString('en')}</b> matching</span>` : ''}</span>
+          <span class="md-title">${esc(deck.name)}</span>
+          <span class="md-meta">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span> · ` : ''}${meta}${info ? ` · <span class="${badgeNear(info)}">${esc(countdown(info))}</span>` : ''}${hits ? ` · <span class="hit"><b>${hits.toLocaleString('en')}</b> matching</span>` : ''}</span>
         </button>
         <span class="md-cell md-due-c">${stats.total ? mchip(deck, 'due', c.due) : ''}</span>
         <span class="md-cell md-new-c">${stats.total ? mchip(deck, 'new', c.fresh) : ''}</span>
@@ -224,6 +224,12 @@ export async function renderLibrary(el) {
     return { q, rows: compact || modern ? rows.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(a => a[0]) : rows };
   };
 
+  const toolsHTML = list.length ? `<div class="deck-tools">
+      ${modern ? `<div class="md-links"><a class="link" href="#/browse">${icon('layers')} Browse cards</a>${leeches ? `<a class="link" href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</div>` : ''}
+      <label class="deck-search">${icon('search')}<input id="deckSearch" type="search" placeholder="Search ${plural(list.length, 'deck')}" aria-label="Search decks" autocomplete="off"></label>
+      <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
+    </div>` : '';
+
   el.innerHTML = `
     <div class="screen-head">
       <div><h1>Decks</h1>${modern && list.length ? `<span class="sh-sub">${plural(list.length, 'deck')} · ${plural(sum('total'), 'card')}</span>` : ''}</div>
@@ -232,17 +238,13 @@ export async function renderLibrary(el) {
         <button class="btn primary small" type="button" id="newDeck">${modern ? icon('plus') + ' New deck' : '+ New deck'}</button>
       </div>
     </div>
-    ${compact || modern ? (list.length ? `<div class="deck-tools">
-      ${modern ? `<div class="md-links"><a class="link" href="#/browse">${icon('layers')} Browse cards</a>${leeches ? `<a class="link" href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</div>` : ''}
-      <label class="deck-search">${icon('search')}<input id="deckSearch" type="search" placeholder="Search ${plural(list.length, 'deck')}" aria-label="Search decks" autocomplete="off"></label>
-      <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
-    </div>` : '') : `<div class="dsum" aria-label="All decks">
+    ${compact || modern ? (list.length && !modern ? toolsHTML : '') : `<div class="dsum" aria-label="All decks">
       <span><b class="mono">${todayAll.due.toLocaleString('en')}</b> due today</span>
       <span><b class="mono">${todayAll.fresh.toLocaleString('en')}</b> new today</span>
       <span><b class="mono">${sum('total').toLocaleString('en')}</b> cards</span>
       <a class="link" href="#/today">Today ${icon('chevron')}</a>
     </div>`}
-    ${list.length ? `<div class="${modern ? 'mdecks' : 'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div><p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
+    ${list.length ? (modern ? `<div class="mdecks-panel">${toolsHTML}<div class="mdecks" id="deckGrid"></div></div>` : `<div class="${'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div>`) + `<p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
     : emptyStartHTML()}
     ${list.length && !modern ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
   `;
