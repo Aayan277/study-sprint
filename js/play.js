@@ -40,6 +40,9 @@ import { $, esc, plural, toast, onControl, setFocusMode, openSheet, closeSheet, 
 import * as fx from './fx.js';
 
 const FORMATS = { classic: 'Classic', survival: 'Survival', lightning: 'Lightning' };
+// Modern's format cards each get a line icon (Classic: layers, Survival: a heart, Lightning: a bolt). The heart is drawn here, not in ui.js.
+const HEART_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-8-4.8-8-10.6A4.6 4.6 0 0 1 8.6 5.3c1.4 0 2.7.7 3.4 1.9.7-1.2 2-1.9 3.4-1.9A4.6 4.6 0 0 1 20 9.9c0 5.8-8 10.6-8 10.6z"/></svg>';
+const MODE_ICONS = { classic: () => icon('layers'), survival: () => HEART_ICON, lightning: () => icon('bolt') };
 // qtypeByDeck remembers the question type you picked for each deck. Play is one deck (and its subdecks) per game: no 'all'.
 const DEFAULT_PREFS = { deckId: '', fmt: 'classic', qtype: 'front', hard: false, flash: 0, len: 20, untimed: false, qtypeByDeck: {} };
 
@@ -175,24 +178,24 @@ export async function renderPlay(el) {
 
     const untimed = prefs.untimed === true && prefs.fmt !== 'lightning';      // (Lightning is a 60-second race: it stays timed)
 
-    el.innerHTML = `
-      <div class="screen-head"><div><h1>Play</h1></div></div>
-
-      ${!cards.length ? emptyStartHTML() : `
+    // Modern (the V10 look): the three formats come first as cards, then one "Round settings" panel holds the deck, the
+    // customise fields (always open, so the fold button is hidden by css/modern.css) and the start row. Original keeps its own order.
+    const modern = document.documentElement.dataset.ui === 'modern';
+    const deckFs = `
       <fieldset><legend>Deck</legend>
         <select id="pDeck" class="select" aria-label="Deck">
           ${deckChoices(decks).map(d => { let n = 0; for (const id of subtreeIds(decks, d.id)) n += perDeck.get(id) || 0; return `<option value="${esc(d.id)}" ${d.id === prefs.deckId ? 'selected' : ''}>${esc(d.label)} (${n})</option>`; }).join('')}
         </select>
-      </fieldset>
-
+      </fieldset>`;
+    const formatFs = `
       <fieldset class="fs-help"><legend>Format</legend>${helpLink('play-scoring', '?', 'How scoring works in Play')}
         <div class="modes three">
           ${[['classic', `${prefs.len} Q`], ['survival', '<span class="hearts" aria-hidden="true">●●●</span>'], ['lightning', '<span class="clock">1:00</span>']].map(([v, ex]) => `
             <label class="mode"><input type="radio" name="fmt" value="${v}" ${prefs.fmt === v ? 'checked' : ''}>
-              <span class="mode-ex">${ex}</span><span class="mode-name">${FORMATS[v]}</span></label>`).join('')}
+              ${modern ? `<span class="mode-ico" aria-hidden="true">${MODE_ICONS[v]()}</span>` : ''}<span class="mode-ex">${ex}</span><span class="mode-name">${FORMATS[v]}</span></label>`).join('')}
         </div>
-      </fieldset>
-
+      </fieldset>`;
+    const customHTML = `
       <button class="fold-toggle" type="button" id="customBtn" aria-expanded="${customOpen}" aria-controls="customBody">
         <span>Customise</span>${icon('chevron')}</button>
       <div id="customBody" ${customOpen ? '' : 'hidden'}>
@@ -226,12 +229,23 @@ export async function renderPlay(el) {
             <input id="untimed" type="checkbox" class="switch" ${untimed ? 'checked' : ''}></label>
         </fieldset>
       </div>`}
-      </div>
-
+      </div>`;
+    const startRow = `
       <div class="start-row">
-        <button class="btn primary" type="button" id="startBtn">Start round</button>
+        <button class="btn primary" type="button" id="startBtn">${modern ? 'Start round' + icon('play') : 'Start round'}</button>
         ${best ? `<span class="mode-best">Best <b class="mono">${best.toLocaleString()}</b></span>` : ''}
-      </div>
+      </div>`;
+
+    el.innerHTML = `
+      <div class="screen-head"><div><h1>Play</h1></div></div>
+
+      ${!cards.length ? emptyStartHTML()
+        : modern ? `${formatFs}
+      <section class="pl-panel" aria-labelledby="plSetT"><h2 id="plSetT">Round settings</h2>${deckFs}${customHTML}${startRow}</section>`
+        : `${deckFs}
+${formatFs}
+${customHTML}
+${startRow}
       `}`;
 
     if (!cards.length) { wireEmptyStart(el); return; }
