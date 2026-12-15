@@ -54,17 +54,17 @@ await page.click('#ankiChange');
 await page.click('#ankiSounds');
 ok(/Leaves out sounds/.test(await page.textContent('#ankiSumText')), 'Bring sounds off: "Leaves out sounds" - ' + await page.textContent('#ankiSumText'));
 
-// Clinical look, desktop
+// Modern look, desktop
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.evaluate(() => document.documentElement.setAttribute('data-ui', 'clinical'));
-await page.screenshot({ path: SP + '/v468a-open-clinical-1440.png', fullPage: true });
+await page.evaluate(() => document.documentElement.setAttribute('data-ui', 'modern'));
+await page.screenshot({ path: SP + '/v468a-open-modern-1440.png', fullPage: true });
 await page.click('#ankiChange');
-await page.screenshot({ path: SP + '/v468a-closed-clinical-1440.png', fullPage: true });
+await page.screenshot({ path: SP + '/v468a-closed-modern-1440.png', fullPage: true });
 await page.evaluate(() => document.documentElement.removeAttribute('data-ui'));
 await page.screenshot({ path: SP + '/v468a-closed-original-1440.png', fullPage: true });
 await page.setViewportSize({ width: 375, height: 740 });
-await page.evaluate(() => document.documentElement.setAttribute('data-ui', 'clinical'));
-await page.screenshot({ path: SP + '/v468a-closed-clinical-phone.png', fullPage: true });
+await page.evaluate(() => document.documentElement.setAttribute('data-ui', 'modern'));
+await page.screenshot({ path: SP + '/v468a-closed-modern-phone.png', fullPage: true });
 await page.evaluate(() => document.documentElement.removeAttribute('data-ui'));
 
 await open('anki-new.apkg');

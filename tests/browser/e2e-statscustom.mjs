@@ -1,5 +1,5 @@
 // Customise Stats, the list sheet (Edit, then Edit as a list): the sheet (show/hide, move, size, reset), the page it builds at 1280 and 390 wide, and that it is kept after a
-// reload. Both styles (Original and Clinical). Screenshots go in $SHOTS (or the run's out folder).
+// reload. Both styles (Original and Modern). Screenshots go in $SHOTS (or the run's out folder).
 import { chromium } from './pw.mjs';
 import fs from 'node:fs';
 const SP = process.env.SHOTS || process.argv[2] || '/tmp';
@@ -29,7 +29,7 @@ const openList = async p => { if (!(await p.$('#edBar'))) { await p.click('#edit
 const leave = async p => { if (await p.$('#edBar')) { await p.click('#edDone'); await p.waitForSelector('#editBtn'); } };
 const saved = p => p.evaluate(async () => (await (await import('./js/db.js')).getSettings()).statsLayout);
 
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const tag = ui.slice(0, 4);
   // ---------------- computer ----------------
   let p = await open(ui, 1280, 900);

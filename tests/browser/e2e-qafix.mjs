@@ -14,7 +14,7 @@ const open = async ({ w = 375, h = 800, scheme = 'light', ui = 'original', hash 
   const touch = w < 600;
   const ctx = await browser.newContext({ bypassCSP: true, /* (this file builds code from text inside the page, which the policy refuses; the other files check the policy) */ viewport: { width: w, height: h }, deviceScaleFactor: 2, serviceWorkers: 'block', isMobile: touch, hasTouch: touch, colorScheme: scheme });
   await ctx.addInitScript(SEED);
-  await ctx.addInitScript(([ui, scheme, rail]) => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui, skin: ui === 'clinical' ? 'ocean' : 'violet', mode: scheme })); localStorage.setItem('study-sprint-rail', rail); } catch { /* fine */ } }, [ui, scheme, rail]);
+  await ctx.addInitScript(([ui, scheme, rail]) => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui, skin: ui === 'modern' ? 'ocean' : 'violet', mode: scheme })); localStorage.setItem('study-sprint-rail', rail); } catch { /* fine */ } }, [ui, scheme, rail]);
   if (route) await ctx.route(...route);
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push('pageerror ' + e.message));
@@ -158,7 +158,7 @@ const deckOf = p => p.evaluate(() => { location.hash = '#/decks'; });
 }
 
 // ---------- 2. "You mix these up" rows stay on the screen ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open({ ui, hash: '#/decks' });
   const FR = ['Antidisestablishmentarianism_is_a_very_long_word_without_any_breaks_alpha', 'Pneumonoultramicroscopicsilicovolcanoconiosis_without_spaces_beta', 'Gamma', 'Delta'], BK = ['Apple', 'Banana', 'Cherry', 'Durian'];
   await p.evaluate(async ({ FR, BK }) => {
@@ -187,7 +187,7 @@ for (const ui of ['original', 'clinical']) {
 }
 
 // ---------- 6. a long unbroken parent name ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open({ ui });
   const long = 'Pharmacology_and_Therapeutics_Module_Three_Cardiovascular_Renal_Endocrine_FinalExamPrep2026';
   await p.evaluate(async long => {

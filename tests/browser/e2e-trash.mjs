@@ -646,7 +646,7 @@ for (const mode of ['fails', 'hangs']) {
 }
 
 // ---------- the sheet at phone and desktop width, in both styles: nothing overflows ----------
-for (const [w, h, ui] of [[390, 844, 'original'], [1440, 900, 'clinical']]) {
+for (const [w, h, ui] of [[390, 844, 'original'], [1440, 900, 'modern']]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror ' + e.message));

@@ -1,6 +1,6 @@
 // Stats edit mode (the iPhone home-screen way): Edit / Done, drag the real cards by mouse and by touch long-press, x, Add widget,
 // sizes (only on cards that have two), the empty slot beside a lone half card, Reset, leaving mid-drag, the keyboard path, reduced motion.
-// Both styles (Original and Clinical). Screenshots go in $SHOTS (or the run's out folder).
+// Both styles (Original and Modern). Screenshots go in $SHOTS (or the run's out folder).
 import { chromium } from './pw.mjs';
 import fs from 'node:fs';
 const SP = process.env.SHOTS || process.argv[2] || '/tmp';
@@ -43,7 +43,7 @@ const grab = (p, id) => p.$eval(`.ed-unit[data-card=${id}]`, e => { e.scrollInto
 const box = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top + scrollY, w: r.width, h: r.height, right: r.right }; });
 const setLayout = (p, l) => p.evaluate(async l => { await (await import('./js/db.js')).setSetting('statsLayout', l); }, l);
 
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const tag = ui.slice(0, 4);
   // ---------------- entering and leaving ----------------
   let p = await open(ui, 1440, 900);
@@ -445,7 +445,7 @@ for (const ui of ['original', 'clinical']) {
     const wiggles = m.anim === 'ed-wiggle';
     if (motion === 'reduce') ok(m.anim === 'none' && m.outline === 'solid', `${tag}: reduced motion: a thin solid outline and no wiggle (${m.anim}, ${m.outline})`);
     else if (ui === 'original') ok(wiggles && m.outline !== 'solid', `${tag}: with motion allowed the cards wiggle (${m.anim})`);
-    else ok(m.anim === 'none' && m.outline === 'solid', `${tag}: Clinical stays calm: a thin solid outline, no wiggle (${m.anim}, ${m.outline})`);
+    else ok(m.anim === 'none' && m.outline === 'solid', `${tag}: Modern stays calm: a thin solid outline, no wiggle (${m.anim}, ${m.outline})`);
     await p.context().close();
   }
 }

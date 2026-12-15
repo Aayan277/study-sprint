@@ -13,7 +13,7 @@ const APP = 'http://localhost:8123/';
 const Q = 'A 6-month-old infant is seen for a routine visit. The parents report that the child has begun to roll over and to reach for objects, and they ask which of the following best explains why the infant cannot yet walk independently?';
 const FRONT = Q + '\n\nA. The cerebellum has not formed\nB. Muscle fibres are not yet present\nC. Peripheral nerves lack myelin entirely\nD. Vestibular input is absent in infancy\nE. Cortical motor pathways are still maturing';
 const BACK = 'E. cannot be reached faster than brain maturation allows\n\nCorticospinal myelination and cortical motor pathways mature over the first year, so independent walking waits for them.';
-const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, clinical: { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false } };
+const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, modern: { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false } };
 const SIZES = [['desktop1280', { width: 1280, height: 800 }, false], ['desktop1780', { width: 1780, height: 1000 }, false], ['phone', { width: 390, height: 844 }, true]];
 
 for (const [themeName, theme] of Object.entries(THEMES)) for (const [tag, viewport, mobile] of SIZES) {

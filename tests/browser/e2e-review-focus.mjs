@@ -1,5 +1,5 @@
 // Review "Focus" layout: on a computer the sidebar steps away while a round is open and comes back when it closes;
-// the End button still leaves the round; nothing hidden can take keyboard focus; Clinical, Play and phones are not changed by it.
+// the End button still leaves the round; nothing hidden can take keyboard focus; Modern, Play and phones are not changed by it.
 // Run with: node tests/browser/run.mjs review-focus
 import { chromium } from './pw.mjs';
 const browser = await chromium.launch();
@@ -18,7 +18,7 @@ const open = async (vp, ui = 'original') => {
     const t = await import('./js/themes.js'); const db = await import('./js/db.js');
     await db.setSetting('theme', t.applyTheme({ ui, skin: 'violet', mode: 'dark', oled: false })); await db.setSetting('whatsNewSeen', '999');
   }, ui);
-  if (ui === 'clinical') await p.waitForFunction(() => document.documentElement.getAttribute('data-ui') === 'clinical' && document.getElementById('clinicalCss')?.sheet);
+  if (ui === 'modern') await p.waitForFunction(() => document.documentElement.getAttribute('data-ui') === 'modern' && document.getElementById('modernCss')?.sheet);
   await p.goto(URL + '#/review'); await p.reload(); await p.waitForSelector('#startBtn');
   return p;
 };
@@ -46,11 +46,11 @@ const shown = (p, sel) => p.$eval(sel, e => getComputedStyle(e).display !== 'non
   await p.waitForFunction(() => !document.body.classList.contains('focus'), null, { timeout: 5000 }).catch(() => {});
   ok(await shown(p, '.tabs') && await shown(p, '.top'), 'desktop: the sidebar is back once the round has ended');
 }
-// Computer, Clinical keeps its sidebar during a round
+// Computer, Modern keeps its sidebar during a round
 {
-  const p = await open(DESK, 'clinical');
+  const p = await open(DESK, 'modern');
   await p.click('#startBtn'); await p.waitForSelector('#showBtn');
-  ok(await shown(p, '.tabs'), 'Clinical desktop: the sidebar stays during a round');
+  ok(await shown(p, '.tabs'), 'Modern desktop: the sidebar stays during a round');
 }
 // Phone: the tab bar is hidden during a round as before, and the cards are not smaller
 {

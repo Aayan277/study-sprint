@@ -138,6 +138,9 @@ export const SECTIONS = [
       <p>Try reloading the app first. Still wrong? Contact: ${contactHTML()}. Never send your password.</p>` }
   ] },
   { title: 'Settings and Stats', items: [
+    { id: 'modern-style', q: 'What is the Modern style (Beta)?', a: `
+      <p><b>Modern</b> is a newer look for the whole app: a different font (DM Sans), midnight panels and softer violet accents. Switch it on under Settings → Appearance → More settings → <b>Style</b>, and switch back to <b>Original</b> there at any time. It changes only how the app looks, never your cards, schedules or settings.</p>
+      <p>It is a Beta, so some screens still use the Original layout while the rest of the design is added. It follows your colour choice (Violet, Ocean, Forest, Ember, Rose), Light or dark and OLED black. The style is kept on this device only. If you had picked Clinical before, it now opens as Modern.</p>` },
     { id: 'steps', q: 'How do I type learning steps?', a: `
       <p><b>Learning steps</b> are the short gaps while a card is new: you see it again after each one, until it moves on to normal reviews. <b>Relearning steps</b> are the gaps after you press Again on a normal review.</p>
       <p>Type the gaps separated by spaces: <b>m</b> = minutes, <b>h</b> = hours, <b>d</b> = days. The defaults are the grey text in each box (1m 10m and 10m), for example <b>1m 10m</b> or <b>30m 1d</b>. The list under the box spells out what each button does as you type, and <b>Reset</b> puts the default back.</p>` },

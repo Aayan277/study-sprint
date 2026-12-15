@@ -10,7 +10,7 @@ const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
 const errors = [];
 const APP = 'http://localhost:8123/';
-const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, clinical: { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false } };
+const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, modern: { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false } };
 const FOLDS = ['study-sprint-fold-card-more', 'study-sprint-fold-test-custom'];
 
 async function open(viewport, mobile, theme) {

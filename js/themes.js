@@ -2,10 +2,10 @@
 // this file switches between them and draws the picker in Settings.
 //
 // A theme is four choices:
-//   ui    the style of the whole app (stored on <html data-ui="...">): 'original' (the default) or 'clinical', a plain,
-//         professional look (css/clinical.css, which only acts under html[data-ui="clinical"])
-//   skin  which accent color set (stored on <html data-skin="...">): violet (the default), ocean, forest, ember, rose.
-//         In Clinical they are shown as Indigo, Blue, Green, Rust and Plum (the ids stay the same, so saved themes keep working)
+//   ui    the style of the whole app (stored on <html data-ui="...">): 'original' (the default) or 'modern' (Beta), a midnight
+//         look with DM Sans (css/modern.css, which only acts under html[data-ui="modern"]). A saved 'clinical' (the style
+//         that Modern replaced) is read as 'modern'.
+//   skin  which accent color set (stored on <html data-skin="...">): violet (the default), ocean, forest, ember, rose
 //   mode  'auto' (the default: follows the device's light/dark setting), 'light' or 'dark'.
 //         The page always gets a plain data-theme="light" or "dark" (auto is worked out here).
 //   oled  true = pure black page background in dark mode (<html data-oled="on">)
@@ -20,13 +20,11 @@ export const SKINS = {
   rose:   { name: 'Rose',   note: 'Bright pink' }
 };
 
-// The two styles. Original is the app as it always looked; Clinical is css/clinical.css.
-export const UIS = [['original', 'Original'], ['clinical', 'Clinical']];
-export const cleanUi = v => (UIS.some(u => u[0] === v) ? v : 'original');
-// What the accents are called in Clinical (same ids as above).
-export const CLINICAL_NAMES = { violet: 'Indigo', ocean: 'Blue', forest: 'Green', ember: 'Rust', rose: 'Plum' };
-// The heading above the accent buttons in Settings.
-export const accentTitle = ui => (ui === 'clinical' ? 'Accent colour' : 'Theme');
+// The two styles: [id, name, isBeta]. Original is the app as it always looked; Modern is css/modern.css (Beta).
+export const UIS = [['original', 'Original'], ['modern', 'Modern', true]];
+// 'clinical' was the style Modern replaced: it is read as Modern, wherever it comes from (a saved theme, a restored backup).
+// Keep this alias for good: an old backup can be restored at any time. index.html's head script does the same.
+export const cleanUi = v => (v === 'clinical' ? 'modern' : UIS.some(u => u[0] === v) ? v : 'original');
 
 // Themes were renamed or dropped. Anyone who saved an old name gets the closest new one.
 // Neon and Onyx were always dark, so they stay dark (and Onyx keeps its pure black).
@@ -55,14 +53,14 @@ const QUICK_KEY = 'study-sprint-theme';
 const DARK_QUERY = matchMedia('(prefers-color-scheme: dark)');
 let current = null;
 
-// css/clinical.css is only fetched when the Clinical style is on (index.html writes the link in before the first paint when the
-// saved style is Clinical; this adds it when the style is switched on later, or when the saved settings turn out to say Clinical).
+// css/modern.css is only fetched when the Modern style is on (index.html writes the link in before the first paint when the
+// saved style is Modern; this adds it when the style is switched on later, or when the saved settings turn out to say Modern).
 // Calls `whenIn` once the file is in (or failed to load: the style is switched on anyway, so the app never waits on it).
-function ensureClinicalCss(whenIn) {
-  let link = document.getElementById('clinicalCss');
+function ensureModernCss(whenIn) {
+  let link = document.getElementById('modernCss');
   if (!link) {
     link = document.createElement('link');
-    link.rel = 'stylesheet'; link.href = 'css/clinical.css'; link.id = 'clinicalCss';
+    link.rel = 'stylesheet'; link.href = 'css/modern.css'; link.id = 'modernCss';
     document.head.appendChild(link);
   }
   if (link.sheet) { whenIn(); return; }
@@ -73,10 +71,10 @@ function ensureClinicalCss(whenIn) {
 export function applyTheme(theme) {
   current = cleanTheme(theme);
   const root = document.documentElement;
-  // Switching to Clinical waits for its stylesheet before data-ui changes, so there is no mixed look in between.
+  // Switching to Modern waits for its stylesheet before data-ui changes, so there is no mixed look in between.
   const ui = current.ui;
-  if (ui === 'clinical' && root.getAttribute('data-ui') !== 'clinical') {
-    ensureClinicalCss(() => {
+  if (ui === 'modern' && root.getAttribute('data-ui') !== 'modern') {
+    ensureModernCss(() => {
       if (current.ui !== ui) return;                 // switched again meanwhile
       root.setAttribute('data-ui', ui); syncBrowserBar();
       dispatchEvent(new CustomEvent('themechange', { detail: { ...current } }));
@@ -125,13 +123,12 @@ export function syncBrowserBar() {
 // carries the same data-skin / data-theme / data-oled attributes, so styles.css colors it by itself.
 export function skinButtonsHTML(selected) {
   const t = document.documentElement;
-  const names = t.getAttribute('data-ui') === 'clinical';
   const mode = t.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   const oled = t.getAttribute('data-oled') === 'on' ? ' data-oled="on"' : '';
   return Object.entries(SKINS).map(([id, s]) =>
     `<button type="button" class="skin" data-skin="${id}" aria-pressed="${selected === id}">
       <span class="pv" aria-hidden="true" data-skin="${id}" data-theme="${mode}"${oled}><b>Aa</b></span>
-      <span style="min-width:0"><span class="nm">${names ? CLINICAL_NAMES[id] : s.name}</span></span></button>`
+      <span style="min-width:0"><span class="nm">${s.name}</span></span></button>`
   ).join('');
 }
 

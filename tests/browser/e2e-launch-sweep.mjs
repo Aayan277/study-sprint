@@ -1,4 +1,4 @@
-// Small-screen and accessibility sweep for launch: 320 and 375px, light and dark, Original and Clinical.
+// Small-screen and accessibility sweep for launch: 320 and 375px, light and dark, Original and Modern.
 // On every screen: no sideways scroll, nothing tappable under 24x24px, readable text contrast, no page errors.
 // (sweep.mjs checks sideways scroll only and is left as it is.) Prints PASS or FAIL for each combination and screen.
 import { realChromium, deckMenu } from './pw.mjs';
@@ -66,7 +66,7 @@ const CHECK = () => {
   return { over: overflow, poking, small: small.slice(0, 4), smallN: small.length, low: low.slice(0, 4), lowN: low.length };
 };
 
-for (const width of [320, 375]) for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark']) {
+for (const width of [320, 375]) for (const ui of ['original', 'modern']) for (const mode of ['light', 'dark']) {
   const combo = `${width}px ${ui} ${mode}`;
   const ctx = await browser.newContext({ viewport: { width, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
   await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-skip-onboarding', '1'); } catch { /* fine */ } });

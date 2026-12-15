@@ -102,26 +102,26 @@ const badgeCalls = page => page.evaluate(() => window.__badge);
   await ctx.close();
 }
 
-// ---------- desktop, Clinical style ----------
+// ---------- desktop, Modern style ----------
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   await ctx.addInitScript(BADGE);          // the API exists but this is a browser tab, not the installed app
   const page = await ctx.newPage(); watch(page);
   await page.goto('http://localhost:8123/'); await page.waitForSelector('.today-hero');
-  await page.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'clinical', skin: 'violet', mode: 'light', oled: false }); });
+  await page.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'modern', skin: 'violet', mode: 'light', oled: false }); });
   await page.goto('http://localhost:8123/#/settings'); await page.reload(); await page.waitForSelector('#remAdd');
-  ok(await page.evaluate(() => document.documentElement.dataset.ui === 'clinical'), 'Clinical style is on');
+  ok(await page.evaluate(() => document.documentElement.dataset.ui === 'modern'), 'Modern style is on');
   await page.locator('#remTitle').scrollIntoViewIfNeeded();
-  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll (Clinical)');
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll (Modern)');
   ok(await page.locator('#appBadge').count() === 0 && /Install the app to use this/.test(await page.textContent('#badgeRow')), 'in a browser tab the badge switch is replaced by an "Install the app to use this" note');
-  await page.screenshot({ path: SP + '/rem-settings-clinical.png', fullPage: true });
+  await page.screenshot({ path: SP + '/rem-settings-modern.png', fullPage: true });
   await page.goto('http://localhost:8123/#/today'); await page.waitForSelector('#startBtn');
   await page.click('#startBtn'); await page.waitForSelector('#flash');
   await page.click('#showBtn'); await page.click('.rate.r3'); await page.waitForFunction(() => !document.querySelector('.rate'));
   await page.click('#endBtn'); await page.waitForSelector('#keepBtn');
   await page.goto('http://localhost:8123/#/today'); await page.waitForSelector('#remindSlot .remind');
   await page.locator('#remindSlot').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: SP + '/rem-card-clinical.png' });
+  await page.screenshot({ path: SP + '/rem-card-modern.png' });
   await ctx.close();
 }
 

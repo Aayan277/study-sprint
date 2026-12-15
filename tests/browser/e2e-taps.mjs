@@ -16,13 +16,13 @@ const tapSize = (page, sel) => page.evaluate(sel => [...document.querySelectorAl
   }
   return [Math.round(w), Math.round(h)];
 }), sel);
-for (const clinical of [false, true]) {
-  const name = clinical ? 'Clinical' : 'Original';
+for (const modern of [false, true]) {
+  const name = modern ? 'Modern' : 'Original';
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(APP + '#/decks'); await page.waitForSelector('.deck');
-  if (clinical) { await page.evaluate(async () => { await (await import('./js/db.js')).setSetting('theme', { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false }); }); await page.reload(); await page.waitForSelector('.deck'); await page.waitForFunction(() => document.documentElement.dataset.ui === 'clinical' && !!document.getElementById('clinicalCss')?.sheet); }
+  if (modern) { await page.evaluate(async () => { await (await import('./js/db.js')).setSetting('theme', { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false }); }); await page.reload(); await page.waitForSelector('.deck'); await page.waitForFunction(() => document.documentElement.dataset.ui === 'modern' && !!document.getElementById('modernCss')?.sheet); }
   const all44 = async (where, sel, what, { minW = 44 } = {}) => {
     const sizes = await tapSize(page, sel);
     ok(sizes.length > 0 && sizes.every(([w, h]) => w >= minW - 1 && h >= 43), `${name}: ${what} are 44px to tap (${sizes.length} measured, smallest ${Math.min(...sizes.map(s => s[0]))}x${Math.min(...sizes.map(s => s[1]))})`);
@@ -47,7 +47,7 @@ for (const clinical of [false, true]) {
     return [[.5, .5], [.04, .5], [.96, .5], [.5, .08], [.5, .92]].map(([x, y]) => { const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); return e === b || b.contains(e); });
   }));
   ok(resetHits.length >= 10 && resetHits.every(Boolean), `${name}: the "?" tap area does not cover the Reset button beside it (${resetHits.length} points)`);
-  if (clinical) await all44('settings', '.chip span', 'option chips');
+  if (modern) await all44('settings', '.chip span', 'option chips');
   await page.goto(APP + '#/deck/sample'); await page.waitForSelector('#prepBtn');
   await all44('deck', '#prepBtn, #mockBtn', 'Exam prep and mock exam buttons', { minW: 40 });
   ok(!(await page.$eval('#prepBtn', e => e.getAttribute('style'))), `${name}: Exam prep has no inline style any more`);
@@ -56,7 +56,7 @@ for (const clinical of [false, true]) {
   await all44('practice', '.sheet-x', 'sheet close buttons');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await page.locator('.crow-btn').first().click(); await page.waitForSelector('.fmt-tools');
-  if (clinical) await all44('panel', '.fmt-tools button', 'editor toolbar buttons');
+  if (modern) await all44('panel', '.fmt-tools button', 'editor toolbar buttons');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await page.goto(APP + '#/import/sample'); await page.waitForSelector('#pasteBox');
   await page.fill('#pasteBox', Array.from({ length: 12 }, (_, i) => `Question ${i + 1}\tAnswer ${i + 1}`).join('\n'));

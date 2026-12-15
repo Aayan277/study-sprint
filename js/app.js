@@ -4,7 +4,7 @@
 // That way the phone's back gesture and the browser's back button work as expected.
 
 import * as db from './db.js';
-import { applyTheme, syncBrowserBar, skinButtonsHTML, applyCardAlign, accentTitle } from './themes.js';
+import { applyTheme, syncBrowserBar, skinButtonsHTML, applyCardAlign } from './themes.js';
 import { renderToday } from './today.js';
 import { addSampleDeck } from './sample.js';
 import { initInstall, isInstalled } from './install.js';
@@ -424,7 +424,6 @@ async function start() {
     if (r) r.checked = true;
     const u = document.querySelector(`input[name="ui"][value="${e.detail.ui}"]`);
     if (u) u.checked = true;
-    const h = $('thTitle'); if (h) h.textContent = accentTitle(e.detail.ui);          // "Theme" in Original, "Accent colour" in Clinical
     const s = $('skins'); if (s) s.innerHTML = skinButtonsHTML(e.detail.skin);      // Settings' previews follow the new style and light/dark
   });
   try {

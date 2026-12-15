@@ -19,7 +19,7 @@ const CARDS = [
   { id: 'two', front: 'Word\nmeaning', back: 'one\ntwo' },
   { id: 'rtl', front: 'كتب\nto write\nالماضي', back: 'كَتَبَ\nkataba\nفعل ماض' }
 ];
-const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, clinical: { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false } };
+const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, modern: { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false } };
 
 const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
@@ -107,7 +107,7 @@ async function run(tag, viewport, mobile, themeName, mode) {
   if (SHOTS && themeName === 'original' && mode === 'dark') await p.screenshot({ path: `${SHOTS}/front-rtl-${tag}.png` });
   await p.context().close();
 }
-for (const themeName of ['original', 'clinical']) for (const mode of ['dark', 'light']) {
+for (const themeName of ['original', 'modern']) for (const mode of ['dark', 'light']) {
   await run('phone', { width: 375, height: 760 }, true, themeName, mode);
   await run('desktop', { width: 1280, height: 800 }, false, themeName, mode);
 }

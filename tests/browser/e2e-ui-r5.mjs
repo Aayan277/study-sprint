@@ -1,5 +1,5 @@
 // Round 5 UI changes: 3 deck page Review first (PC), 5 sheet "Answer" label on its own line, 7 Help page 760px (PC),
-// 8 finish links 44px (phone), 9 "Add exam date" button 44px (phone), 10 onboarding Skip 44px (phone), 11 Clinical exam rows visible (PC).
+// 8 finish links 44px (phone), 9 "Add exam date" button 44px (phone), 10 onboarding Skip 44px (phone), 11 Modern exam rows visible (PC).
 // Also checks the unapproved ideas did not change: sidebar stripes, deck code colour, sticky rating bar gradient, "All started" word.
 // Run with: node tests/browser/run.mjs ui-r5
 import { chromium, realChromium } from './pw.mjs';
@@ -9,9 +9,9 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) pro
 const URL = 'http://localhost:8123/';
 const PC = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
 
-const open = async (viewport, touch, clinical) => {
+const open = async (viewport, touch, modern) => {
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', colorScheme: 'dark', isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
-  if (clinical) await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui: 'clinical', skin: 'ocean', mode: 'dark' })); } catch { /* fine */ } });
+  if (modern) await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui: 'modern', skin: 'ocean', mode: 'dark' })); } catch { /* fine */ } });
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push('pageerror ' + e.message));
   p.on('console', m => { if (m.type() === 'error') errors.push('console ' + m.text()); });
@@ -101,28 +101,28 @@ const box = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect();
   await rb.close();
 }
 
-// ---------- PC, Clinical (clinical.css really loaded) ----------
+// ---------- PC, Modern (modern.css really loaded) ----------
 {
   const p = await open(PC, false, true);
   await seed(p);
-  await p.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false }); });
+  await p.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false }); });
   await p.reload(); await p.waitForSelector('.exam-row');
-  await p.waitForFunction(() => document.documentElement.dataset.ui === 'clinical' && !!document.getElementById('clinicalCss')?.sheet);
+  await p.waitForFunction(() => document.documentElement.dataset.ui === 'modern' && !!document.getElementById('modernCss')?.sheet);
   await go(p, '#/today', '.exam-row');
   const r = await p.$eval('.exam-row > .btn.ghost[data-prep]', e => { const c = getComputedStyle(e); return { bg: c.backgroundColor, bc: c.borderTopColor }; });
-  ok(r.bg === 'rgba(0, 0, 0, 0)', '11: Clinical: the click layer over an exam row is see-through (' + JSON.stringify(r) + ')');
+  ok(r.bg === 'rgba(0, 0, 0, 0)', '11: Modern: the click layer over an exam row is see-through (' + JSON.stringify(r) + ')');
   const vis = await p.evaluate(() => { const row = document.querySelector('.exam-row'), n = row.querySelector('.exam-name'), b = n.getBoundingClientRect(), t = document.elementFromPoint(b.x + 2, b.y + b.height / 2); return { name: n.textContent.trim(), hit: t === row.querySelector('[data-prep]') }; });
-  ok(vis.name.length > 0, '11: Clinical: the exam row shows its deck name: ' + vis.name);
+  ok(vis.name.length > 0, '11: Modern: the exam row shows its deck name: ' + vis.name);
   // the name is painted: the layer on top has no solid paint
   const painted = await p.$eval('.exam-row', row => { const l = row.querySelector('[data-prep]'); return getComputedStyle(l).backgroundImage === 'none' && getComputedStyle(l).backgroundColor === 'rgba(0, 0, 0, 0)'; });
-  ok(painted, '11: Clinical: nothing solid covers the exam row');
+  ok(painted, '11: Modern: nothing solid covers the exam row');
   await go(p, '#/deck/bio', '#reviewBtn');
   const order = await p.$$eval('.head-actions > .btn', bs => bs.map(b => ({ id: b.id || b.textContent.trim(), x: b.getBoundingClientRect().x })).sort((a, b) => a.x - b.x).map(b => b.id));
-  ok(order[0] !== 'reviewBtn', '3 (Clinical unchanged): Clinical deck page keeps its old button order: ' + order.join(', '));
+  ok(order[0] === 'reviewBtn', '3 (Modern): the deck page puts Review first, as Original does: ' + order.join(', '));
   const cdom = await p.$$eval('.head-actions > .btn', bs => bs.map(b => b.id));
-  ok(cdom.indexOf('prepBtn') < cdom.indexOf('reviewBtn'), '3 (Clinical): DOM order is the old one (Exam prep first), same as shown on a computer: ' + cdom.join(', '));
+  ok(cdom.indexOf('reviewBtn') < cdom.indexOf('prepBtn'), '3 (Modern): DOM order is Review first, same as shown on a computer: ' + cdom.join(', '));
   await go(p, '#/help', 'main[data-route="help"] > .view');
-  ok((await box(p, 'main[data-route="help"] > .view')).w > 800, '7 (Clinical unchanged): Clinical Help page keeps its width');
+  ok((await box(p, 'main[data-route="help"] > .view')).w > 800, '7 (Modern unchanged): Modern Help page keeps its width');
   await p.close();
 }
 

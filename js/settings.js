@@ -9,7 +9,7 @@ import * as db from './db.js';
 let app = null;
 export const init = host => { app = host; };
 
-import { applyTheme, skinButtonsHTML, applyCardAlign, cleanAlign, CARD_ALIGNS, UIS, accentTitle } from './themes.js';
+import { applyTheme, skinButtonsHTML, applyCardAlign, cleanAlign, CARD_ALIGNS, UIS } from './themes.js';
 import { entriesFrom } from './glossary.js';
 const termCount = s => entriesFrom(s).length;      // (Settings → Study → Glossary shows how many terms)
 import { SCHED_DEFAULTS, MAX_INTERVAL_PRESETS, FSRS_VERSION, personalRow, cleanIgnoreBefore, todayISO, parseSteps, formatSteps, parseMaxInterval, sortSteps, explainSteps, usesFsrs7 } from './sched-settings.js';
@@ -75,7 +75,7 @@ export async function renderSettings(el) {
 
     <section class="section" aria-labelledby="appearTitle">
       <div class="h-row"><h2 id="appearTitle">Appearance</h2>${helpLink('device-only', '?', 'Which settings apply to this device only')}</div>
-      <h3 class="set-sub" id="thTitle">${accentTitle(ui)}</h3>
+      <h3 class="set-sub" id="thTitle">Theme</h3>
       <div class="skins" id="skins">${skinButtonsHTML(skin)}</div>
       <h3 class="set-sub" id="apTitle">Light or dark</h3>
       <div class="chips" role="radiogroup" aria-labelledby="apTitle">
@@ -85,7 +85,7 @@ export async function renderSettings(el) {
       ${moreFold('moreAppear', `
       <h3 class="set-sub" id="uiTitle">Style</h3>
       <div class="chips" role="radiogroup" aria-labelledby="uiTitle" id="uiChips">
-        ${UIS.map(([v, l]) => `<label class="chip"><input type="radio" name="ui" value="${v}" ${ui === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
+        ${UIS.map(([v, l, beta]) => `<label class="chip"><input type="radio" name="ui" value="${v}" ${ui === v ? 'checked' : ''}><span>${l}${beta ? ' <small class="beta">Beta</small>' : ''}</span></label>`).join('')}
       </div>
       <label class="adv-row switch-row"><span><b>OLED black</b></span>
         <input id="oled" type="checkbox" class="switch" ${oled ? 'checked' : ''}></label>
@@ -338,7 +338,7 @@ export async function renderSettings(el) {
   });
   // The previews are redrawn after a light/dark or OLED change, so they show the new look
   const redrawSkins = () => { $('skins').innerHTML = skinButtonsHTML(app.settings.theme.skin); };
-  // Original or Clinical: the whole look changes at once. The heading, these chips and the accent buttons are updated by the
+  // Original or Modern (Beta): the whole look changes at once. The heading, these chips and the accent buttons are updated by the
   // 'themechange' listener in start-up below (applyTheme fires it): keep the two in step when adding a style-dependent control.
   el.querySelectorAll('input[name="ui"]').forEach(r => r.addEventListener('change', () => {
     saveTheme({ ...app.settings.theme, ui: r.value });

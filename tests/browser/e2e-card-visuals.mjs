@@ -1,5 +1,5 @@
 // Card visuals: the answer is the loudest thing on the back (the recap of the question is smaller, in both looks, on phone and desktop);
-// a multiple-choice style back ("C. answer", blank line, explanation) leads with its first paragraph; the clinical look keeps the size
+// a multiple-choice style back ("C. answer", blank line, explanation) leads with its first paragraph; Modern keeps the size
 // classes (long, xlong, small recap, cloze); a cloze back has no divider above nothing; the front sits in the vertical middle of the card;
 // and Play's and the Practice test's options show only the lead of such a back, never the explanation.
 // Run with: node tests/browser/run.mjs card-visuals      Screenshots go to $SHOTS if it is set. Synthetic cards only.
@@ -11,7 +11,7 @@ const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
 const errors = [];
 const APP = 'http://localhost:8123/';
-const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, clinical: { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false } };
+const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, modern: { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false } };
 const SIZES = [['phone', { width: 390, height: 844 }, true], ['desktop', { width: 1280, height: 800 }, false]];
 
 const STEM = 'A patient has fatigue, weight gain and cold intolerance. Biopsy shows lymphocytic infiltrate with germinal centres. Which of the following is the most likely diagnosis?';
@@ -101,12 +101,6 @@ for (const [themeName, theme] of Object.entries(THEMES)) for (const [tag, viewpo
   ok(await p.locator('.rv-back .flash-recap.small').count() === 1, `${T}: a long stem is a compact recap`);
   ok(await p.locator('.rv-back .flash-back').evaluate(el => el.innerText.trim().replace(/\s+/g, ' ')) === `${MC_LEAD} ${MC_MORE}`, `${T}: the back's text and order are unchanged`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${T}: no sideways scroll`);
-  if (themeName === 'clinical') {
-    const longPx = await px(p, '.rv-back .flash-back.long');
-    ok(longPx <= (viewport.width >= 1024 ? 1.2 : 1.0625) * 16 + .01, `${T}: clinical keeps the smaller size of a long answer (${longPx}px)`);
-    const small = await px(p, '.rv-back .flash-recap.small');
-    ok(small <= (viewport.width >= 1024 ? 16 : 15) + .01, `${T}: clinical keeps the compact recap (${small}px)`);
-  }
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/mc-back-${tag}-${themeName}.png` });
   await show(p, 'mcshort');
   const shortFrontPx = await px(p, '.rv-front .flash-front');
@@ -124,7 +118,6 @@ for (const [themeName, theme] of Object.entries(THEMES)) for (const [tag, viewpo
   await flip(p);
   ok(await p.locator('.rv-back .flash-recap').count() === 0, `${T}: a cloze back has no recap`);
   ok(await p.locator('.rv-back .flash-ans').first().evaluate(el => { const s = getComputedStyle(el, '::before'); return s.display === 'none' && getComputedStyle(el).paddingTop === '0px'; }), `${T}: a cloze back has no divider and no gap for it`);
-  if (themeName === 'clinical') ok(await px(p, '.rv-back .flash-back.cloze-full') <= 28.01, `${T}: clinical cloze answer uses the clinical size (${await px(p, '.rv-back .flash-back.cloze-full')}px)`);
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/cloze-back-${tag}-${themeName}.png` });
 
   // ---- picture (occlusion) back: does the tighter top spacing look right? ----

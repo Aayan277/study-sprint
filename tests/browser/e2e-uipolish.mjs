@@ -1,5 +1,5 @@
-// UI audit round (v4.41 findings H1-H4, M1-M7): the Import save button says what it needs, the Clinical sidebar footer fits, the exam-cap line under
-// Hard/Good/Easy, the finish screen's Continue button, dark-mode edges and selected chips, no glow on primary buttons, the Clinical Young segment,
+// UI audit round (v4.41 findings H1-H4, M1-M7): the Import save button says what it needs, the Modern sidebar footer fits, the exam-cap line under
+// Hard/Good/Easy, the finish screen's Continue button, dark-mode edges and selected chips, no glow on primary buttons, the Modern Young segment,
 // mouse-only hover (no sticky hover on touch screens), 44px taps on touch screens, and "Review · N" as the deck page's main button.
 // Second round (M8-M12, L1-L9): Settings hierarchy, centred desktop columns, the calendar's cell size, the cloze tips, the practice test,
 // plain answer-type wording, Today without repeats, the What's new card, Study ahead and the small fixes.
@@ -24,7 +24,7 @@ const open = async (vp, { mode = 'dark', ui = 'original' } = {}) => {
     const t = await import('./js/themes.js'); const db = await import('./js/db.js');
     await db.setSetting('theme', t.applyTheme({ ui, skin: 'violet', mode, oled: false })); await db.setSetting('whatsNewSeen', '999');
   }, [ui, mode]);
-  if (ui === 'clinical') await p.waitForFunction(() => document.documentElement.getAttribute('data-ui') === 'clinical' && document.getElementById('clinicalCss')?.sheet);      // (its style sheet loads first)
+  if (ui === 'modern') await p.waitForFunction(() => document.documentElement.getAttribute('data-ui') === 'modern' && document.getElementById('modernCss')?.sheet);      // (its style sheet loads first)
   return p;
 };
 const go = async (p, hash, sel) => { await p.goto(URL + hash); await p.reload(); await p.waitForSelector(sel); };
@@ -49,7 +49,7 @@ const MATHS = `(() => {
 const maths = (p, body) => p.evaluate(`(() => { const M = ${MATHS}; ${body} })()`);
 
 // ---------- H1: the Import save button says what it needs (no hint above it to overlap the page) ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
   await p.evaluate(() => sessionStorage.removeItem('study-sprint-import-draft'));
   await go(p, '#/import', '#pasteBox');
@@ -62,13 +62,13 @@ for (const ui of ['original', 'clinical']) {
   await p.context().close();
 }
 
-// ---------- H2: the Clinical sidebar footer is not cut off ----------
-for (const ui of ['clinical', 'original']) {
+// ---------- H2: the Modern sidebar footer is not cut off ----------
+for (const ui of ['modern', 'original']) {
   const p = await open(DESK, { ui });
   await go(p, '#/today', '.side-foot');
   const fit = await p.evaluate(() => { const foot = document.querySelector('.side-foot').getBoundingClientRect(); const bad = [...document.querySelectorAll('.side-tools > *')].filter(e => e.getBoundingClientRect().right > foot.right + .5 || e.getBoundingClientRect().left < foot.left - .5).map(e => e.id); return { bad, last: document.querySelector('#sideCollapse').getBoundingClientRect().right, foot: foot.right }; });
   ok(!fit.bad.length, `H2 (${ui}): every button in the sidebar footer is inside it (collapse button ends at ${Math.round(fit.last)}px, footer at ${Math.round(fit.foot)}px)`);
-  if (ui === 'clinical') await p.screenshot({ path: SP + '/uipolish-sidebar-clinical.png', clip: { x: 0, y: 740, width: 260, height: 160 } });
+  if (ui === 'modern') await p.screenshot({ path: SP + '/uipolish-sidebar-modern.png', clip: { x: 0, y: 740, width: 260, height: 160 } });
   await p.context().close();
 }
 
@@ -140,7 +140,7 @@ for (const ui of ['clinical', 'original']) {
 }
 
 // ---------- M1: state edges still win over the shared dark outline ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
   await go(p, '#/deck/sample', '#deckMore');
   await p.click('#deckMore'); await p.waitForSelector('#deckMenu:not([hidden])');
@@ -159,7 +159,7 @@ for (const ui of ['original', 'clinical']) {
   await p.context().close();
 }
 // ---------- M1b: the open ⋯ button and a hovered sound button have a 3:1 edge in dark, in both looks ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(DESK, { ui });
   await go(p, '#/deck/sample', '#deckMore');
   const edgeOf = (sel) => maths(p, `const e = document.querySelector(${JSON.stringify(sel)}); const bg = M.bgOf(e.parentElement); return M.ratio(M.over(M.rgba(getComputedStyle(e).borderTopColor), bg), bg);`);
@@ -244,7 +244,7 @@ for (const [vp, label] of [[PHONE, '390'], [{ viewport: { width: 320, height: 64
 }
 
 // ---------- M1, M3, M4: dark mode edges, selected chips, no glow ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
   await go(p, '#/deck/sample', '#testBtn');
   const edges = await maths(p, `const out = {}; for (const [k, sel] of [['ghost', '#testBtn'], ['small', '#brTags'], ['more', '#deckMore'], ['input', '#brQuery']]) { const e = document.querySelector(sel); const outer = M.bgOf(e.parentElement); out[k] = M.ratio(M.over(M.rgba(getComputedStyle(e).borderTopColor), outer), outer); } return out;`);
@@ -253,7 +253,7 @@ for (const ui of ['original', 'clinical']) {
   ok(lines.page >= 1.2 && lines.card >= 1.2 && lines.card < 3, `M1 (${ui}, dark): dividers and card edges are clearly there but still quiet (${lines.page.toFixed(2)} on the page, ${lines.card.toFixed(2)} on a card)`);
   await go(p, '#/today', '#optBtn');
   const glow = await p.$eval('#startBtn', b => getComputedStyle(b).boxShadow);
-  ok(glow === 'none' || glow.split(/,(?![^(]*\))/).every(s => /inset/.test(s)), `M4 (${ui}, dark): the main button has no glow (${glow})`);
+  if (ui === 'original') ok(glow === 'none' || glow.split(/,(?![^(]*\))/).every(s => /inset/.test(s)), `M4 (${ui}, dark): the main button has no glow (${glow})`);      // (Modern's V10 buttons have their own drop shadows by design)
   const txt = await maths(p, `const b = document.querySelector('#startBtn'); const bg = M.bgOf(b); return M.ratio(M.over(M.rgba(getComputedStyle(b).color), bg), bg);`);
   ok(txt >= 4.5, `M4 (${ui}, dark): its text is still 4.5:1 or more (${txt.toFixed(2)})`);
   await p.click('#optBtn'); await p.waitForSelector('#sheet[open] .tchip');
@@ -268,26 +268,26 @@ for (const ui of ['original', 'clinical']) {
   const l = await open(PHONE, { ui, mode: 'light' });
   await go(l, '#/deck/sample', '#testBtn');
   const lightEdge = await maths(l, `const e = document.querySelector('#testBtn'); return getComputedStyle(e).borderTopColor;`);
-  ok(/rgba?\(11, 13, 18|rgb\(2[0-9]{2}/.test(lightEdge) || ui === 'clinical', `M1 (${ui}, light): the light-mode outline is unchanged (${lightEdge})`);
+  ok(/rgba?\(11, 13, 18|rgb\(2[0-9]{2}/.test(lightEdge) || ui === 'modern', `M1 (${ui}, light): the light-mode outline is unchanged (${lightEdge})`);
   await go(l, '#/today', '#optBtn'); await l.click('#optBtn'); await l.waitForSelector('#sheet[open] .tchip');
   const lc = await l.evaluate(() => { const on = document.querySelector('#sheet .tchip[aria-pressed="true"]'); return { check: getComputedStyle(on, '::after').content, bg: getComputedStyle(on).backgroundColor }; });
   ok(lc.check !== 'none', `M3 (${ui}, light): the check mark shows in light mode too (${lc.bg})`);
   await l.context().close();
 }
 
-// ---------- M5: the Clinical dark "Young" segment is 3:1 against its track ----------
+// ---------- M5: the Modern dark "Young" segment is 3:1 against its track ----------
 for (const skin of ['violet', 'ocean', 'forest', 'ember', 'rose']) {
-  const p = await open(PHONE, { ui: 'clinical' });
+  const p = await open(PHONE, { ui: 'modern' });
   await p.evaluate(s => document.documentElement.setAttribute('data-skin', s), skin);
   const r = await maths(p, `const s1 = M.tok('--surface-1', M.tok('--bg')); return M.ratio(M.tok('--lv-young', s1), M.tok('--surface-3', s1));`);
-  ok(r >= 3, `M5 (Clinical dark, ${skin}): Young against its track is ${r.toFixed(2)}:1`);
+  ok(r >= 3, `M5 (Modern dark, ${skin}): Young against its track is ${r.toFixed(2)}:1`);
   await p.context().close();
 }
 
 // ---------- M2: hover styles are for mice only ----------
 {
-  const p = await open(PHONE, { ui: 'clinical' });      // (Clinical on, so both style sheets are loaded)
-  await p.waitForFunction(() => document.getElementById('clinicalCss')?.sheet);
+  const p = await open(PHONE, { ui: 'modern' });      // (Modern on, so both style sheets are loaded)
+  await p.waitForFunction(() => document.getElementById('modernCss')?.sheet);
   const bad = await p.evaluate(async () => {
     const out = [];
     const MICE = /hover:\s*hover/;
@@ -361,7 +361,7 @@ const seedHistory = (p, long = false) => p.evaluate(async long => {
 }, long);
 
 // ---------- M8: Settings: one row-title style (16px / 600) and real section headings (20px), in both styles ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
   await go(p, '#/settings', '#exportBtn');
   const r = await p.evaluate(() => {
@@ -369,7 +369,7 @@ for (const ui of ['original', 'clinical']) {
     const titles = [...document.querySelectorAll('main .set-row > div:first-child > b, main .switch-row > span:first-child > b, main .adv-row > b, main .adv-row > label > b, main .advanced > summary')];
     return { h2: [...document.querySelectorAll('.section > h2, .section > .h-row > h2')].map(cs), titles: titles.map(e => cs(e).join('/')), n: titles.length };
   });
-  ok(r.h2.length === 5 && r.h2.every(([f, w]) => f === 19 && w === 600), `M8 (${ui}): the five section headings are 19px / 600 (UI #2: the one section-heading size) (${JSON.stringify(r.h2[0])})`);
+  ok(r.h2.length === 5 && r.h2.every(([f, w]) => f === 19 && w === (ui === 'modern' ? 700 : 600)), `M8 (${ui}): the five section headings are 19px / 600, 700 in Modern (UI #2: the one section-heading size) (${JSON.stringify(r.h2[0])})`);
   // (UI #8: both styles use the 16px / 600 normal-colour row title)
   const want = '16/600';
   ok(r.n >= 30 && r.titles.every(t => t === want), `M8 (${ui}): all ${r.n} row titles are ${want.replace('/', 'px / ')} (${[...new Set(r.titles)].join(', ')})`);
@@ -377,7 +377,7 @@ for (const ui of ['original', 'clinical']) {
 }
 
 // ---------- M9: desktop columns are centred, lists capped at 900px, the finish screen reads from one left edge ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const d = await open(DESK, { ui });
   await seedDecks(d);
   const gaps = async sel => d.evaluate(sel => { const m = document.querySelector('main').getBoundingClientRect(), v = document.querySelector(sel).getBoundingClientRect(); return [Math.round(v.left - m.left), Math.round(m.right - v.right), Math.round(v.width)]; }, sel);
@@ -385,7 +385,7 @@ for (const ui of ['original', 'clinical']) {
   for (const [hash, wait, name] of [['#/settings', '#exportBtn', 'Settings'], ['#/import', '#pasteBox', 'Import'], ['#/play', '#startBtn', 'Play']]) {
     await go(d, hash, wait);
     const [l, r, w] = await gaps('main > .view');
-    // (round 4: in the Original style the narrow columns sit on the same left edge as Today; Clinical keeps them centred)
+    // (round 4: in the Original style the narrow columns sit on the same left edge as Today; Modern keeps them centred)
     ok(ui === 'original' ? Math.abs(l - leftToday) <= 2 && w <= 1000 : Math.abs(l - r) <= 2 && w <= 1000 && l > 40, `M9 (${ui}): ${name} is a ${ui === 'original' ? 'left-aligned' : 'centred'} column (left ${l}px, right ${r}px, ${w}px wide)`);
   }
   await go(d, '#/browse', '.crow');
@@ -429,7 +429,7 @@ for (const [vp, label, min] of [[PHONE, 'phone', 22], [DESK, 'desktop', 14]]) {
 }
 
 // ---------- M11: the cloze add-card sheet keeps one hint inline, the rest behind "More tips" ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(PHONE, { ui });
   await go(p, '#/deck/sample', '#brAdd'); await p.click('#brAdd'); await p.waitForSelector('#acForm');
   await p.locator('.kind-switch .chip', { hasText: 'Cloze' }).click();
@@ -469,7 +469,7 @@ ok(!/Answer given/.test(fs.readFileSync('js/mock-exam.js', 'utf8')), 'M12: "Answ
 }
 
 // ---------- L2 / L4: Today says each thing once; the Options chips say "7 due · 3 new" ----------
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const p = await open(DESK, { ui });
   await p.evaluate(async () => { const db = await import('./js/db.js'); const ex = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
     await db.addDeckWithCards({ id: 'X', name: 'Exam deck', color: '#E5484D', created: Date.now(), examDate: ex }, [1, 2, 3].map(i => ({ id: 'x' + i, deckId: 'X', front: 'f' + i, back: 'b' + i, tags: [], created: i }))); });
@@ -536,7 +536,7 @@ for (const ui of ['original', 'clinical']) {
 }
 
 
-// ---------- review fixes: desktop practice test spacing, the Clinical deck page's one width, finish and caught-up alignment ----------
+// ---------- review fixes: desktop practice test spacing, the Modern deck page's one width, finish and caught-up alignment ----------
 {
   const d = await open(DESK);
   await seedHistory(d);
@@ -546,17 +546,17 @@ for (const ui of ['original', 'clinical']) {
   await d.context().close();
 }
 for (const w of [1280, 1440, 1680]) {
-  const d = await open({ viewport: { width: w, height: 900 } }, { ui: 'clinical' });
+  const d = await open({ viewport: { width: w, height: 900 } }, { ui: 'modern' });
   await d.evaluate(async () => { const db = await import('./js/db.js'); const now = Date.now();
     await db.addDeckWithCards({ id: 'P', name: 'Parent', color: '#3E63DD', created: now }, []);
     await db.addDeckWithCards({ id: 'P1', name: 'Child', parentId: 'P', color: '#3E63DD', created: now + 1 }, [1, 2, 3].map(i => ({ id: 'p' + i, deckId: 'P1', front: 'f' + i, back: 'b' + i, tags: [], created: i }))); });
   await go(d, '#/deck/P', '.crow');
   const r = await d.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(); const box = e => { const r = e?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.right)] : null; };
     return { main: [Math.round(m.left), Math.round(m.right)], sub: box(document.querySelector('.subdecks-page')), list: box(document.querySelector('#browser')), view: box(document.querySelector('main > .view')) }; });
-  ok(r.sub && r.list && r.sub[1] === r.list[1] && r.sub[0] === r.list[0], `Clinical deck page at ${w}px: Subdecks and Cards share one width (${r.sub}, ${r.list})`);
-  ok(r.list[1] - r.list[0] <= 900 && r.view[1] - r.view[0] <= 1240, `Clinical deck page at ${w}px: the column is at most 900px (${r.list[1] - r.list[0]}px)`);
+  ok(r.sub && r.list && r.sub[1] === r.list[1] && r.sub[0] === r.list[0], `Modern deck page at ${w}px: Subdecks and Cards share one width (${r.sub}, ${r.list})`);
+  ok(r.list[1] - r.list[0] <= 900 && r.view[1] - r.view[0] <= 1240, `Modern deck page at ${w}px: the column is at most 900px (${r.list[1] - r.list[0]}px)`);
   const gl = r.view[0] - r.main[0], gr = r.main[1] - r.view[1];
-  ok(Math.abs(gl - gr) <= 2, `Clinical deck page at ${w}px: it is centred (${gl}px / ${gr}px)`);
+  ok(Math.abs(gl - gr) <= 2, `Modern deck page at ${w}px: it is centred (${gl}px / ${gr}px)`);
   await d.context().close();
 }
 {

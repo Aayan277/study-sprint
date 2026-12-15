@@ -140,7 +140,7 @@ export function streakHTML(streak, { button = false, chip = false } = {}) {
   const kept = streak.studiedToday;
   const asChip = button || chip;
   // On Today (and at the end of a session) the streak is a one-line chip: the flame, the number, a snowflake (the Original style
-  // shows it only when a freeze was used: css/styles.css hides a "ready" pill; Clinical keeps it), and on Today a chevron. "Kept for today"
+  // shows it only when a freeze was used: css/styles.css hides a "ready" pill in Original; Modern keeps it), and on Today a chevron. "Kept for today"
   // (the amber flame says it) and the freeze words stay for screen readers; the nudge for a streak not yet kept stays visible.
   const used = !!streak.freeze.usedOn;
   const pill = sub ? `<span class="frz-pill${used ? ' used' : ''}"${button ? ` title="${esc(sub)}"` : ''}>${icon('snow')}${asChip ? `<span class="chip-sr">${esc(sub)}</span>` : esc(sub)}</span>` : '';
