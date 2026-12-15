@@ -2,6 +2,10 @@
 
 Decisions the owner made. Newest first. Each one is final until the owner changes it.
 
+## 2026-12-15 (after Codex's design review)
+
+- **Owner prefers Codex's V10 look.** The full brief is in [owner-brief-codex.md](owner-brief-codex.md) and supersedes conflicting visual decisions above. In short: restore V10's Today hero artwork, mastery column, V10 nav icons (keep our Play icon), no ? or sun/moon in Modern's desktop top bar (both stay in Settings), Play at 1176px with V10's three mode cards and artwork, a focused Finish screen without nav, V10 type sizes, V10 dialogs, and a consistency pass on every other screen. Browse stays at 1000px. Use the source in ~/Downloads/Study-Sprint-V10.zip, not approximations. Original unchanged, no new features, no helper text.
+
 ## 2026-12-14
 
 - **Mockup-only features: add** long cards side by side with a "More below" cue (PR 3), "Save & add another" (PR 4), session time and "Retry difficult cards" on finish (PR 3), Due/New chips that start that subset (PR 2), 7-day forecast on Today with per-deck breakdown (PR 2), Large card text, Shuffle and Show review intervals settings (PR 6). **Skip:** single Saved list, daily card goal, deck icons, folders, pinned decks, Hint, the Play extras, illustrations.
