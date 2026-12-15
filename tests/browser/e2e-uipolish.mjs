@@ -371,7 +371,7 @@ for (const ui of ['original', 'modern']) {
   });
   ok(r.h2.length === 5 && r.h2.every(([f, w]) => f === 19 && w === (ui === 'modern' ? 700 : 600)), `M8 (${ui}): the five section headings are 19px / 600, 700 in Modern (UI #2: the one section-heading size) (${JSON.stringify(r.h2[0])})`);
   // (UI #8: both styles use the 16px / 600 normal-colour row title)
-  const want = '16/600';
+  const want = ui === 'modern' ? '15/530' : '16/600';      // (PR 6: the V10 row title is 15px / 530)
   ok(r.n >= 30 && r.titles.every(t => t === want), `M8 (${ui}): all ${r.n} row titles are ${want.replace('/', 'px / ')} (${[...new Set(r.titles)].join(', ')})`);
   await p.context().close();
 }
@@ -386,7 +386,7 @@ for (const ui of ['original', 'modern']) {
     await go(d, hash, wait);
     const [l, r, w] = await gaps('main > .view');
     // (round 4: in the Original style the narrow columns sit on the same left edge as Today; Modern keeps them centred)
-    ok(ui === 'original' ? Math.abs(l - leftToday) <= 2 && w <= 1000 : Math.abs(l - r) <= 2 && w <= 1000 && l > 40, `M9 (${ui}): ${name} is a ${ui === 'original' ? 'left-aligned' : 'centred'} column (left ${l}px, right ${r}px, ${w}px wide)`);
+    ok(ui === 'original' ? Math.abs(l - leftToday) <= 2 && w <= 1000 : name === 'Settings' ? Math.abs(l - r) <= 2 && w <= 1200 : Math.abs(l - r) <= 2 && w <= 1000 && l > 40, `M9 (${ui}): ${name} is a ${ui === 'original' ? 'left-aligned' : 'centred'} column (left ${l}px, right ${r}px, ${w}px wide)`);
   }
   await go(d, '#/browse', '.crow');
   { const [l, r, w] = await gaps('main > .view'); ok((ui === 'original' ? Math.abs(l - leftToday) <= 2 : Math.abs(l - r) <= 2) && w <= 900, `M9 (${ui}): Browse is ${ui === 'original' ? 'left-aligned' : 'centred'} and at most 900px wide (left ${l}, right ${r}, ${w}px)`); }

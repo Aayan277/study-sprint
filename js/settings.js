@@ -123,7 +123,7 @@ export async function renderSettings(el) {
         <div><b>Reviews per day</b></div>
         <input id="rpd" class="num-box" type="number" inputmode="numeric" min="1" max="9999" placeholder="No limit" value="${Number.isFinite(app.settings.reviewLimit) ? app.settings.reviewLimit : ''}" aria-label="Reviews per day (blank for no limit)">
       </div>
-      <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b></span>
+      <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b>${document.documentElement.dataset.ui === 'modern' ? ' ' + helpLink('shuffle', '?', 'About Shuffle cards') : ''}</span>
         <input id="shuffleCards" aria-labelledby="shuffleLbl" type="checkbox" class="switch" ${app.settings.shuffleCards === true ? 'checked' : ''}></label>
       <label class="adv-row switch-row m-only" id="showIntervalsRow" hidden><span><b>Show review intervals</b></span>
         <input id="showIntervals" type="checkbox" class="switch" ${app.settings.showIntervals !== false ? 'checked' : ''}></label>
@@ -688,6 +688,7 @@ async function confirmRestore(file) {
     app.settings = await db.getSettings();
     app.settings.theme = applyTheme(app.settings.theme);
     applyCardAlign(app.settings.cardAlign);
+    applyCardText(app.settings.largeCardText);
     fx.configure(app.settings); configureShortcuts(app.settings);
     closeSheet();
     toast(`Restored ${plural(data.cards.length, 'card')}`);

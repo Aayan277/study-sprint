@@ -59,6 +59,7 @@ export async function renderReview(el, deckId) {
   const launch = takeLaunch();         // Today may be starting something new: then don't resume the old session
   if (!launch && R?.active && R.day === dayStart() && (!deckId || R.deckId === deckId) && R.version === db.scheduleVersion()) {
     if (ownHook && R.current && !R.flipped && !R.ownPrep) preparePlan();         // (Own's scheduler may have been switched on meanwhile)
+    R.settings.showIntervals = (await db.getSettings()).showIntervals;           // (Show review intervals may have been switched in Settings meanwhile)
     return renderSession(el);
   }
 
@@ -134,8 +135,8 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '') {
     examGain(st, examStart, now, deckSchedulerOptions(data.settings, effectiveDeck(data.decks, card.deckId))), data.exam.caps, undefined, personalW20(data.settings));
   const built = custom || buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft, exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
   const { waiting } = built;
-  // Shuffle cards (Modern style): only the order shown. A deck with an exam keeps its order (the reviews that add most on exam day come first).
-  const queue = modernOn() && data.settings.shuffleCards === true && !exam?.gain?.size ? shuffleQueue(built.queue, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : built.queue;
+  // Shuffle cards (Modern style): only the order shown. A deck with an exam, and Exam prep, keep their order (the reviews that add most on exam day come first).
+  const queue = modernOn() && data.settings.shuffleCards === true && !exam?.gain?.size && custom?.label !== 'Exam prep' ? shuffleQueue(built.queue, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : built.queue;
   R = {
     active: true, day: dayStart(), deckId, scope, typing, custom: custom?.label || null,
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor
