@@ -383,7 +383,7 @@ export async function renderToday(el) {
             ${days.map((d, i) => `<button class="mf-day" type="button" data-fday="${i}" aria-pressed="false" aria-label="${esc(full(i))}: ${plural(d.count, 'card')} due">
               <span class="mf-n" aria-hidden="true">${d.count}</span><span class="mf-col" aria-hidden="true" style="--h:${(d.count / max).toFixed(3)}"></span><span class="mf-l" aria-hidden="true">${esc(label(i))}</span></button>`).join('')}
           </div>
-          <div class="mf-detail" id="mfDetail" aria-live="polite"></div>
+          <div class="mf-detail" id="mfDetail"></div>
         </section>`;
   };
   // The line under the chart: tomorrow, or the picked day with its decks.
@@ -422,6 +422,7 @@ export async function renderToday(el) {
     el.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.start], deckId: b.dataset.start, ...(b.dataset.subset ? { subset: b.dataset.subset } : {}) })));
     el.querySelectorAll('[data-fday]').forEach(b => b.addEventListener('click', () => { fcSel = fcSel === +b.dataset.fday ? null : +b.dataset.fday; drawForecastDetail(); }));
     drawForecastDetail();
+    $('mfDetail')?.setAttribute('aria-live', 'polite');      // announce only the day a person picks, not the first line
     el.querySelectorAll('[data-setnew]').forEach(b => b.addEventListener('click', () => askSetNew(b.dataset.setnew)));
     $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], () => renderToday(el), { choices: ids }); });
     el.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.prep], deckId: b.dataset.prep, kind: 'prep' })));

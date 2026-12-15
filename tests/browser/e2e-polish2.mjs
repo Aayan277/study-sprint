@@ -348,7 +348,7 @@ for (const [label, w, h, modern] of [['Original at 390', 390, 844, false], ['Mod
   const row = await o.p.evaluate(() => { const r = document.querySelector('[data-open="bio"]').closest('.deck'); const vis = s => { const e = r.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }; return { ui: document.documentElement.dataset.ui, mastered: vis('.deck-mastered'), ring: vis('.deck-ring, .md-bar') }; });
   ok((row.ui === 'modern') === modern, label + ': the right style is on: ' + row.ui);
   ok(!row.mastered, label + ': ".deck-mastered" is not shown');
-  ok(row.ring, label + ': the ring is shown on the deck row');
+  ok(row.ring, label + ': the ring or mastery bar is shown on the deck row');
   await o.ctx.close();
 }
 

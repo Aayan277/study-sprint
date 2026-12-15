@@ -249,7 +249,7 @@ export function initSidebar() {
   for (const t of nav.querySelectorAll('.tab')) t.dataset.tip ||= t.textContent.trim();
   placeNav();
   arrangeNav();
-  addEventListener('themechange', arrangeNav);
+  addEventListener('themechange', () => { arrangeNav(); if (DESKTOP.matches) drawSidebar(); });      // (the streak reads "5 days" in Modern, "5-day streak" in Original)
   drawModeButton();
   drawRailButton();
   DESKTOP.addEventListener('change', () => { placeNav(); arrangeNav(); hideTip(); if (DESKTOP.matches) drawSidebar(); });

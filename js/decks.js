@@ -189,7 +189,7 @@ export async function renderLibrary(el) {
       : 'No cards yet';
     return `<div class="md-node deck" data-depth="${depth}">
       <div class="md-row" style="--deck:${esc(deck.color)};--depth:${depth}">
-        ${kids.length ? `<button class="md-tw" type="button" data-mfold="${esc(deck.id)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} subdecks of ${esc(deck.name)}">${icon('chevron')}</button>` : '<span class="md-tw-gap" aria-hidden="true"></span>'}
+        ${kids.length ? `<button class="md-tw" type="button" data-mfold="${esc(deck.id)}" aria-expanded="${open}" aria-controls="md-kids-${esc(deck.id)}" aria-label="${open ? 'Hide' : 'Show'} subdecks of ${esc(deck.name)}">${icon('chevron')}</button>` : '<span class="md-tw-gap" aria-hidden="true"></span>'}
         <button class="md-name" type="button" data-open="${esc(deck.id)}">
           <span class="md-title">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span>` : ''}${esc(deck.name)}</span>
           <span class="md-meta">${meta}${info ? ` · <span class="${badgeNear(info)}">${esc(countdown(info))}</span>` : ''}${hits ? ` · <span class="hit"><b>${hits.toLocaleString('en')}</b> matching</span>` : ''}</span>
@@ -205,7 +205,7 @@ export async function renderLibrary(el) {
               : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}
         </span>
       </div>
-      ${kids.length ? `<div class="md-kids"${open ? '' : ' hidden'}${q ? ' data-forced' : ''}>${kids.map(k => mrow(k, q, selfHit)).join('')}</div>` : ''}
+      ${kids.length ? `<div class="md-kids" id="md-kids-${esc(deck.id)}"${open ? '' : ' hidden'}${q ? ' data-forced' : ''}>${kids.map(k => mrow(k, q, selfHit)).join('')}</div>` : ''}
     </div>`;
   };
 
