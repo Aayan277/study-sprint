@@ -1125,7 +1125,7 @@ html[data-ui="modern"]:not([data-theme="light"]) main[data-route="stats"]{
   --heat-0:var(--surface-3);--heat-1:color-mix(in srgb,var(--accent) 55%,var(--surface-2));--heat-2:var(--accent);
   --heat-3:color-mix(in srgb,var(--accent-text) 70%,var(--accent));--heat-4:var(--accent-text)}
 /* the deck picker and Edit sit under the title, in V10's field and outline-button look */
-html[data-ui="modern"] main[data-route="stats"] .stats-scope{gap:12px;margin-bottom:var(--s-4)}
+html[data-ui="modern"] main[data-route="stats"] .stats-scope{gap:12px;margin-bottom:var(--s-3)}
 html[data-ui="modern"] main[data-route="stats"] .stats-scope .stats-custom{margin-left:auto}
 html[data-ui="modern"] main[data-route="stats"] .pick-btn,html[data-ui="modern"] main[data-route="stats"] #sDeck{min-height:44px;border-radius:var(--r-sm);background:var(--surface-sunken);
   border-color:var(--line-strong);font-weight:var(--m-w-label);font-size:var(--m-fs-body)}
@@ -1159,6 +1159,17 @@ html[data-ui="modern"] main[data-route="stats"] .pgrid .big{margin-top:var(--s-2
 html[data-ui="modern"] main[data-route="stats"] .pgrid .big small{font:var(--m-w-label) var(--m-fs-body) var(--f-ui);letter-spacing:0;color:var(--text-2)}
 html[data-ui="modern"] main[data-route="stats"] .pgrid .card p{font-size:var(--m-fs-small)}
 html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak .link{color:var(--accent-text)}
+/* compact summary metrics: a short tile (icon and label, the number under it) instead of a tall card */
+html[data-ui="modern"] main[data-route="stats"] .pgrid .card{padding:16px 22px 14px;gap:0}
+html[data-ui="modern"] main[data-route="stats"] .pgrid .big{margin-top:6px;font-size:2rem}
+html[data-ui="modern"] main[data-route="stats"] .pgrid .card p{margin-top:6px}
+html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak .frz-note{margin:0}
+html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak .link{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -14px;padding:0}
+@media (min-width:1280px){
+  html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak{grid-template-rows:auto auto auto;column-gap:var(--s-5)}
+  html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak > .week{grid-row:1 / span 2;justify-self:end}
+  html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak > .frz-note{grid-row:3;align-self:center}
+}
 html[data-ui="modern"] main[data-route="stats"] .wd i{border-radius:5px;background:var(--surface-3)}
 html[data-ui="modern"] main[data-route="stats"] .wd.on i{background:var(--m-primary-a)}
 html[data-ui="modern"] main[data-route="stats"] .wd.today span{color:var(--accent-text)}
