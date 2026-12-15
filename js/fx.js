@@ -64,7 +64,7 @@ export const rated = safe('rated', (rating, card, btn) => {
   if (!flags.rating || reduced() || !card || !btn) return;
   const b = btn.getBoundingClientRect(), f = card.getBoundingClientRect();
   const ring = make('fx-ring', {}, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
-  const ivl = make('fx-ivl', { textContent: btn.querySelector('span')?.textContent || '' }, { left: b.left + b.width / 2 + 'px', top: b.top - 4 + 'px' });
+  const ivl = make('fx-ivl', { textContent: btn.querySelector('.mono')?.textContent || '' }, { left: b.left + b.width / 2 + 'px', top: b.top - 4 + 'px' });
   const ghost = make('fx-ghost');                   // just the card's shape: no copy of the card, no text
   ghost.setAttribute('aria-hidden', 'true');
   Object.assign(ghost.style, { left: f.left + 'px', top: f.top + 'px', width: f.width + 'px', height: f.height + 'px' });
