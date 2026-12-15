@@ -45,6 +45,8 @@ let ownLib = null;      // js/own-plan.js, loaded together with ownHook (never f
 let trustLib = null;    // js/own-trust.js (the opt-in trust test), loaded the same way
 // A computer with a mouse (vs a touchscreen): changes a hint's wording.
 const MOUSE = matchMedia('(hover: hover) and (pointer: fine)');
+// Modern style (Beta): a few places draw different markup for its focused Review (everything else is CSS: css/modern.css, REVIEW section).
+const modern = () => document.documentElement.dataset.ui === 'modern';
 // Per-card time counted toward "time spent", so leaving the phone on one card doesn't inflate it.
 const MAX_CARD_MS = 2 * 60 * 1000;
 
@@ -151,6 +153,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '') {
     stats: { reviewed: 0, again: 0, spent: 0, started: Date.now() },
     undo: [],
     answered: new Set(), leeches: [],      // cards answered and leeches caught this session (for the finish screen), kept in step with Undo
+    grades: new Map(),                     // card id → the ratings given this session, kept in step with Undo ("Retry difficult cards" on the finish screen)
     version: db.scheduleVersion()
   };
   ownHook = null;
@@ -341,20 +344,44 @@ function renderSession(el, enter = false) {
         : cardMediaHTML(card, 'back', backHTML(card.back));
   if (occ) import('./occlusion-view.js').catch(err => console.error(err));      // the zoom viewer, loaded the first time a picture card shows
 
+  const speakHTML = canSpeak() || hasSounds(card, 'front') || hasSounds(card, 'back')
+    ? `<button class="rv-speak" type="button" id="speakBtn" aria-label="${hasSounds(card, 'front') || hasSounds(card, 'back') ? 'Play the sound or read aloud' : 'Read aloud'}" data-hint="${hasSounds(card, 'front') || hasSounds(card, 'back') ? 'Play the sound or read aloud' : 'Read aloud'}"${singleKeysOn() ? ' data-hint-key="R"' : ''} aria-keyshortcuts="R">${SPEAKER_ICON}</button>` : '';
+  const M = modern();
+  const undoBtn = R.undo.length ? `<button class="link" type="button" id="undoBtn" aria-label="Undo" data-hint="Undo the last answer"${singleKeysOn() ? ' data-hint-key="Z"' : ''}>${icon('undo')}${M ? '<span>Undo</span>' : ''}</button>` : '';
+  const scratchBtn = `<button class="${M ? 'rv-tool' : 'link'}" type="button" id="scratchBtn" aria-pressed="${scratchPref()}" aria-keyshortcuts="D" aria-label="Scratchpad${singleKeysOn() ? ' (D)' : ''}" data-hint="Scratchpad"${singleKeysOn() ? ' data-hint-key="D"' : ''}>${M ? `${icon('scratch')}<span>Scratchpad</span>` : PEN_ICON}</button>`;
+  const moreBtn = `<button class="${M ? 'rv-tool' : 'link'} more" type="button" id="moreBtn" aria-label="Card actions: edit, flag, suspend, bury and more" data-hint="More">${icon('more')}</button>`;
   // The page heading is for screen readers only; it sits beside the bar, not in it, so the bar holds just its buttons.
-  const head = `
+  // Modern: Exit, the counts and Undo make the bar; the scratchpad, Edit and the card actions sit in the card's own header (rvTools).
+  const head = M ? `
+    <h1 class="sr-only">Review</h1>
+    <div class="rv-head">
+      <button class="link rv-end" type="button" id="endBtn">${icon('x')}<span>End</span></button>
+      <div class="rv-counts mono" role="group" aria-label="Cards left: new, learning, due">${countsHTML()}</div>
+      ${undoBtn}
+    </div>` : `
     <h1 class="sr-only">Review</h1>
     <div class="rv-head">
       <div class="rv-counts mono" role="group" aria-label="Cards left: new, learning, due">${countsHTML()}</div>
-      ${R.undo.length ? `<button class="link" type="button" id="undoBtn" aria-label="Undo" data-hint="Undo the last answer"${singleKeysOn() ? ' data-hint-key="Z"' : ''}>${icon('undo')}</button>` : ''}
-      <button class="link" type="button" id="scratchBtn" aria-pressed="${scratchPref()}" aria-keyshortcuts="D" aria-label="Scratchpad${singleKeysOn() ? ' (D)' : ''}" data-hint="Scratchpad"${singleKeysOn() ? ' data-hint-key="D"' : ''}>${PEN_ICON}</button>
-      <button class="link more" type="button" id="moreBtn" aria-label="Card actions: edit, flag, suspend, bury and more" data-hint="More">${icon('more')}</button>
+      ${undoBtn}
+      ${scratchBtn}
+      ${moreBtn}
       <button class="link" type="button" id="endBtn">End</button>
     </div>`;
+  const modeWord = R.custom || ({ new: 'New', learn: 'Learning' }[R.current.kind] || 'Review');
+  const rvTools = M ? `
+      <div class="rv-tools">
+        <div class="rv-deck"><b title="${esc(fullPath)}">${esc(shortDeckPath(fullPath))}</b><span>${esc(modeWord)}</span></div>
+        <div class="rv-acts">
+          ${speakHTML}${scratchBtn}
+          <button class="rv-tool" type="button" id="editBtn" aria-keyshortcuts="E" aria-label="Edit${singleKeysOn() ? ' (E)' : ''}" data-hint="Edit"${singleKeysOn() ? ' data-hint-key="E"' : ''}>${icon('edit')}<span>Edit</span></button>
+          ${moreBtn}
+        </div>
+      </div>` : '';
+  // The recap (the question again, above the answer) gets a wrapper in Modern, so the CSS can centre it in its half of the card.
+  const recapHTML = cloze || occ ? '' : `<div class="flash-recap${backSize || sp ? ' small' : ''}">${M ? `<div class="rv-in">${front}</div>` : front}</div>`;
   const body = `
     <article class="flash rv-card${tiny ? ' tiny' : ''}${R.flipped ? ' flipped' : ''}${enter ? ' enter' : ''}" id="flash" ${R.flipped ? '' : `aria-labelledby="rvQ"${typeThis ? '' : ' aria-describedby="rvHint"'}`} ${R.flipped || typeThis ? '' : 'tabindex="0"'}>
-      ${canSpeak() || hasSounds(card, 'front') || hasSounds(card, 'back')
-        ? `<button class="rv-speak" type="button" id="speakBtn" aria-label="${hasSounds(card, 'front') || hasSounds(card, 'back') ? 'Play the sound or read aloud' : 'Read aloud'}" data-hint="${hasSounds(card, 'front') || hasSounds(card, 'back') ? 'Play the sound or read aloud' : 'Read aloud'}"${singleKeysOn() ? ' data-hint-key="R"' : ''} aria-keyshortcuts="R">${SPEAKER_ICON}</button>` : ''}
+      ${M ? rvTools : speakHTML}
       <div class="rv-turn">
         <div class="rv-face rv-front" ${R.flipped ? HIDDEN : ''}>
           <h2 class="sr-only">Question</h2>
@@ -365,7 +392,7 @@ function renderSession(el, enter = false) {
         </div>
         <div class="rv-face rv-back" tabindex="-1" role="region" aria-label="Answer"${R.typed ? ' aria-describedby="rvTyped"' : ''} ${R.flipped ? '' : HIDDEN}>
           ${deckLabel}
-          ${cloze || occ ? '' : `<div class="flash-recap${backSize || sp ? ' small' : ''}">${front}</div>`}
+          ${recapHTML}
           <div class="flash-ans">
             <div class="rv-typed">${R.typed ? typedResultHTML() : ''}</div>
             <div class="flash-back${cloze ? ' cloze-full' : ''}${occ ? ' occ-back' : ''}${sp ? ' steps-back' : ''}${backSize}">${answerHTML}</div>
@@ -374,6 +401,7 @@ function renderSession(el, enter = false) {
           </div>
         </div>
       </div>
+      ${M ? `<button class="rv-more" type="button" hidden>More below ${icon('arrowdown')}</button>` : ''}
     </article>
     ${typeThis && !R.flipped ? `
       <form class="typeform" id="typeForm" autocomplete="off">
@@ -388,8 +416,9 @@ function renderSession(el, enter = false) {
   $('undoBtn')?.addEventListener('click', () => undo(el));
   $('endBtn').addEventListener('click', () => finish(el));
   $('moreBtn').addEventListener('click', () => openCardMenu('actions'));
+  $('editBtn')?.addEventListener('click', () => openCardMenu('edit'));      // (Modern's card header; E does the same)
   $('scratchBtn').addEventListener('click', toggleScratch);
-  keepFocusOnPress($('flash'), '.el-tick');      // a tap on Got it / Missed must leave Space free to reveal and rate
+  keepFocusOnPress($('flash'), '.el-tick, .rv-more');      // a tap on Got it / Missed (or More below) must leave Space free to reveal and rate
   keepFocusOnPress($('scratchBtn').parentElement, '#scratchBtn');      // a mouse click on the pen must leave Space free to flip the card
   $('speakBtn')?.addEventListener('click', e => { e.stopPropagation(); readAloud(); });      // (the card flips on a click: not this one)
   autoSpeak(card);
@@ -397,7 +426,8 @@ function renderSession(el, enter = false) {
   mountPad(kept);
   $('flash').addEventListener('pointerdown', () => { selAtPress = selectedNow(); }, true);
   $('flash').addEventListener('click', e => {
-    if (e.target.closest('.scratch, .scratch-tools')) return;      // drawing (or choosing a tool) is not a tap on the card
+    if (e.target.closest('.scratch, .scratch-tools, .rv-tools')) return;      // drawing (or choosing a tool, or a button in the card's header) is not a tap on the card
+    if (e.target.closest('.rv-more')) { scrollMore(); return; }
     if (selectionEndedHere()) return;      // a click that ends selecting some words is not a tap to flip
     const zoom = e.target.closest('.occ-zoom');
     if (zoom) { import('./occlusion-view.js').then(v => v.zoomFrom(zoom)); return; }      // (once the viewer is loaded it handles this click first)
@@ -417,6 +447,7 @@ function renderSession(el, enter = false) {
   if (typeThis && !R.flipped) $('typeIn').focus();
   else if (R.flipped) $('flash').querySelector('.rv-back').focus({ preventScroll: true });
   else ($('showBtn') || $('flash')).focus({ preventScroll: true });      // the Show answer button is announced as a button, and Space or Enter on it flips the card
+  watchPanes();
   publishLive();
 }
 
@@ -429,6 +460,54 @@ function selectionEndedHere() {
   if (!now) return false;
   if (now === selAtPress) { getSelection().removeAllRanges(); return false; }
   return true;
+}
+
+// ---------- long cards (Modern) ----------
+// The question and the answer sit one above the other in the card. When that does not fit (a long question or answer) and the window is wide,
+// they go side by side instead (.split), each pane scrolling on its own, and a "More below" button shows while a pane has text under the fold.
+// It is decided by measuring (stacked first, so the answer never flips back and forth) and measured again whenever something resizes:
+// fonts, maths and pictures that arrive late change the heights. All of it is a no-op in the Original style.
+const WIDE = matchMedia('(min-width: 900px)');
+let paneWatch = null, paneFrame = 0;
+function fitPanes() {
+  const card = $('flash');
+  if (!card || !modern()) return;
+  const back = card.querySelector('.rv-back');
+  if (R?.flipped && back) {
+    card.classList.remove('split');
+    card.classList.toggle('split', WIDE.matches && back.scrollHeight > back.clientHeight + 1);
+    // a pane that scrolls on its own can be reached with the keyboard
+    const split = card.classList.contains('split');
+    back.querySelectorAll(':scope > .flash-recap, :scope > .flash-ans').forEach(p => (split ? p.setAttribute('tabindex', '0') : p.removeAttribute('tabindex')));
+  } else card.classList.remove('split');
+  updateMore();
+}
+// The pane that still has text under the fold, the answer's first.
+const moreTarget = card => [...card.querySelectorAll('.rv-back > .flash-ans, .rv-back > .flash-recap, .rv-back, .rv-front')]
+  .find(p => p.clientHeight && p.scrollHeight - p.scrollTop - p.clientHeight > 4 && /auto|scroll/.test(getComputedStyle(p).overflowY));
+function updateMore() {
+  const card = $('flash'), btn = card?.querySelector('.rv-more');
+  if (!btn) return;
+  const pane = moreTarget(card);
+  btn.hidden = !pane;
+  btn.classList.toggle('at-left', !!pane?.matches('.flash-recap') && card.classList.contains('split'));      // the cue sits under the pane it is about
+}
+function scrollMore() {
+  const card = $('flash'), pane = card && moreTarget(card);
+  pane?.scrollBy({ top: Math.round(pane.clientHeight * .8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+function watchPanes() {
+  paneWatch?.disconnect(); paneWatch = null;
+  const card = $('flash');
+  if (!card || !modern()) return;
+  fitPanes();
+  const again = () => { if (!paneFrame) paneFrame = requestAnimationFrame(() => { paneFrame = 0; fitPanes(); }); };
+  paneWatch = new ResizeObserver(again);
+  paneWatch.observe(card);
+  card.querySelectorAll('.flash-front, .flash-recap, .flash-back, .flash-extra, .flash-fields').forEach(x => paneWatch.observe(x));
+  card.addEventListener('load', again, true);                 // a picture that arrives late (load does not bubble: listen on the way down)
+  card.addEventListener('scroll', updateMore, true);
+  document.fonts?.ready.then(again);
 }
 
 // Your own glossary (item 12): the terms on the card get a dotted underline and a definition popover. The module is only loaded
@@ -465,6 +544,11 @@ const showButtonHTML = typeThis => stripKeys(
 
 // The buttons under the card: Show answer, or the four ratings.
 function wireRatebar(el) {
+  // Modern: a bar drawn under a pointer that is not moving (Show answer, then the ratings, in the same place) must not light up a button.
+  // Hover looks wait (.waiting, css/modern.css) until the pointer really moves; a touch or a key never needed them.
+  const bar = $('ratebar');
+  bar.classList.add('waiting');
+  bar.onpointermove = e => { if (e.pointerType !== 'mouse' || e.movementX || e.movementY) bar.classList.remove('waiting'); };
   $('showBtn')?.addEventListener('click', () => flip(el));
   $('stepBtn')?.addEventListener('click', () => revealStep(el));
   $('stepAllBtn')?.addEventListener('click', () => revealStep(el, true));
@@ -500,13 +584,14 @@ function examCapNote(state, opts, ivl, cardId, now) {
   return `<p class="rate-note" id="rateNote">Exam ${new Date(opts.maxDue).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</p>`;
 }
 
+const RATE_ICON = { [Rating.Again]: 'again', [Rating.Hard]: 'hard', [Rating.Good]: 'check', [Rating.Easy]: 'easy' };
 function rateButtonsHTML() {
   if (planPending()) return '';
   const card = R.current.card, state = R.statesById.get(card.id), opts = schedFor(card), now = Date.now();
   const ivl = previewIntervals(state, opts, now, card.id);
   return `<div class="rates">${RATINGS.map(({ rating, label, key }) => `
     <button type="button" class="rate r${rating}${R.suggest === rating ? ' suggested' : ''}" data-rate="${rating}" aria-keyshortcuts="${key}" aria-label="${label}, next review in ${formatIntervalLong(ivl[rating])}${R.suggest === rating ? ', suggested' : ''}">
-      <b>${label}</b><span class="mono">${formatInterval(ivl[rating])}</span>${R.suggest === rating && stepsOf(R.current.card)?.kind === 'elements' ? '<small class="sug-l">Suggested</small>' : ''}<kbd class="key-hint" aria-hidden="true">${key}</kbd></button>`).join('')}</div>${examCapNote(state, opts, ivl, card.id, now)}`;
+      ${modern() ? `<span class="rate-ico" aria-hidden="true">${icon(RATE_ICON[rating])}</span>` : ''}<b>${label}</b><span class="mono">${formatInterval(ivl[rating])}</span>${R.suggest === rating && stepsOf(R.current.card)?.kind === 'elements' ? '<small class="sug-l">Suggested</small>' : ''}<kbd class="key-hint" aria-hidden="true">${key}</kbd></button>`).join('')}</div>${examCapNote(state, opts, ivl, card.id, now)}`;
 }
 
 function typedResultHTML() {
@@ -577,6 +662,7 @@ function flip(el) {
   // The rating bar sticks to the bottom of the screen, so the page stays where it is (the question does not move). Only in a window so
   // short that the bar scrolls with the page does the page go to the buttons.
   if (matchMedia('(max-height:260px)').matches) ($('ratebar').querySelector('.rate') || $('stepBtn'))?.scrollIntoView({ block: 'nearest' });
+  fitPanes();
 }
 
 // ---------- step-by-step cards (B5) ----------
@@ -746,6 +832,7 @@ async function answer(el, rating) {
     const spent = Math.min(now - R.shownAt, MAX_CARD_MS);
     R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched });
     R.answered.add(id);
+    R.grades.set(id, [...(R.grades.get(id) || []), rating]);
     if (leeched) R.leeches.push(id);
     R.stats.reviewed++; R.stats.spent += spent;
     if (rating === Rating.Again) R.stats.again++;
@@ -776,6 +863,8 @@ async function undo(el) {
     R.stats.reviewed--; R.stats.spent -= u.spent;
     if (!R.undo.some(x => x.item.card.id === id)) R.answered.delete(id);      // (a card answered twice stays answered until both are undone)
     if (u.leeched) { const i = R.leeches.lastIndexOf(id); if (i >= 0) R.leeches.splice(i, 1); }
+    const given = (R.grades.get(id) || []).slice(0, -1);      // (the rating just taken back)
+    if (given.length) R.grades.set(id, given); else R.grades.delete(id);
     if (u.again) R.stats.again--;
     R.active = true;
     stopSound();
@@ -891,6 +980,7 @@ async function finish(el) {
   closeSheet();                 // a card panel or a question that was open belongs to the session that just ended
   releaseBack('session');
   destroyPad();
+  paneWatch?.disconnect(); paneWatch = null;
   stopSound();
   R.active = false;
   publishLive();
@@ -928,8 +1018,34 @@ async function finish(el) {
   // Under a minute reads "<1 min" (a clock showing 0:00 looks like nothing was timed); from a minute on it is m:ss.
   const spentText = spent < 60000 ? '&lt;1 min' : `${Math.floor(spent / 60000)}:${String(Math.floor((spent % 60000) / 1000)).padStart(2, '0')}`;
   const title = endedEarly ? 'Session ended' : reviewed && !rest.total ? 'Nice work' : 'Session done';
+  // Cards that were forgotten (Again) or hard (Hard) at any point this session: "Retry difficult cards" studies just those (Modern).
+  const hard = [...R.grades].filter(([, g]) => Math.min(...g) <= Rating.Hard).map(([id]) => id);
+  const sessionTime = spent < 60000 ? '&lt;1 min' : `${Math.floor(spent / 60000)}m ${Math.floor((spent % 60000) / 1000)}s`;
+  const M = modern();
 
-  el.innerHTML = `
+  el.innerHTML = M ? `
+    <section class="fin">
+      <div class="fin-card">
+        <span class="fin-ico" aria-hidden="true">${icon('done')}</span>
+        <h1>${title}</h1>
+        <p class="fin-sub">${plural(cardsDone, 'card')} studied · ${sessionTime}</p>
+        <div class="stats4">
+          <div><div class="v">${acc}%</div><div class="l">Accuracy</div></div>
+          <div><div class="v">${dueTomorrow}</div><div class="l">Due tomorrow</div></div>
+        </div>
+        ${reviewed > cardsDone ? `<p class="note">${plural(reviewed, 'answer')} on ${plural(cardsDone, 'card')}.</p>` : ''}
+        <div class="res-actions">
+          ${goOn ? `<button class="btn primary" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>` : ''}
+          ${hard.length ? `<button class="btn ${goOn ? 'ghost' : 'primary'}" type="button" id="retryBtn">Retry difficult cards · ${hard.length}</button>` : ''}
+          ${goOn || hard.length ? '' : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
+        </div>
+        <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a>${R.undo.length ? '<span aria-hidden="true">·</span><button class="link" type="button" id="undoLast">Undo last</button>' : ''}</p>
+      </div>
+      <div id="finishMore" class="finish-more" hidden></div>
+      <section class="finish-next" aria-label="What's next">
+        ${streakHTML(streak, { chip: true })}
+      </section>
+    </section>` : `
     <div class="screen-head"><div><h1>${title}</h1></div></div>
     <div class="stats4">
       <div><div class="v">${cardsDone}</div><div class="l">Cards reviewed</div></div>
@@ -957,6 +1073,13 @@ async function finish(el) {
     await startStudy({ deckIds: goOn.ids });
     // Today's Start with one deck goes to #/review/<deck>: the address we are already on, so nothing would redraw. Do it here.
     if (location.hash === before && el.isConnected) renderReview(el, goOn.ids.length === 1 ? goOn.ids[0] : undefined);
+  });
+  $('retryBtn')?.addEventListener('click', () => {
+    R = null; publishLive();
+    const before = location.hash;
+    launchStudy({ kind: 'ids', cardIds: hard, label: 'Retry difficult cards' });      // the same launcher as Practice test's "Drill missed"
+    // (a session over all decks is already at #/review: the address would not change, so nothing would redraw. Do it here.)
+    if (location.hash === before && el.isConnected) renderReview(el);
   });
   $('undoLast')?.addEventListener('click', () => undo(el));
   const slot = $('finishMore'), cardIds = [...R.answered], leechIds = [...R.leeches];

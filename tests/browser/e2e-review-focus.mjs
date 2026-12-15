@@ -1,5 +1,5 @@
 // Review "Focus" layout: on a computer the sidebar steps away while a round is open and comes back when it closes;
-// the End button still leaves the round; nothing hidden can take keyboard focus; Modern, Play and phones are not changed by it.
+// the End button still leaves the round; nothing hidden can take keyboard focus; Modern does the same (its own focused Review); Play and phones are not changed by it.
 // Run with: node tests/browser/run.mjs review-focus
 import { chromium } from './pw.mjs';
 const browser = await chromium.launch();
@@ -46,11 +46,14 @@ const shown = (p, sel) => p.$eval(sel, e => getComputedStyle(e).display !== 'non
   await p.waitForFunction(() => !document.body.classList.contains('focus'), null, { timeout: 5000 }).catch(() => {});
   ok(await shown(p, '.tabs') && await shown(p, '.top'), 'desktop: the sidebar is back once the round has ended');
 }
-// Computer, Modern keeps its sidebar during a round
+// Computer, Modern: the sidebar steps away during a round too (its focused Review), and is back when the round ends
 {
   const p = await open(DESK, 'modern');
   await p.click('#startBtn'); await p.waitForSelector('#showBtn');
-  ok(await shown(p, '.tabs'), 'Modern desktop: the sidebar stays during a round');
+  ok(!(await shown(p, '.tabs')) && !(await shown(p, '.top')), 'Modern desktop: the sidebar steps away during a round');
+  ok(await p.$eval('#endBtn', b => b.textContent.trim()) === 'End', 'Modern desktop: the End button is in the round header');
+  await p.click('#endBtn'); await p.waitForFunction(() => !document.body.classList.contains('focus'), null, { timeout: 5000 });
+  ok(await shown(p, '.tabs') && await shown(p, '.top'), 'Modern desktop: the sidebar is back once the round has ended');
 }
 // Phone: the tab bar is hidden during a round as before, and the cards are not smaller
 {
