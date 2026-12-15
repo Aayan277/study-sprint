@@ -5,7 +5,7 @@
 
 import * as db from './db.js';
 import { dayStart, dayEnd } from './days.js';
-import { buildQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
+import { buildQueue, shuffleQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { RATINGS, Rating, previewIntervals, rate, examGain, prepare7, recallNow, useOwnPlan } from './srs.js';
 import { checkTyped } from './match.js';
@@ -60,6 +60,7 @@ export async function renderReview(el, deckId) {
   const launch = takeLaunch();         // Today may be starting something new: then don't resume the old session
   if (!launch && R?.active && R.day === dayStart() && (!deckId || R.deckId === deckId) && R.version === db.scheduleVersion()) {
     if (ownHook && R.current && !R.flipped && !R.ownPrep) preparePlan();         // (Own's scheduler may have been switched on meanwhile)
+    R.settings.showIntervals = (await db.getSettings()).showIntervals;           // (Show review intervals may have been switched in Settings meanwhile)
     return renderSession(el);
   }
 
@@ -135,8 +136,10 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
   const exam = custom ? null : examSchedule(data.decks, cards, data.statesById, now, (card, st, examStart) =>
     examGain(st, examStart, now, deckSchedulerOptions(data.settings, effectiveDeck(data.decks, card.deckId))), data.exam.caps, undefined, personalW20(data.settings));
   const built = custom || buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft, exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
-  const queue = subset ? built.queue.filter(x => (x.kind === 'new') === (subset === 'new')) : built.queue;
+  const base = subset ? built.queue.filter(x => (x.kind === 'new') === (subset === 'new')) : built.queue;
   const waiting = subset === 'new' ? [] : built.waiting;      // (cards waiting out a learning step are part of Due)
+  // Shuffle cards (Modern style): only the order shown. A deck with an exam, and Exam prep, keep their order (the reviews that add most on exam day come first).
+  const queue = modern() && data.settings.shuffleCards === true && !exam?.gain?.size && custom?.label !== 'Exam prep' ? shuffleQueue(base, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : base;
   R = {
     active: true, day: dayStart(), deckId, scope, typing, custom: custom?.label || null,
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor
@@ -597,9 +600,10 @@ function rateButtonsHTML() {
   if (planPending()) return '';
   const card = R.current.card, state = R.statesById.get(card.id), opts = schedFor(card), now = Date.now();
   const ivl = previewIntervals(state, opts, now, card.id);
+  const times = !(modern() && R.settings.showIntervals === false);     // Show review intervals (Modern style): off hides the time under each button, for sight and for screen readers
   return `<div class="rates">${RATINGS.map(({ rating, label, key }) => `
-    <button type="button" class="rate r${rating}${R.suggest === rating ? ' suggested' : ''}" data-rate="${rating}" aria-keyshortcuts="${key}" aria-label="${label}, next review in ${formatIntervalLong(ivl[rating])}${R.suggest === rating ? ', suggested' : ''}">
-      ${modern() ? `<span class="rate-ico" aria-hidden="true">${icon(RATE_ICON[rating])}</span>` : ''}<b>${label}</b><span class="mono">${formatInterval(ivl[rating])}</span>${R.suggest === rating && stepsOf(R.current.card)?.kind === 'elements' ? '<small class="sug-l">Suggested</small>' : ''}<kbd class="key-hint" aria-hidden="true">${key}</kbd></button>`).join('')}</div>${examCapNote(state, opts, ivl, card.id, now)}`;
+    <button type="button" class="rate r${rating}${R.suggest === rating ? ' suggested' : ''}" data-rate="${rating}" aria-keyshortcuts="${key}" aria-label="${label}${times ? `, next review in ${formatIntervalLong(ivl[rating])}` : ''}${R.suggest === rating ? ', suggested' : ''}">
+      ${modern() ? `<span class="rate-ico" aria-hidden="true">${icon(RATE_ICON[rating])}</span>` : ''}<b>${label}</b>${times ? `<span class="mono">${formatInterval(ivl[rating])}</span>` : ''}${R.suggest === rating && stepsOf(R.current.card)?.kind === 'elements' ? '<small class="sug-l">Suggested</small>' : ''}<kbd class="key-hint" aria-hidden="true">${key}</kbd></button>`).join('')}</div>${times ? examCapNote(state, opts, ivl, card.id, now) : ''}`;
 }
 
 function typedResultHTML() {

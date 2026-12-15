@@ -365,6 +365,22 @@ export function spreadSiblings(items, noteOf = x => x.noteId) {
   return out;
 }
 
+// Shuffle cards (Settings → Study, Modern style): one session's cards in a random order. Only the order changes: which cards are
+// due, their dates and the intervals they get stay exactly as buildQueue made them (the order of a queue never feeds the scheduler).
+// A "before" or "after" learning order is kept: the learning cards stay at the front or the back and only the rest is mixed.
+// Siblings of a cloze note are kept apart, as in the plain queue. Returns a new list; rnd is injectable for tests.
+export function shuffleQueue(queue, learnOrder = LEARN_ORDER_DEFAULT, rnd = Math.random) {
+  const mix = items => {
+    const a = items.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return spreadSiblings(a, x => x.card.noteId);
+  };
+  const order = cleanLearnOrder(learnOrder);
+  if (order === 'mixed') return mix(queue);
+  const learn = queue.filter(x => x.kind === 'learn'), rest = queue.filter(x => x.kind !== 'learn');
+  return order === 'before' ? [...learn, ...mix(rest)] : [...mix(rest), ...learn];
+}
+
 // Spread new cards evenly through the reviews, so a session isn't all hard reviews then all new cards.
 export function interleave(reviews, news) {
   if (!reviews.length || !news.length) return [...reviews, ...news];

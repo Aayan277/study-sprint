@@ -38,6 +38,9 @@ export const DEFAULT_SETTINGS = {
   compactDecks: true,    // Decks: search, sort, subdecks folded under their course and small play buttons (off = the old list). This device only
   ratingFeedback: true,  // Review: a ring on the pressed button, the interval floating up and an outline of the old card leaving. This device only
   smoothMotion: true,    // Smooth transitions: tabs slide and sheets spring (View Transitions). This device only
+  largeCardText: false,  // Modern style only (Settings → Appearance → Large card text): bigger question and answer text in Review. This device only
+  shuffleCards: false,   // Modern style only (Settings → Study → Shuffle cards): show a session's cards in a random order. Only the order changes, never the schedule. This device only
+  showIntervals: true,   // Modern style only (Settings → Study → Show review intervals): the time under each rating button ("Good 4d"). This device only
   singleKeys: true,      // Single-key shortcuts in Review, Play and the card sheet (E, I, R, D, Z, 1-4, ...); off for voice control and switch users (WCAG 2.1.4). This device only
   statsReadiness: true,  // Stats for one course: a readiness header with an Exam prep button, Mastery on top (off = no header). This device only
   targetRetention: 0.9,
