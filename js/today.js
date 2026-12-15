@@ -124,13 +124,13 @@ export async function renderToday(el) {
       const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
       const mins = tr.state === 'todo' ? minutesText(c.total, cardMs, c.fresh, learnSteps(c.cards)) : '';
       const hero = tr.state === 'todo' ? `
-          <span class="eyebrow">Study queue</span>
+          <span class="eyebrow">${icon('v10Layers')}Study queue</span>
           <h2 class="th-big">${plural(c.total, 'card')} to study</h2>
           <span class="th-sub"><b data-count="due">${c.due.toLocaleString('en')}</b> due · <b data-count="new">${c.fresh.toLocaleString('en')}</b> new</span>
           <span class="th-time">${icon('clock')} ${esc(mins.replace(/^about/, 'About'))} · ${plural(pickedDecks.length, 'deck')}</span>
-          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">${icon('play')} Start studying</button></div>`
+          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">Start studying ${icon('arrowright')}</button></div>`
         : `
-          <span class="eyebrow">Study queue</span>
+          <span class="eyebrow">${icon('v10Layers')}Study queue</span>
           <h2 class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
           <div class="th-done">
             <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
@@ -139,8 +139,8 @@ export async function renderToday(el) {
         <section class="card mt-progress" aria-labelledby="mtProgT">
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
           <div class="mt-prog-main">
-            ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
-            <div class="mt-prog-text">${streakHTML(streak, { button: true })}</div>
+            ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${Math.round(tr.frac * 100)}%</b>`)}
+            <div class="mt-prog-text">${tr.state === 'nothing' ? '' : `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>`}${streakHTML(streak, { button: true })}</div>
           </div>
           ${weekDotsHTML(streak.week)}
         </section>`;
@@ -383,7 +383,7 @@ export async function renderToday(el) {
     const full = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     fc.full = full;
     return `
-        <section class="card mt-forecast" aria-labelledby="mtFcT">
+        <section class="card mt-forecast${total ? '' : ' is-empty'}" aria-labelledby="mtFcT">
           <div class="mt-card-head"><h2 id="mtFcT">Review forecast</h2></div>
           <p class="mf-sub">${total ? `${plural(total, 'card')} due over the next 7 days` : 'Nothing due in the next 7 days'}</p>
           <div class="mf-chart" role="group" aria-label="Cards due on each of the next 7 days. Pick a day to see its decks.">

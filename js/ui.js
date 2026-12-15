@@ -136,6 +136,7 @@ const ICON_PATHS = {
   again: '<path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5"/>',
   hard: '<path d="M4.3 18.5a9 9 0 1 1 15.4 0"/><path d="M12 14l3.5-4"/>',
   easy: '<path d="M2.5 12.5l4.5 4.5L16.5 7.5"/><path d="M11 15.5l1.5 1.5L21.5 7.5"/>',
+  arrowright: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   arrowdown: '<path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/>',
   done: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'
 };

@@ -127,8 +127,8 @@ const numbers = (p, ids) => p.evaluate(async ids => {
   ok(hero.due === all.due && hero.fresh === all.fresh, `the hero's counts are the queue's (${hero.due} due, ${hero.fresh} new; queue ${all.due}/${all.fresh})`);
   ok(/Study queue/.test(hero.text) && new RegExp(`${all.total} cards? to study`).test(hero.text), 'the hero says how many cards to study');
   ok(await visible(p, '#startBtn') && /Start/.test(await p.$eval('#startBtn', e => e.textContent)), 'Start leads');
-  const ring = await p.evaluate(() => document.querySelector('.mt-progress .ring-in').textContent.replace(/\s+/g, ''));
-  const tr = await p.evaluate(async () => { const s = await import('./js/study-data.js'); const d = await s.loadAll({ history: true }); const c = s.countFor(d, d.decks.map(x => x.id)); const r = s.todayRing(d, [], c); return `${r.done}/${r.total}`; });
+  const ring = await p.evaluate(() => { const t = document.querySelector('.mt-progress .ring-in').textContent.replace(/\s+/g, ''), n = document.querySelector('.mt-prog-text b.mono')?.textContent.replace(/\s+/g, ''); return `${n}|${t}`; });
+  const tr = await p.evaluate(async () => { const s = await import('./js/study-data.js'); const d = await s.loadAll({ history: true }); const c = s.countFor(d, d.decks.map(x => x.id)); const r = s.todayRing(d, [], c); return `${r.done}/${r.total}|${Math.round(r.frac * 100)}%`; });
   ok(ring === tr, `the ring is today's real work (${ring} = ${tr}), not a goal`);
   // each course row: chips equal the queue numbers for that deck, zero is a dash, names carry the deck and the count
   const rows = await p.$$eval('.mt-row', rs => rs.map(r => ({ name: r.querySelector('.md-title').textContent.trim(), due: r.querySelector('.md-chip.due, .md-due-c .md-zero, .md-cell:nth-of-type(2) > *')?.textContent.trim() })));
