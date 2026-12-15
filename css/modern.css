@@ -1607,6 +1607,9 @@ html[data-ui="modern"] .pw-show{color:var(--accent-text);font-weight:var(--m-w-s
 html[data-ui="modern"] .pw-rules{font-size:var(--m-fs-small)}
 html[data-ui="modern"] .pend-box{background:var(--surface-sunken);border:1px solid var(--line-strong);border-radius:var(--r-lg)}
 html[data-ui="modern"] main[data-route="settings"] #syncBox :is(.sheet-actions,.btn.primary,.btn.ghost):not(.small){min-height:46px}
+html[data-ui="modern"] main[data-route="settings"] #syncBox :is(#legalNote,.sheet-actions){margin-top:var(--s-3)}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .sheet-actions{margin-bottom:var(--s-2)}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .inline-btn{min-height:44px;padding:0 4px}
 /* a danger button reads as a warning in both modes (the confirm boxes and the account deletion rows) */
 html[data-ui="modern"] .btn.danger{border-color:var(--again-line);color:var(--again)}
 html[data-ui="modern"] .btn.danger.solid:not(.armed){color:var(--on-role,#fff)}
@@ -1676,6 +1679,35 @@ html[data-ui="modern"][data-card-text="large"] :is(.flash-front,.flash-recap,.fl
 
 
 
+
+
+/* ---------------------------------------------------------------------
+   G. Every other dialog (sheets opened from Today, Settings, Play, Stats and the rest): one shape, as in the deck dialogs above.
+   The deck and Browse dialogs have a more specific rule of their own with the same values, so this one is only the default.
+   --------------------------------------------------------------------- */
+html[data-ui="modern"] dialog.sheet:not(.side){padding:0;border:1px solid var(--m-edge)}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-head{padding:28px 28px 6px}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-head h2{margin:0;font-size:var(--m-fs-h2);font-weight:var(--m-w-title)}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-x{width:44px;height:44px;margin:0;background:none;box-shadow:none;color:var(--text-2)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] dialog.sheet:not(.side) .sheet-x:hover{background:var(--surface-2);color:var(--text)}}
+html[data-ui="modern"] dialog.sheet:not(.side) > .sheet-in{padding:var(--s-3) 28px var(--s-5);gap:var(--s-4)}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot:not(.stack){padding:var(--s-3) 28px 26px;background:none;border-top:0;justify-content:flex-end;gap:var(--s-3)}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot.stack{padding:var(--s-3) 28px 26px;background:none;border-top:0}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot:not(.stack) .btn{flex:0 0 auto;min-width:0;min-height:44px;padding:0 20px}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot:not(.stack) .btn.primary,
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot:not(.stack) .btn.solid{flex:0 0 auto;min-width:0}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-actions{justify-content:flex-end}
+html[data-ui="modern"] dialog.sheet:not(.side) .sheet-actions .btn{flex:0 0 auto;min-height:44px;padding:0 20px}
+html[data-ui="modern"] dialog.sheet:not(.side) .field > span:first-child{font-size:var(--m-fs-small);font-weight:var(--m-w-label);color:var(--text-2)}
+html[data-ui="modern"] dialog.sheet:not(.side) :is(.field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea,.num-box,.select){background:var(--surface-sunken);border-color:var(--control);min-height:44px}
+html[data-ui="modern"] dialog.sheet:not(.side) .field textarea{min-height:88px}
+html[data-ui="modern"] dialog.sheet:not(.side) :is(.field input,.field select,.field textarea):focus{border-color:var(--m-focus);box-shadow:0 0 0 3px rgb(var(--acc) / .22)}
+@media (max-width:600px){
+  html[data-ui="modern"] dialog.sheet:not(.side) .sheet-head{padding:22px var(--s-4) 4px}
+  html[data-ui="modern"] dialog.sheet:not(.side) > .sheet-in{padding-left:var(--s-4);padding-right:var(--s-4)}
+  html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot{padding:var(--s-3) var(--s-4) var(--s-5);flex-wrap:wrap}
+  html[data-ui="modern"] dialog.sheet:not(.side) .sheet-foot:not(.stack) .btn{flex:1 1 auto}
+}
 
 /* === SETTINGS-OTHER end === */
 
