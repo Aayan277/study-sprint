@@ -310,7 +310,7 @@ const SCENES = [
   { n: 'review-scratch', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#startBtn'); await p.click('#startBtn'); await p.waitForSelector('#scratchBtn'); await p.click('#scratchBtn'); await p.waitForSelector('.scratch-tools, canvas.scratch'); await p.waitForTimeout(250); }, after: p => p.goto(URL + '#/today') },
   { n: 'decks', run: async p => { await p.goto(URL + '#/decks'); await p.waitForSelector('.deck'); } },
   { n: 'deck', run: async p => { await p.goto(URL + '#/deck/pharm'); await p.waitForSelector('.crow'); await p.waitForTimeout(300); } },
-  { n: 'deck-menu', run: async p => { await p.goto(URL + '#/deck/pharm'); await p.waitForSelector('#deckMore'); await p.click('#deckMore'); await p.waitForSelector('#deckMenu:not([hidden])'); }, after: p => p.keyboard.press('Escape') },
+  { n: 'deck-options', run: async p => { await p.goto(URL + '#/deck/pharm'); await p.waitForSelector('#editDeck'); await p.click('#editDeck'); await p.waitForSelector('dialog[open] #sheetTitle'); }, after: p => p.keyboard.press('Escape') },
   { n: 'browse', run: async p => { await p.goto(URL + '#/browse'); await p.waitForSelector('.crow'); await p.waitForTimeout(250); } },
   { n: 'card-editor', run: async p => { await p.goto(URL + '#/deck/pharm'); await p.waitForSelector('.crow'); await p.locator('.crow').first().click(); await p.waitForSelector('#ceFront'); await p.waitForTimeout(250); }, after: p => p.keyboard.press('Escape') },
   { n: 'add-card', run: async p => { await p.goto(URL + '#/deck/pharm'); await p.waitForSelector('#brAdd'); await p.click('#brAdd'); await p.waitForSelector('#acForm'); await p.waitForTimeout(250); }, after: p => p.keyboard.press('Escape') },

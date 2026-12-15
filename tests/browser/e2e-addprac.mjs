@@ -166,9 +166,9 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
   await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn'); await p.click('#optBtn'); await p.click('#customBtn'); await p.waitForSelector('#csPostBtn');
   ok(!(await p.$('#csTagBtn')) && !/By tag or question ID/.test(await p.textContent('#sheet')), `${T}: Custom study has no "By tag or question ID"`);
   await closeSheet(p);
-  await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#deckMore'); await p.click('#deckMore');
+  await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#deckMore, .dw-side'); const modernDeck = await p.evaluate(() => document.documentElement.dataset.ui === 'modern'); if (!modernDeck) await p.click('#deckMore');      // (Modern has no ⋯ menu: its Organise panel is always open)
   ok(!(await p.$('#autoTag')), `${T}: the deck's ⋯ menu has no Suggest tags`);
-  await p.keyboard.press('Escape');
+  if (!modernDeck) await p.keyboard.press('Escape');
   await p.click('#brTags');
   ok(await visible(p, '#toolTagStudy') && await visible(p, '#toolAutoTag'), `${T}: Browse → Tools has both Find by tag or question ID and Suggest tags`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${T}: no sideways scroll`);

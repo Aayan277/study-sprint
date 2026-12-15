@@ -372,6 +372,7 @@ export async function renderDeck(el, deckId) {
       <a class="dt-all" href="#/decks">All decks ${icon('chevron')}</a>
     </aside>
   `;
+  if (document.documentElement.dataset.ui === 'modern') modernWorkspace(el, s);
   drawDeckTree(list, deckId, today);
   wireDeckMenu(el);
   $('back').addEventListener('click', () => { up(parent ? `#/deck/${parent.id}` : '#/decks'); });
@@ -391,6 +392,52 @@ export async function renderDeck(el, deckId) {
   }));
   // The card list: search, filter, sort, edit, suspend and more. Its changes update the counts above.
   await mountBrowser($('browser'), { deckId, data: today, onChange: () => refreshCounts(el, deckId) });
+  // Modern: Add card sits in the page header, as in V10 (the same button, so it opens the same editor).
+  const add = $('brAdd'), top = el.querySelector('.dw-head .head-actions');
+  if (add && top && el.querySelector('.dw-side')) { add.classList.replace('ghost', 'primary'); add.innerHTML = `${icon('plus')} Add card`; add.setAttribute('aria-label', 'Add card'); top.append(add); }
+}
+
+// Modern (Beta): the V10 workspace, cards on the left and panels on the right. Nothing is re-made: the page above is drawn as usual and its
+// buttons (same ids, same handlers) are moved into the panels, so every action keeps working and only appears where V10 puts it.
+function modernWorkspace(el, s) {
+  const q = sel => el.querySelector(sel);
+  const head = q('.screen-head'), acts = q('.head-actions'), menu = q('#deckMenu'), line = q('.exam-line');
+  if (!head || !acts) return;
+  head.classList.add('dw-head');
+  head.prepend($('back'));
+  // "126 cards · Exam in 5d" under the name (the badge is a copy for the eye; the real one stays in the Exam prep panel)
+  const badge = line?.querySelector('.exam-badge')?.cloneNode(true);
+  const meta = document.createElement('p');
+  meta.className = 'dw-meta';
+  meta.textContent = plural(s.total, 'card');
+  if (badge) { badge.setAttribute('aria-hidden', 'true'); meta.append(' · ', badge); }
+  head.querySelector('h1').after(meta);
+  const panel = (cls, title, ico, nodes) => {
+    const p = document.createElement('section');
+    p.className = 'dw-panel ' + cls;
+    p.innerHTML = `<h2 class="dw-title">${icon(ico)}<span>${title}</span></h2>`;
+    const body = document.createElement('div');
+    body.className = 'dw-body';
+    body.append(...nodes.filter(Boolean));
+    p.append(body);
+    return p;
+  };
+  const study = [q('.deck-summary'), ...[...acts.children].filter(x => x.matches('#reviewBtn, #testBtn'))];
+  const exam = [line, q('#prepBtn.btn')];
+  const organise = [acts.querySelector('a.btn:not([id])'), ...['#addSub', '#importHere', '#exportDeck', '#shareDeck'].map(sel => menu?.querySelector(sel))];      // (an empty deck has an Import link where a deck with cards has Practice test)
+  for (const b of organise) if (b) { b.removeAttribute('role'); b.removeAttribute('tabindex'); b.className = 'dw-link'; }
+  const options = menu?.querySelector('#editDeck');
+  if (options) { options.removeAttribute('role'); options.removeAttribute('tabindex'); options.className = 'btn ghost small'; }
+  for (const b of [...study.slice(1), q('#prepBtn.btn')]) b?.classList.remove('small');
+  const side = document.createElement('aside');
+  side.className = 'dw-side';
+  side.setAttribute('aria-label', 'Deck panels');
+  const subs = q('.subdecks-page');
+  if (subs) subs.querySelector('h2')?.insertAdjacentHTML('afterbegin', icon('grid'));
+  side.append(...[subs, panel('dw-study', 'Study this deck', 'layers', study), panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
+  q('#browser').after(side);      // (after the list in the DOM, so Tab follows the picture: list, then panels; they stack below it on a narrow window)
+  q('.more-wrap')?.remove();
+  if (options) acts.prepend(options);
 }
 
 // "Shared limit: 20 due today" (or '' when they don't).
@@ -479,6 +526,8 @@ async function refreshCounts(el, deckId) {
   if (!box) return;
   const today = await loadAll(), list = loadDecks(today);
   const item = list.find(x => x.deck.id === deckId);
+  const meta = el.querySelector('.dw-meta');
+  if (item && meta) meta.firstChild.textContent = plural(item.stats.total, 'card');      // Modern's header count
   if (item && box.isConnected) { box.innerHTML = summaryHTML(item.stats, countFor(today, [deckId])); box.hidden = !item.stats.total; }
 }
 
