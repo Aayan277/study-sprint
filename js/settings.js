@@ -9,7 +9,7 @@ import * as db from './db.js';
 let app = null;
 export const init = host => { app = host; };
 
-import { applyTheme, skinButtonsHTML, applyCardAlign, cleanAlign, CARD_ALIGNS, UIS } from './themes.js';
+import { applyTheme, skinButtonsHTML, applyCardAlign, applyCardText, cleanAlign, CARD_ALIGNS, UIS } from './themes.js';
 import { entriesFrom } from './glossary.js';
 const termCount = s => entriesFrom(s).length;      // (Settings → Study → Glossary shows how many terms)
 import { SCHED_DEFAULTS, MAX_INTERVAL_PRESETS, FSRS_VERSION, personalRow, cleanIgnoreBefore, todayISO, parseSteps, formatSteps, parseMaxInterval, sortSteps, explainSteps, usesFsrs7 } from './sched-settings.js';
@@ -82,6 +82,8 @@ export async function renderSettings(el) {
         ${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Match my device']].map(([v, l]) =>
           `<label class="chip"><input type="radio" name="mode" value="${v}" ${mode === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
       </div>
+      <label class="adv-row switch-row m-only" id="largeCardTextRow" hidden><span><b>Large card text</b></span>
+        <input id="largeCardText" type="checkbox" class="switch" ${app.settings.largeCardText === true ? 'checked' : ''}></label>
       ${moreFold('moreAppear', `
       <h3 class="set-sub" id="uiTitle">Style</h3>
       <div class="chips" role="radiogroup" aria-labelledby="uiTitle" id="uiChips">
@@ -121,6 +123,10 @@ export async function renderSettings(el) {
         <div><b>Reviews per day</b></div>
         <input id="rpd" class="num-box" type="number" inputmode="numeric" min="1" max="9999" placeholder="No limit" value="${Number.isFinite(app.settings.reviewLimit) ? app.settings.reviewLimit : ''}" aria-label="Reviews per day (blank for no limit)">
       </div>
+      <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b></span>
+        <input id="shuffleCards" aria-labelledby="shuffleLbl" type="checkbox" class="switch" ${app.settings.shuffleCards === true ? 'checked' : ''}></label>
+      <label class="adv-row switch-row m-only" id="showIntervalsRow" hidden><span><b>Show review intervals</b></span>
+        <input id="showIntervals" type="checkbox" class="switch" ${app.settings.showIntervals !== false ? 'checked' : ''}></label>
       <label class="adv-row switch-row"><span><b id="playCountsLbl">Count Play and test answers as reviews</b> ${helpLink('test-counts', '?', 'About counting Play and test answers as reviews')}</span>
         <input id="playCounts" aria-labelledby="playCountsLbl" type="checkbox" class="switch" ${app.settings.playCountsAsReviews === true ? 'checked' : ''}></label>
       <div class="set-row column">
@@ -352,8 +358,8 @@ export async function renderSettings(el) {
     db.setSetting('cardAlign', app.settings.cardAlign);          // this device only: it is not one of the synced settings
   }));
   // These two are per device too (not in SYNCED_SETTINGS): Decks and Stats read them when they are drawn.
-  for (const key of ['compactDecks', 'statsReadiness', 'ratingFeedback', 'smoothMotion', 'singleKeys']) {
-    $(key).addEventListener('change', e => { app.settings[key] = e.target.checked; db.setSetting(key, e.target.checked); fx.configure(app.settings); configureShortcuts(app.settings); });
+  for (const key of ['compactDecks', 'statsReadiness', 'ratingFeedback', 'smoothMotion', 'singleKeys', 'largeCardText', 'shuffleCards', 'showIntervals']) {
+    $(key).addEventListener('change', e => { app.settings[key] = e.target.checked; db.setSetting(key, e.target.checked); fx.configure(app.settings); configureShortcuts(app.settings); applyCardText(app.settings.largeCardText); });
   }
   $('glossaryUnderline').addEventListener('change', e => { app.settings.glossaryUnderline = e.target.checked; db.setSetting('glossaryUnderline', e.target.checked).then(() => dispatchEvent(new Event('glossary-changed'))); });
   $('glossBtn').addEventListener('click', () => import('./glossary-sheet.js').then(m => m.openGlossary()).catch(err => console.error(err)));
@@ -1281,7 +1287,7 @@ function confirmDeleteAccount() {
 async function wipeThisDevice() {
   clearStashedDraft();            // unsaved card edits kept from leaving a screen
   clearDraft();                   // pasted text on the Import screen belongs to the data that was just wiped
-  const { theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, appBadge, reminderTime, whatsNewSeen } = app.settings;
+  const { theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, largeCardText, shuffleCards, showIntervals, appBadge, reminderTime, whatsNewSeen } = app.settings;
   await db.resetAll();
   await emptyRecentlyDeleted();          // Recently deleted is part of this device's data
   try { await (await import('./own-gate.js')).wipeOwn(); } catch (err) { console.warn('Own model:', (err && err.message) || err); }      // Own's separate database goes too
@@ -1293,10 +1299,13 @@ async function wipeThisDevice() {
   await db.setSetting('ratingFeedback', ratingFeedback);
   await db.setSetting('smoothMotion', smoothMotion);
   await db.setSetting('singleKeys', singleKeys !== false);
+  await db.setSetting('largeCardText', largeCardText === true);          // (the three Modern look-and-feel switches are per device, kept like the theme)
+  await db.setSetting('shuffleCards', shuffleCards === true);
+  await db.setSetting('showIntervals', showIntervals !== false);
   await db.setSetting('appBadge', appBadge === true);
   await db.setSetting('reminderTime', reminderTime || '19:00');
   if (whatsNewSeen) await db.setSetting('whatsNewSeen', whatsNewSeen);          // this device has seen those notes, wiped or not
-  app.settings = { ...db.DEFAULT_SETTINGS, theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, appBadge, reminderTime, whatsNewSeen: whatsNewSeen ?? null };
+  app.settings = { ...db.DEFAULT_SETTINGS, theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, largeCardText, shuffleCards, showIntervals, appBadge, reminderTime, whatsNewSeen: whatsNewSeen ?? null };
   await app.markOnboarded();          // someone resetting has seen the first-run start
   await app.seedSampleDeck();
   refreshBadgeNow();              // the number on the app icon follows the fresh data

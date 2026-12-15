@@ -5,8 +5,9 @@
 
 import * as db from './db.js';
 import { dayStart, dayEnd } from './days.js';
-import { buildQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
+import { buildQueue, shuffleQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
+import { modernOn } from './themes.js';
 import { RATINGS, Rating, previewIntervals, rate, examGain, prepare7, recallNow, useOwnPlan } from './srs.js';
 import { checkTyped } from './match.js';
 import { typeFacts, answerMode } from './type-in.js';
@@ -131,7 +132,10 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '') {
   // The plan (caps) is Today's, made for the whole exam; only the order is this session's.
   const exam = custom ? null : examSchedule(data.decks, cards, data.statesById, now, (card, st, examStart) =>
     examGain(st, examStart, now, deckSchedulerOptions(data.settings, effectiveDeck(data.decks, card.deckId))), data.exam.caps, undefined, personalW20(data.settings));
-  const { queue, waiting } = custom || buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft, exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
+  const built = custom || buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft, exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
+  const { waiting } = built;
+  // Shuffle cards (Modern style): only the order shown. A deck with an exam keeps its order (the reviews that add most on exam day come first).
+  const queue = modernOn() && data.settings.shuffleCards === true && !exam?.gain?.size ? shuffleQueue(built.queue, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : built.queue;
   R = {
     active: true, day: dayStart(), deckId, scope, typing, custom: custom?.label || null,
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor
@@ -504,9 +508,10 @@ function rateButtonsHTML() {
   if (planPending()) return '';
   const card = R.current.card, state = R.statesById.get(card.id), opts = schedFor(card), now = Date.now();
   const ivl = previewIntervals(state, opts, now, card.id);
+  const times = !(modernOn() && R.settings.showIntervals === false);     // Show review intervals (Modern style): off hides the time under each button, for sight and for screen readers
   return `<div class="rates">${RATINGS.map(({ rating, label, key }) => `
-    <button type="button" class="rate r${rating}${R.suggest === rating ? ' suggested' : ''}" data-rate="${rating}" aria-keyshortcuts="${key}" aria-label="${label}, next review in ${formatIntervalLong(ivl[rating])}${R.suggest === rating ? ', suggested' : ''}">
-      <b>${label}</b><span class="mono">${formatInterval(ivl[rating])}</span>${R.suggest === rating && stepsOf(R.current.card)?.kind === 'elements' ? '<small class="sug-l">Suggested</small>' : ''}<kbd class="key-hint" aria-hidden="true">${key}</kbd></button>`).join('')}</div>${examCapNote(state, opts, ivl, card.id, now)}`;
+    <button type="button" class="rate r${rating}${R.suggest === rating ? ' suggested' : ''}" data-rate="${rating}" aria-keyshortcuts="${key}" aria-label="${label}${times ? `, next review in ${formatIntervalLong(ivl[rating])}` : ''}${R.suggest === rating ? ', suggested' : ''}">
+      <b>${label}</b>${times ? `<span class="mono">${formatInterval(ivl[rating])}</span>` : ''}${R.suggest === rating && stepsOf(R.current.card)?.kind === 'elements' ? '<small class="sug-l">Suggested</small>' : ''}<kbd class="key-hint" aria-hidden="true">${key}</kbd></button>`).join('')}</div>${times ? examCapNote(state, opts, ivl, card.id, now) : ''}`;
 }
 
 function typedResultHTML() {

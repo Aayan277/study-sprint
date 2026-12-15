@@ -29,6 +29,17 @@
   table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.6rem 0}
   th,td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);color:var(--text-2)}
   th{color:var(--text);font-weight:600}
+  /* The Modern style (Settings → Appearance → Style): js/legal-theme.js sets data-ui when it is the saved choice. Not used otherwise. */
+  @font-face{font-family:"DM Sans";font-style:normal;font-weight:100 1000;font-display:swap;src:url(fonts/dm-sans.woff2) format("woff2")}
+  :root[data-ui="modern"]{--bg:#0c101a;--surface:#181f2f;--text:#f6f7ff;--text-2:#a0acc2;--line:#293346;--link:#b4a6ff;--note:#101624;--edge:#303a50}
+  :root[data-ui="modern"][data-theme="light"]{--bg:#ece9f6;--surface:#f8f6fe;--text:#17132e;--text-2:#57506f;--line:#d9d3ee;--link:#4b34c9;--note:#efecf9;--edge:#d9d3ee}
+  :root[data-ui="modern"] body{font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.003em;background:radial-gradient(ellipse at 32% 0,rgb(117 96 225 / .16),transparent 60%) no-repeat,var(--bg)}
+  :root[data-ui="modern"] main{max-width:46rem;background:linear-gradient(118deg,var(--surface),color-mix(in srgb,var(--surface) 92%,var(--bg)) 85%);border-color:var(--edge);border-radius:17px;padding:26px 30px 32px;box-shadow:0 8px 20px rgb(0 0 0 / .13)}
+  :root[data-ui="modern"] h1{font-size:1.9375rem;font-weight:700;letter-spacing:-.04em}
+  :root[data-ui="modern"] h2{font-size:1.1875rem;font-weight:700;letter-spacing:-.024em}
+  :root[data-ui="modern"] a{font-weight:560}
+  :root[data-ui="modern"] .tldr{border:1px solid var(--line);border-radius:14px}
+  :root[data-ui="modern"] th{font-weight:610}
   @media (max-width:520px){main{padding:16px 16px 24px}th,td{display:block;padding:2px 0;border:0}tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}thead{display:none}}
 </style>
 <script src="js/legal-theme.js"></script>

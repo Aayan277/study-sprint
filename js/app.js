@@ -4,7 +4,7 @@
 // That way the phone's back gesture and the browser's back button work as expected.
 
 import * as db from './db.js';
-import { applyTheme, syncBrowserBar, skinButtonsHTML, applyCardAlign } from './themes.js';
+import { applyTheme, syncBrowserBar, skinButtonsHTML, applyCardAlign, applyCardText } from './themes.js';
 import { renderToday } from './today.js';
 import { addSampleDeck } from './sample.js';
 import { initInstall, isInstalled } from './install.js';
@@ -435,6 +435,7 @@ async function start() {
   await pinOldTheme();
   settings.theme = applyTheme(settings.theme);
   applyCardAlign(settings.cardAlign);
+  applyCardText(settings.largeCardText);
   fx.configure(settings); configureShortcuts(settings);
   const firstRun = await checkFirstRun();
   setSyncGate(syncHeld(APP_VERSION) || isTooOld(APP_VERSION, cachedMinClient()));      // closed before sync starts if this version is known to be too old (checkMinClient, below, asks the server)

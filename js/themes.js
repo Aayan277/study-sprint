@@ -142,3 +142,13 @@ export function applyCardAlign(v) {
   document.documentElement.setAttribute('data-align', align);
   return align;
 }
+
+// ---------- large card text (Settings → Appearance, Modern only) ----------
+// css/modern.css reads <html data-card-text="large">. Kept per device, like the card text alignment.
+export function applyCardText(on) {
+  document.documentElement.setAttribute('data-card-text', on === true ? 'large' : 'normal');
+  return on === true;
+}
+
+// Is the Modern style on? (Large card text, Shuffle cards and Show review intervals only apply there.)
+export const modernOn = () => document.documentElement.dataset.ui === 'modern';

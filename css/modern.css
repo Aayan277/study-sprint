@@ -281,6 +281,190 @@ html[data-ui="modern"] :is(.tab,.icon-btn,.link,.chip span,.tchip,.deck-go,.tdec
 /* === SETTINGS-OTHER start === */
 /* PR 6: Settings, sync/account, other sheets. Only that PR edits between these markers. */
 
+/* ---------------------------------------------------------------------
+   A. Settings: V10 panels, rows with the label left and the control right
+   --------------------------------------------------------------------- */
+html[data-ui="modern"] :is(.m-only[hidden]){display:grid!important}      /* the three Modern-only switches (Large card text, Shuffle cards, Show review intervals) */
+html[data-ui="modern"] main[data-route="settings"]{
+  --set-pad-x:26px; --set-row-y:17px;
+  --set-icon-sliders:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E");
+  --set-icon-palette:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-7.8-9-7.8z'/%3E%3Ccircle cx='7.5' cy='11' r='1'/%3E%3Ccircle cx='10.5' cy='7' r='1'/%3E%3Ccircle cx='15.5' cy='7.5' r='1'/%3E%3C/svg%3E");
+  --set-icon-sync:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5'/%3E%3C/svg%3E");
+  --set-icon-db:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='8' ry='3'/%3E%3Cpath d='M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3'/%3E%3C/svg%3E");
+  --set-icon-info:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.01'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="settings"] > .view{max-width:760px}
+html[data-ui="modern"] main[data-route="settings"] .screen-head{margin-bottom:var(--s-4)}
+
+/* the jump links: a quiet row of small pills (a sticky bar on a phone, as before; plain on a computer, where the top bar is the sticky part) */
+html[data-ui="modern"] .set-nav a{min-height:34px;padding:0 13px;font-weight:var(--m-w-strong);border-color:var(--line)}
+html[data-ui="modern"] .set-nav a[aria-current="true"]{background:var(--m-nav-active-bg);border-color:rgb(var(--acc) / .35);color:var(--m-nav-active)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .set-nav a:hover{border-color:var(--line-strong);background:var(--surface-2);color:var(--text)}}
+
+/* a panel per section */
+html[data-ui="modern"] main[data-route="settings"] > .view > .section{
+  background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl);
+  padding:22px var(--set-pad-x) 8px;margin:0 0 20px;box-shadow:var(--e-1),inset 0 1px 0 rgb(255 255 255 / .03);min-width:0}
+html[data-ui="modern"] main[data-route="settings"] .section > h2,
+html[data-ui="modern"] main[data-route="settings"] .section > .h-row > h2{
+  display:flex;align-items:center;gap:11px;margin:0;font-size:var(--m-fs-h2);font-weight:var(--m-w-title);letter-spacing:-.024em;line-height:1.2}
+html[data-ui="modern"] main[data-route="settings"] .section > h2::before,
+html[data-ui="modern"] main[data-route="settings"] .section > .h-row > h2::before{
+  content:"";flex:none;width:21px;height:21px;background:var(--accent-text);-webkit-mask:var(--set-icon,var(--set-icon-sliders)) center/contain no-repeat;mask:var(--set-icon,var(--set-icon-sliders)) center/contain no-repeat}
+html[data-ui="modern"] main[data-route="settings"] .section[aria-labelledby="appearTitle"]{--set-icon:var(--set-icon-palette)}
+html[data-ui="modern"] main[data-route="settings"] .section[aria-labelledby="syncTitle"]{--set-icon:var(--set-icon-sync)}
+html[data-ui="modern"] main[data-route="settings"] .section[aria-labelledby="dataTitle"]{--set-icon:var(--set-icon-db)}
+html[data-ui="modern"] main[data-route="settings"] .section[aria-labelledby="aboutTitle"]{--set-icon:var(--set-icon-info)}
+html[data-ui="modern"] main[data-route="settings"] .section > .h-row{margin:0 0 4px;padding-bottom:0}
+html[data-ui="modern"] main[data-route="settings"] .section > h2{margin-bottom:4px}
+
+/* rows: the label left, the control right, a hairline between rows. Sub-headings in a panel ("Theme", "Light or dark") read as row labels. */
+html[data-ui="modern"] main[data-route="settings"] :is(.set-row,.adv-row,.set-sub,.advanced,.danger-zone){border-top:1px solid var(--line)}
+html[data-ui="modern"] main[data-route="settings"] :is(.set-row,.adv-row){padding:var(--set-row-y) 0}
+html[data-ui="modern"] main[data-route="settings"] .set-row{gap:12px var(--s-4)}
+html[data-ui="modern"] main[data-route="settings"] .set-sub{margin:0;padding:var(--set-row-y) 0 10px;font-size:var(--m-fs-body);font-weight:var(--m-w-label);color:var(--text)}
+html[data-ui="modern"] main[data-route="settings"] .h-row + .set-sub{margin-top:14px}
+html[data-ui="modern"] main[data-route="settings"] .section > h2 + :is(.set-row,.adv-row,.set-sub,.advanced),
+html[data-ui="modern"] main[data-route="settings"] .section > .h-row + :is(.set-row,.adv-row,.set-sub,.advanced){margin-top:16px}
+html[data-ui="modern"] main[data-route="settings"] :is(.set-row > div:first-child > b,.switch-row > span:first-child > b,.adv-row > b,.adv-row > label > b,.advanced > summary,.danger-zone > summary){
+  font-size:var(--m-fs-body);font-weight:var(--m-w-label);letter-spacing:-.003em}
+html[data-ui="modern"] main[data-route="settings"] .set-row p{margin:3px 0 0;font-size:var(--m-fs-small);font-weight:420;line-height:1.45}
+/* a row nested in a tile that has no row above it needs no top line */
+html[data-ui="modern"] main[data-route="settings"] .skins + .set-sub{margin-top:var(--s-3)}
+html[data-ui="modern"] main[data-route="settings"] .section > :is(.set-row,.adv-row,.advanced,.danger-zone):last-child{padding-bottom:var(--set-row-y)}
+html[data-ui="modern"] main[data-route="settings"] .chips{gap:8px}
+
+/* the folds ("More settings", "Advanced scheduling", "Own model", "Danger zone") look like a row with a chevron */
+html[data-ui="modern"] main[data-route="settings"] :is(.advanced,.danger-zone) > summary{min-height:48px;padding:6px 0}
+html[data-ui="modern"] main[data-route="settings"] .more-fold > summary{color:var(--text-2)}
+html[data-ui="modern"] main[data-route="settings"] .more-fold[open] > summary{margin-bottom:2px}
+html[data-ui="modern"] main[data-route="settings"] .advanced > :is(.adv-row,.set-row):first-of-type{border-top:1px solid var(--line)}
+html[data-ui="modern"] main[data-route="settings"] .advanced .advanced{border-top:1px solid var(--line)}
+html[data-ui="modern"] main[data-route="settings"] .danger-zone{margin-top:0;padding-top:0;border-top-color:var(--again-line)}
+html[data-ui="modern"] main[data-route="settings"] .danger-zone > summary{color:var(--again)}
+html[data-ui="modern"] main[data-route="settings"] .danger-zone .set-row{border-top:0}
+
+/* switch: 42 x 24 like V10, the off track readable against the panel */
+html[data-ui="modern"] .switch{width:42px;height:24px;background:var(--surface-3);border-color:var(--control)}
+html[data-ui="modern"] .switch::after{top:3px;left:3px;width:16px;height:16px}
+html[data-ui="modern"] .switch:checked{background:var(--m-primary-a);border-color:var(--m-primary-edge)}
+html[data-ui="modern"] .switch:checked::after{transform:translateX(18px);background:#fff}
+
+/* skins: five tiles, the tile name under its preview */
+html[data-ui="modern"] main[data-route="settings"] .skins{gap:10px;padding:2px 0 var(--set-row-y)}
+html[data-ui="modern"] .skin{border-color:var(--line-strong);background:var(--surface-sunken);border-radius:var(--r-lg);transition:border-color var(--t-fast),background-color var(--t-fast)}
+html[data-ui="modern"] .skin[aria-pressed="true"]{border-color:var(--m-focus);background:var(--m-nav-active-bg);box-shadow:0 0 0 1px var(--m-focus)}
+html[data-ui="modern"] .skin .nm{font-weight:var(--m-w-strong)}
+
+/* inputs in rows: V10's number box (about 75 x 46), the stepper and the steps editor */
+html[data-ui="modern"] :is(.num-box,.stepper input,.inline-num input){background:var(--surface-sunken);border-color:var(--control);font-weight:590}
+html[data-ui="modern"] .stepper .icon-btn{background:var(--surface-sunken);border-radius:var(--r-sm)}
+html[data-ui="modern"] .num-box{width:96px}
+html[data-ui="modern"] .steps-explain{background:var(--surface-sunken);border-radius:var(--r-md)}
+html[data-ui="modern"] .easy-day select{background:var(--surface-sunken)}
+html[data-ui="modern"] main[data-route="settings"] input[type="range"]{accent-color:var(--m-primary-a)}
+html[data-ui="modern"] main[data-route="settings"] .help-link{color:var(--text-2);border:1px solid var(--line-strong);background:var(--surface-sunken)}
+html[data-ui="modern"] .confirm{border-radius:var(--r-lg)}
+
+/* two columns on a computer, as in V10: Study on the left, the rest stacked on the right */
+@media (min-width:1024px){
+  html[data-ui="modern"] main[data-route="settings"] > .view{max-width:1176px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto repeat(4,min-content) 1fr;gap:0 20px;align-items:start;grid-auto-flow:row dense}
+  html[data-ui="modern"] main[data-route="settings"] > .view > :is(.screen-head,.set-nav){grid-column:1 / -1}
+  html[data-ui="modern"] main[data-route="settings"] > .view > .section{margin-bottom:20px}
+  html[data-ui="modern"] main[data-route="settings"] > .view > .section[aria-labelledby="studyTitle"]{grid-column:1;grid-row:3 / span 5}
+  html[data-ui="modern"] main[data-route="settings"] > .view > .section:not([aria-labelledby="studyTitle"]){grid-column:2}
+  html[data-ui="modern"] .set-nav{position:static;margin:0 0 var(--s-4);padding:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:0}
+  html[data-ui="modern"] .skins{grid-template-columns:repeat(5,minmax(0,1fr))}
+  html[data-ui="modern"] .skins .skin{padding:8px;gap:8px}
+  html[data-ui="modern"] .skins .skin .pv{height:42px}
+}
+@media (max-width:1023px){
+  html[data-ui="modern"] main[data-route="settings"]{--set-pad-x:18px}
+}
+
+html[data-ui="modern"] main[data-route="settings"] :is(input[type="date"],input[type="time"]){background:var(--surface-sunken);border-color:var(--control);border-radius:var(--r-sm);color:var(--text);font:590 var(--m-fs-body) var(--f-num);padding:10px 12px}
+html[data-ui="modern"] main[data-route="settings"] input[type="date"]{width:100%}
+html[data-ui="modern"] main[data-route="settings"] .easy-days{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+html[data-ui="modern"] main[data-route="settings"] .easy-day select{width:100%;min-width:0}
+html[data-ui="modern"] #soNote:empty{display:none}      /* the Sign out dialog's note box, drawn only when it has something to say */
+
+/* ---------------------------------------------------------------------
+   B. Sync and account: the sign-in form and the signed-in rows
+   --------------------------------------------------------------------- */
+html[data-ui="modern"] main[data-route="settings"] #syncBox{padding:6px 0 4px}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .field{margin-bottom:12px}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .field > span{font-size:var(--m-fs-small);font-weight:var(--m-w-label);color:var(--text-2)}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .field input{background:var(--surface-sunken);border-color:var(--control);font-size:var(--m-fs-body)}
+html[data-ui="modern"] .pw-show{color:var(--accent-text);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] .pw-rules{font-size:var(--m-fs-small)}
+html[data-ui="modern"] .pend-box{background:var(--surface-sunken);border:1px solid var(--line-strong);border-radius:var(--r-lg)}
+html[data-ui="modern"] main[data-route="settings"] #syncBox :is(.sheet-actions,.btn.primary,.btn.ghost):not(.small){min-height:46px}
+/* a danger button reads as a warning in both modes (the confirm boxes and the account deletion rows) */
+html[data-ui="modern"] .btn.danger{border-color:var(--again-line);color:var(--again)}
+html[data-ui="modern"] .btn.danger.solid:not(.armed){color:var(--on-role,#fff)}
+html[data-ui="modern"] .confirm{background:var(--again-tint);border-color:var(--again-line)}
+html[data-ui="modern"] .confirm.neutral{background:var(--surface-2);border-color:var(--line)}
+
+/* ---------------------------------------------------------------------
+   C. Help: each group is a panel; the questions are rows
+   --------------------------------------------------------------------- */
+html[data-ui="modern"] main[data-route="help"] > .view{max-width:860px}
+html[data-ui="modern"] main[data-route="help"] .help-search .deck-search{max-width:none}
+html[data-ui="modern"] .help-sec{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl);
+  padding:20px 26px 6px;margin:20px 0 0;box-shadow:var(--e-1),inset 0 1px 0 rgb(255 255 255 / .03)}
+html[data-ui="modern"] .help-sec > h2{margin:0 0 6px}
+html[data-ui="modern"] .help-q:last-of-type{border-bottom:0}
+html[data-ui="modern"] .help-q > summary{font-size:var(--m-fs-body);font-weight:var(--m-w-label)}
+html[data-ui="modern"] .help-a code{background:var(--surface-sunken);border-radius:5px;padding:1px 6px}
+html[data-ui="modern"] a.back{color:var(--text-2);font-weight:var(--m-w-strong)}
+
+/* ---------------------------------------------------------------------
+   D. Toasts, install card, empty states, glossary pop-over, leech coach
+   --------------------------------------------------------------------- */
+html[data-ui="modern"] .toast{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:13px;
+  box-shadow:0 12px 30px rgb(2 7 19 / .4),inset 0 1px 0 rgb(255 255 255 / .04);font-weight:var(--m-w-label)}
+html[data-ui="modern"][data-theme="light"] .toast{box-shadow:0 12px 30px rgb(23 19 46 / .16)}
+html[data-ui="modern"] .toast-link{color:var(--accent-text)}
+html[data-ui="modern"] .inst{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl)}
+html[data-ui="modern"] .inst-icon{border-radius:var(--r-lg)}
+html[data-ui="modern"] .empty{border-color:var(--line-strong);border-radius:var(--r-xl)}
+html[data-ui="modern"] .empty-first{border:1px solid var(--m-edge);border-radius:var(--r-xl)}
+html[data-ui="modern"] .empty-first b{font-size:var(--m-fs-h2);font-weight:var(--m-w-title);letter-spacing:-.024em}
+html[data-ui="modern"] .empty-first code{background:var(--surface-sunken)}
+html[data-ui="modern"] .gl-pop{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border-color:var(--m-edge);border-radius:var(--r-lg)}
+html[data-ui="modern"] .coach{border-radius:var(--r-lg)}
+html[data-ui="modern"] .coach-row{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border-color:var(--m-edge);border-radius:var(--r-xl)}
+html[data-ui="modern"] .coach-q{background:var(--surface-sunken);border-radius:var(--r-lg)}
+html[data-ui="modern"] .tr-row{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border-color:var(--m-edge);border-radius:var(--r-lg)}
+html[data-ui="modern"] .tr-ico{background:var(--m-nav-active-bg);color:var(--accent-text);border-radius:var(--r-md)}
+
+/* ---------------------------------------------------------------------
+   E. Practice test (#/test) and the image occlusion editor
+   --------------------------------------------------------------------- */
+html[data-ui="modern"] .t-layout > aside,html[data-ui="modern"] .t-nav{background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border-color:var(--m-edge);border-radius:var(--r-xl)}
+html[data-ui="modern"] .t-nav-h{font-weight:var(--m-w-title);letter-spacing:-.024em}
+html[data-ui="modern"] .t-q{border-radius:var(--r-md);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] .t-opt{background:var(--surface-sunken);border-color:var(--line-strong);border-radius:var(--r-lg)}
+html[data-ui="modern"] .t-opt:has(input:checked),html[data-ui="modern"] .t-opt[aria-pressed="true"]{background:var(--m-nav-active-bg);border-color:var(--m-focus)}
+html[data-ui="modern"] .t-bar-t{background:var(--surface-sunken)}
+html[data-ui="modern"] .t-bar-v,html[data-ui="modern"] .res-score{font-weight:var(--m-w-title)}
+html[data-ui="modern"] .t-clock{font-weight:var(--m-w-strong)}
+html[data-ui="modern"] dialog.occ-ed{background:var(--m-canvas)}
+html[data-ui="modern"] .occ-ed-bar{background:var(--m-nav);border-bottom-color:var(--line);box-shadow:var(--m-shadow-nav)}
+html[data-ui="modern"] .occ-ed-x{border-radius:var(--r-md)}
+html[data-ui="modern"] .occ-ed-stage{background:var(--surface-sunken)}
+html[data-ui="modern"] .occ-ed-tools{background:var(--m-nav)}
+html[data-ui="modern"] .occ-ed-tool{border-radius:var(--r-md);font-weight:var(--m-w-strong)}
+html[data-ui="modern"] .occ-ed-confirm{background:var(--surface-1);border-color:var(--m-edge);border-radius:var(--r-xl)}
+html[data-ui="modern"] .occ-ed-pill{font-weight:var(--m-w-label)}
+
+
+/* ---------------------------------------------------------------------
+   F. Large card text (Settings → Appearance): the text of a card, in Review, Play and the practice test, a quarter bigger.
+   zoom, not a font size, so it follows whatever size each kind of card has.
+   --------------------------------------------------------------------- */
+html[data-ui="modern"][data-card-text="large"] :is(.flash-front,.flash-recap,.flash-back,.flash-extra){zoom:1.25}
+
+
 
 
 
