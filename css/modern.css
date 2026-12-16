@@ -1375,6 +1375,8 @@ html[data-ui="modern"] main[data-route="stats"] .hard-list .f{font-weight:var(--
 html[data-ui="modern"] main[data-route="stats"] .hard-list .n{color:var(--again);font-weight:var(--m-w-label)}
 /* retention vs target */
 html[data-ui="modern"] main[data-route="stats"] .rs-head b{font-weight:var(--m-w-strong)}
+html[data-ui="modern"] main[data-route="stats"] .rs-card .mhead{justify-content:flex-start;column-gap:8px}
+html[data-ui="modern"] main[data-route="stats"] .rs-card .rs-periods::before{content:"\00b7";margin-right:8px}
 html[data-ui="modern"] main[data-route="stats"] .rs-dot{background:var(--accent-text)}
 /* exam readiness (one course picked) and edit mode keep their own layout; only the type weight follows V10 */
 html[data-ui="modern"] main[data-route="stats"] .ready-card{padding:24px 28px;border-radius:var(--r-xl);background:var(--hero)}   /* (the foundation's panel fill would win over the hero, and its text is light) */
@@ -1518,6 +1520,14 @@ html[data-ui="modern"] .so-row{display:flex;align-items:center;justify-content:s
 html[data-ui="modern"] .so-row .ico{flex:none;width:18px;height:18px;color:var(--text-2)}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] .so-row:hover{background:var(--surface-2)}}
 html[data-ui="modern"] .so-row:focus-visible{outline:2px solid var(--m-focus);outline-offset:-2px}
+/* Today scope: which decks the hero counts, Show all in the hero, and the all-decks label on the table and forecast */
+html[data-ui="modern"] .mt-eyebrow-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-width:0}
+html[data-ui="modern"] .mt-hero .mt-scope{min-width:0;max-width:100%;min-height:28px;display:inline-flex;align-items:center;padding:0 12px;border-radius:var(--r-pill);background:rgb(255 255 255 / .14);border:1px solid rgb(255 255 255 / .55);color:var(--m-hero-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-ui="modern"] .mt-allscope{margin-right:auto;padding:2px 10px;border-radius:var(--r-pill);border:1px solid var(--control);color:var(--text-2);font-size:var(--m-fs-small);font-weight:var(--m-w-strong);white-space:nowrap}
+html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{min-height:var(--m-h-target);padding:0 18px;border-radius:var(--r-md);background:transparent;border:1px solid transparent;color:var(--m-hero-text);font-weight:var(--m-w-button);font-size:var(--m-fs-body);text-decoration:underline;text-underline-offset:3px;box-shadow:none}
+html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{margin-left:-18px}
+html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.th-emph{background:rgb(255 255 255 / .22);border-color:#fff}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall:hover{background:rgb(255 255 255 / .12)}}
 /* === V10-TODAY end === */
 
 /* === V10-PLAY start === */
@@ -1601,6 +1611,18 @@ html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]:disab
   html[data-ui="modern"] main[data-route="play"] .mode-ico::after{height:49px}
   html[data-ui="modern"] main[data-route="play"] .mode-name{font-size:clamp(.8125rem,4vw,1rem)}
   html[data-ui="modern"] main[data-route="play"] .mode-ex{margin-top:10px;padding-top:10px}
+}
+/* V10 has no "?" beside the Play title: it is hidden here (Original keeps it); scoring is still in Help (#/help/play-scoring) */
+html[data-ui="modern"] main[data-route="play"] .fs-help > .help-link{display:none}
+/* Selected states: a subtle fill plus a clear two-pixel edge, so the choice reads without colour alone */
+html[data-ui="modern"] main[data-route="play"] .modes .mode:has(input:checked){background:linear-gradient(color-mix(in srgb,var(--mc) 13%,transparent),color-mix(in srgb,var(--mc) 13%,transparent)),var(--mode-fill);
+  box-shadow:inset 0 0 0 2px var(--mc),0 6px 16px #0003}
+html[data-ui="modern"] main[data-route="play"] .modes .mode:has(input:checked) .mode-name{color:var(--text)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel .chip input:checked + span{border-color:var(--m-focus);box-shadow:0 0 0 1px var(--m-focus);font-weight:var(--m-w-strong)}
+html[data-ui="modern"][data-theme="light"] main[data-route="play"] .pl-panel .chip input:checked + span{background:rgb(var(--acc) / .2)}
+/* Lightning has no Questions or time field: Flash takes the second row and Start round sits beside it, so no empty area is left */
+@media (min-width:971px){
+  html[data-ui="modern"] main[data-route="play"] .pl-panel:not(:has(input[name=len])):not(:has(#pace)) > .start-row{grid-column:2 / -1;border-top:0;padding-top:0;align-self:end;margin:0}
 }
 /* === V10-PLAY end === */
 /* === V10-DIALOGS start === */

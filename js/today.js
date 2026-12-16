@@ -123,19 +123,26 @@ export async function renderToday(el) {
     const modernBody = () => {
       const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
       const optsBtn = `<button class="btn ghost big mt-opts" type="button" id="studyOptsBtn" aria-haspopup="dialog">${icon('sliders')} Study options</button>`;
+      // Filtered: the hero says which decks it counts (Modern only; the queue and the counts are unchanged)
+      const scoped = chosen.length > 0, caughtUp = !scoped;
+      const picked = data.decks.filter(d => chosen.includes(d.id)).map(d => d.name);
+      const scopeText = !scoped ? '' : chosen.length === 1 ? (picked[0] || '1 deck selected') : `${chosen.length} decks selected`;
+      const eyebrow = `<div class="mt-eyebrow-row"><span class="eyebrow">${icon('v10Layers')}Study queue</span>${scoped ? `<span class="mt-scope" title="${esc(picked.join(', ') || scopeText)}">${esc(scopeText)}</span>` : ''}</div>`;
+      const where = chosen.length === 1 ? 'this deck' : 'selected decks';
+      const showAllBtn = scoped ? `<button class="btn ghost big mt-showall" type="button" id="allDecksBtn" aria-label="Show all decks">Show all</button>` : '';
       const mins = tr.state === 'todo' ? minutesText(c.total, cardMs, c.fresh, learnSteps(c.cards)) : '';
       const hero = tr.state === 'todo' ? `
-          <span class="eyebrow">${icon('v10Layers')}Study queue</span>
+          ${eyebrow}
           <h2 class="th-big">${plural(c.total, 'card')} to study</h2>
           <span class="th-sub"><b data-count="due">${c.due.toLocaleString('en')}</b> due · <b data-count="new">${c.fresh.toLocaleString('en')}</b> new</span>
           <span class="th-time">${icon('clock')} ${esc(mins.replace(/^about/, 'About'))} · ${plural(pickedDecks.length, 'deck')}</span>
-          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">Start studying ${icon('arrowright')}</button>${optsBtn}</div>`
+          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">Start studying ${icon('arrowright')}</button>${optsBtn}${showAllBtn}</div>`
         : `
-          <span class="eyebrow">${icon('v10Layers')}Study queue</span>
-          <h2 class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
+          ${eyebrow}
+          <h2 class="th-big">${scoped ? `${tr.state === 'done' ? 'All done in' : 'Nothing due in'} ${where}` : tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
           <div class="th-done">
             <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
-            <div class="mt-hero-acts"><button class="btn primary big th-extra" type="button" id="customLink">Custom study</button>${optsBtn}</div></div>`;
+            <div class="mt-hero-acts"><button class="btn primary big th-extra" type="button" id="customLink">Custom study</button>${optsBtn}${showAllBtn}</div></div>`;
       const progress = `
         <section class="card mt-progress" aria-labelledby="mtProgT">
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
@@ -162,7 +169,6 @@ export async function renderToday(el) {
           <div id="ownNoticeSlot"></div>
           <div id="installSlot"></div>
           <div id="remindSlot"></div>
-          ${chosen.length ? `<p class="note filtered">Showing ${chosen.length} of ${plural(allIds.length, 'deck')}. <button class="link" type="button" id="allDecksBtn">Show all</button></p>` : ''}
           ${deckTable}
         </div>
         <aside class="mt-side" aria-label="Forecast and exams">
@@ -385,7 +391,7 @@ export async function renderToday(el) {
     fc.full = full;
     return `
         <section class="card mt-forecast${total ? '' : ' is-empty'}" aria-labelledby="mtFcT">
-          <div class="mt-card-head"><h2 id="mtFcT">Review forecast</h2></div>
+          <div class="mt-card-head"><h2 id="mtFcT">Review forecast</h2>${chosen.length ? '<span class="mt-allscope">All decks</span>' : ''}</div>
           <p class="mf-sub">${total ? `${plural(total, 'card')} due over the next 7 days` : 'Nothing due in the next 7 days'}</p>
           <div class="mf-chart" role="group" aria-label="Cards due on each of the next 7 days. Pick a day to see its decks.">
             ${days.map((d, i) => `<button class="mf-day" type="button" data-fday="${i}" aria-pressed="false" aria-label="${esc(full(i))}: ${plural(d.count, 'card')} due">

@@ -407,7 +407,7 @@ export async function renderStats(el) {
       </div>`,
     rs: () => `
     <section class="card section rs-card" aria-labelledby="rsTitle">
-      <div class="mhead"><h2 id="rsTitle">Retention vs target</h2></div>
+      <div class="mhead"><h2 id="rsTitle">Retention vs target</h2>${modern ? '<span class="muted small rs-periods">7 / 30 / 90 days</span>' : ''}</div>
       <div id="retSplit"><p class="muted">Working it out…</p></div>
     </section>`,
     cal: () => calendarHTML(D.cal, now),
