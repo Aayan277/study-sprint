@@ -475,7 +475,7 @@ function selectionEndedHere() {
 // It is decided by measuring (stacked first, so the answer never flips back and forth) and measured again whenever something resizes:
 // fonts, maths and pictures that arrive late change the heights. All of it is a no-op in the Original style.
 const WIDE = matchMedia('(min-width: 900px)');
-let paneWatch = null, paneFrame = 0;
+let paneWatch = null, paneMut = null, paneFrame = 0;
 function fitPanes() {
   const card = $('flash');
   if (!card || !modern()) return;
@@ -520,6 +520,7 @@ function scrollMore() {
 }
 function watchPanes() {
   paneWatch?.disconnect(); paneWatch = null;
+  paneMut?.disconnect(); paneMut = null;
   const card = $('flash');
   if (!card || !modern()) return;
   fitPanes();
@@ -527,6 +528,9 @@ function watchPanes() {
   paneWatch = new ResizeObserver(again);
   paneWatch.observe(card);
   card.querySelectorAll('.flash-front, .flash-recap, .flash-back, .flash-extra, .flash-fields').forEach(x => paneWatch.observe(x));
+  // text that is swapped in later (maths drawn, a learning step shown) is a new element the observer above never saw: measure again when the card's content changes
+  paneMut = new MutationObserver(again);
+  paneMut.observe(card, { childList: true, subtree: true, characterData: true });
   card.addEventListener('load', again, true);                 // a picture that arrives late (load does not bubble: listen on the way down)
   card.addEventListener('scroll', updateMore, true);
   document.fonts?.ready.then(again);
