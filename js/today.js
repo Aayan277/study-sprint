@@ -142,7 +142,7 @@ export async function renderToday(el) {
           <h2 class="th-big">${scoped ? `${tr.state === 'done' ? 'All done in' : 'Nothing due in'} ${where}` : tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
           <div class="th-done">
             <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
-            <div class="mt-hero-acts"><button class="btn primary big th-extra" type="button" id="customLink">Custom study</button>${optsBtn}${showAllBtn}</div></div>`;
+            <div class="mt-hero-acts"><button class="btn ${caughtUp ? 'primary big' : 'ghost'} th-extra" type="button" id="customLink">Custom study</button>${optsBtn}${showAllBtn}</div></div>`;
       const progress = `
         <section class="card mt-progress" aria-labelledby="mtProgT">
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>

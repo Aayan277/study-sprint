@@ -1526,7 +1526,6 @@ html[data-ui="modern"] .mt-hero .mt-scope{min-width:0;max-width:100%;min-height:
 html[data-ui="modern"] .mt-allscope{margin-right:auto;padding:2px 10px;border-radius:var(--r-pill);border:1px solid var(--control);color:var(--text-2);font-size:var(--m-fs-small);font-weight:var(--m-w-strong);white-space:nowrap}
 html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{min-height:var(--m-h-target);padding:0 18px;border-radius:var(--r-md);background:transparent;border:1px solid transparent;color:var(--m-hero-text);font-weight:var(--m-w-button);font-size:var(--m-fs-body);text-decoration:underline;text-underline-offset:3px;box-shadow:none}
 html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{margin-left:-18px}
-html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.th-emph{background:rgb(255 255 255 / .22);border-color:#fff}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall:hover{background:rgb(255 255 255 / .12)}}
 /* === V10-TODAY end === */
 
