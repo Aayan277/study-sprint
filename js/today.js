@@ -2,7 +2,7 @@
 //   - today ring (done out of today's work), day streak, and one big Start button for everything due
 //   - a row per course (top-level deck) with its due and new cards, and one tap to study just that deck
 //   - upcoming exams
-//   - Options (a sheet): which decks, how to answer (flip or type) and Custom study. Nothing from the old
+//   - Options (a sheet; Modern: the Study options button in the queue): which decks, how to answer (flip or type) and Custom study. Nothing from the old
 //     Review setup screen was removed; it all lives there now.
 // Starting a session hands over to review.js through setLaunch() (see study-data.js).
 
@@ -122,27 +122,28 @@ export async function renderToday(el) {
     // ----- Modern: the queue leads, the decks table under it; progress, forecast and exams in the side column -----
     const modernBody = () => {
       const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
+      const optsBtn = `<button class="btn ghost big mt-opts" type="button" id="studyOptsBtn" aria-haspopup="dialog">${icon('sliders')} Study options</button>`;
       const mins = tr.state === 'todo' ? minutesText(c.total, cardMs, c.fresh, learnSteps(c.cards)) : '';
       const hero = tr.state === 'todo' ? `
           <span class="eyebrow">${icon('v10Layers')}Study queue</span>
           <h2 class="th-big">${plural(c.total, 'card')} to study</h2>
           <span class="th-sub"><b data-count="due">${c.due.toLocaleString('en')}</b> due · <b data-count="new">${c.fresh.toLocaleString('en')}</b> new</span>
           <span class="th-time">${icon('clock')} ${esc(mins.replace(/^about/, 'About'))} · ${plural(pickedDecks.length, 'deck')}</span>
-          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">Start studying ${icon('arrowright')}</button></div>`
+          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">Start studying ${icon('arrowright')}</button>${optsBtn}</div>`
         : `
           <span class="eyebrow">${icon('v10Layers')}Study queue</span>
           <h2 class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
           <div class="th-done">
             <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
-            <button class="btn ghost th-extra" type="button" id="customLink">Extra study</button></div>`;
+            <div class="mt-hero-acts"><button class="btn ghost th-extra" type="button" id="customLink">Custom study</button>${optsBtn}</div></div>`;
       const progress = `
         <section class="card mt-progress" aria-labelledby="mtProgT">
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
           <div class="mt-prog-main">
             ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${Math.round(tr.frac * 100)}%</b>`)}
-            <div class="mt-prog-text">${tr.state === 'nothing' ? '' : `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>`}${streakHTML(streak, { button: true })}</div>
+            <div class="mt-prog-text">${tr.state === 'nothing' ? '' : `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>`}</div>
           </div>
-          ${weekDotsHTML(streak.week)}
+          <button type="button" class="mt-week-btn" id="streakBtn" aria-haspopup="dialog" aria-label="${streak.days} day streak. Open streak details">${weekDotsHTML(streak.week)}</button>
         </section>`;
       const deckTable = `
         <section class="card mt-decks" aria-labelledby="tdTitle">
@@ -174,7 +175,7 @@ export async function renderToday(el) {
     el.innerHTML = `
       <div class="screen-head">
         <div><h1>Today</h1>${modern ? `<span class="sh-sub">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</span>` : ''}</div>
-        ${data.decks.length ? `<div class="head-actions"><button class="btn ghost small" type="button" id="optBtn">${icon('sliders')} Options</button></div>` : ''}
+        ${data.decks.length && !modern ? `<div class="head-actions"><button class="btn ghost small" type="button" id="optBtn">${icon('sliders')} Options</button></div>` : ''}
       </div>
       ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: top.filter(d => d.id !== 'sample').length === 1 ? top.filter(d => d.id !== 'sample')[0].id : '' })
       : modern ? modernBody() : `
@@ -350,8 +351,8 @@ export async function renderToday(el) {
     const chip = (kind, n) => n
       ? `<button class="md-chip ${kind}" type="button" data-start="${esc(deck.id)}" data-subset="${kind}" aria-label="Study ${esc(deck.name)}: ${n.toLocaleString('en')} ${kind === 'due' ? 'due' : 'new'} ${n === 1 ? 'card' : 'cards'}"><b>${n.toLocaleString('en')}</b></button>`
       : `<span class="md-zero" role="img" aria-label="${esc(deck.name)}: no ${kind === 'due' ? 'due' : 'new'} cards">–</span>`;
-    const name = `<a class="md-name" href="#/deck/${esc(deck.id)}"><span class="md-title">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span>` : ''}${esc(deck.name)}</span>
-      <span class="md-meta">${size ? esc(plural(size, 'card')) : 'No cards yet'}</span></a>`;
+    const name = `<a class="md-name" href="#/deck/${esc(deck.id)}"><span class="md-title">${esc(deck.name)}</span>
+      <span class="md-meta">${esc([size ? plural(size, 'card') : 'No cards yet', deck.course].filter(Boolean).join(' · '))}</span></a>`;
     if (!size) return `<div class="mt-row tdeck empty" style="--deck:${esc(deck.color)}">${name}
       <span class="mt-act"><a class="btn ghost small" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span></div>`;
     return `<div class="mt-row tdeck${c.total ? '' : ' done'}" style="--deck:${esc(deck.color)}">${name}
@@ -423,6 +424,7 @@ export async function renderToday(el) {
     }));
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
     $('optBtn')?.addEventListener('click', () => openOptions());
+    $('studyOptsBtn')?.addEventListener('click', () => openOptions());
     // The streak opens "Your streak": the freeze, the last 7 days and planned days off (loaded when first needed).
     $('streakBtn')?.addEventListener('click', async () => (await import('./streak-sheet.js')).openStreakSheet({ onChange: () => renderToday(el), returnFocus: 'streakBtn' }));
     $('allDecksBtn')?.addEventListener('click', () => { chosen = []; db.setSetting('reviewDecks', chosen); draw(); });
@@ -440,6 +442,7 @@ export async function renderToday(el) {
   // ----- Options (a sheet): decks, answer by, custom study -----
   const openOptions = (focusSel) => {
     const first = !$('sheet').open;
+    if (modern) return openModernOptions(first);
     openSheet(`
       <h2 id="sheetTitle">Study options</h2>
       <section class="section">
@@ -483,6 +486,103 @@ export async function renderToday(el) {
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
     if (focusSel) sheet.querySelector(focusSel)?.focus();
+  };
+  // Modern: a compact dialog. Decks are a searchable multi-select (a combobox with a listbox that stays open while ticking),
+  // Answer mode is a two-way segmented control, and Custom study is a navigation row. It saves exactly what the chips did.
+  const openModernOptions = first => {
+    const dcOf = d => countFor(data, [d.id]);
+    const all = countFor(data, allIds);
+    const items = [{ id: '', name: 'All decks', due: all.due, fresh: all.fresh }, ...data.decks.map(d => { const k = dcOf(d); return { id: d.id, name: d.name, path: deckPath(data.decks, d.id), color: d.color, depth: data.depth.get(d.id), course: d.course || '', due: k.due, fresh: k.fresh }; })];
+    openSheet(`
+      <h2 id="sheetTitle">Study options</h2>
+      <div class="so-dialog">
+        <div class="so-field">
+          <span class="so-label" id="soDecksLbl">Decks</span>
+          <div class="so-combo" id="soCombo">
+            <button type="button" id="deckPick" class="so-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="deckList" aria-labelledby="soDecksLbl soVal"><span class="so-val" id="soVal"></span>${icon('down')}</button>
+            <div class="so-pop" id="soPop" hidden>
+              <div class="so-search">${icon('search')}<input id="deckFind" type="search" autocomplete="off" spellcheck="false" aria-label="Search decks" aria-controls="deckList" aria-autocomplete="list"></div>
+              <ul class="so-list" id="deckList" role="listbox" aria-multiselectable="true" aria-label="Decks"></ul>
+              <p class="so-none" id="soNone" role="status" hidden>No decks match</p>
+            </div>
+          </div>
+        </div>
+        <div class="so-field">
+          <span class="so-label" id="soModeLbl">Answer mode</span>
+          <div class="so-seg" id="modeChips" role="group" aria-labelledby="soModeLbl">
+            <button type="button" data-typing="0" aria-pressed="${!typing}">Flip cards</button>
+            <button type="button" data-typing="1" aria-pressed="${typing}">Type answers</button>
+          </div>
+        </div>
+        <div class="so-rule" role="separator"></div>
+        <button type="button" class="so-row" id="customBtn">Custom study ${icon('chevron')}</button>
+      </div>
+      <div class="sheet-actions"><button class="btn primary" type="button" id="optDone">Done</button></div>`);
+    const sheet = $('sheet');
+    if (first) sheet.addEventListener('close', () => $('studyOptsBtn')?.focus(), { once: true });
+    const combo = $('soCombo'), trig = $('deckPick'), pop = $('soPop'), find = $('deckFind'), list = $('deckList');
+    let act = 0, shown = items;
+    const isOn = it => it.id ? chosen.includes(it.id) : !chosen.length;
+    const summary = () => !chosen.length ? 'All decks' : chosen.length === 1 ? (data.decks.find(d => d.id === chosen[0])?.name || 'All decks') : `${chosen.length} decks`;
+    const drawTrigger = () => { $('soVal').textContent = summary(); $('soVal').title = chosen.length > 1 ? chosen.map(id => data.decks.find(d => d.id === id)?.name).filter(Boolean).join(', ') : summary(); };
+    const drawList = () => {
+      const q = find.value.trim().toLowerCase();
+      shown = items.filter(it => !q || `${it.name} ${it.path || ''} ${it.course || ''}`.toLowerCase().includes(q));
+      act = Math.max(0, Math.min(act, shown.length - 1));
+      list.innerHTML = shown.map((it, i) => `<li role="option" id="soOpt${i}" data-deck="${esc(it.id)}"${it.id ? '' : ' data-all'} aria-selected="${isOn(it)}"${i === act ? ' class="act"' : ''} aria-label="${esc(`${it.name}, ${it.due} due, ${it.fresh} new`)}">
+        <span class="so-tick" aria-hidden="true">${icon('check')}</span>
+        ${it.id ? `<i class="dot" aria-hidden="true" style="background:${esc(it.color)}"></i>` : ''}
+        <span class="so-name" aria-hidden="true"${it.path && it.depth ? ` title="${esc(it.path)}"` : ''}>${esc(it.name)}</span>
+        <small class="so-n mono" aria-hidden="true">${it.due} due · ${it.fresh} new</small></li>`).join('');
+      $('soNone').hidden = !!shown.length;
+      find.setAttribute('aria-activedescendant', shown.length ? 'soOpt' + act : '');
+    };
+    const setAct = i => {
+      if (!shown.length) return;
+      list.children[act]?.classList.remove('act');
+      act = (i + shown.length) % shown.length;
+      const li = list.children[act]; li.classList.add('act');
+      find.setAttribute('aria-activedescendant', li.id);
+      li.scrollIntoView({ block: 'nearest' });
+    };
+    const toggle = i => {
+      const it = shown[i]; if (!it) return;
+      chosen = !it.id ? [] : chosen.includes(it.id) ? chosen.filter(x => x !== it.id) : [...chosen, it.id];
+      pick(); act = i;
+      list.querySelectorAll('[role=option]').forEach((li, k) => li.setAttribute('aria-selected', isOn(shown[k])));
+      drawTrigger();
+    };
+    const setOpen = (open, back = true) => {
+      if (open === !pop.hidden) return;
+      pop.hidden = !open; trig.setAttribute('aria-expanded', String(open));
+      combo.classList.toggle('open', open);
+      if (open) { find.value = ''; act = Math.max(0, items.findIndex(isOn)); drawList(); find.focus(); list.children[act]?.scrollIntoView({ block: 'nearest' }); }
+      else if (back) trig.focus();
+    };
+    drawTrigger();
+    trig.addEventListener('click', () => setOpen(pop.hidden));
+    trig.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true); } });
+    find.addEventListener('input', () => { act = 0; drawList(); });
+    find.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAct(act + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setAct(act - 1); }
+      else if (e.key === 'Home' && !find.value) { e.preventDefault(); setAct(0); }
+      else if (e.key === 'End' && !find.value) { e.preventDefault(); setAct(shown.length - 1); }
+      else if (e.key === 'Enter' || (e.key === ' ' && !find.value)) { e.preventDefault(); toggle(act); }
+    });
+    // Escape closes the list first (and the dialog stays), then focus goes back to the field.
+    combo.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); setOpen(false); } });
+    list.addEventListener('mousedown', e => e.preventDefault());
+    list.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) toggle([...list.children].indexOf(li)); });
+    combo.addEventListener('focusout', e => { if (!pop.hidden && !combo.contains(e.relatedTarget)) setOpen(false, false); });
+    sheet.addEventListener('pointerdown', e => { if (!pop.hidden && !combo.contains(e.target)) setOpen(false, false); });
+    sheet.querySelectorAll('[data-typing]').forEach(b => b.addEventListener('click', () => {
+      typing = b.dataset.typing === '1';
+      db.setSetting('reviewTyping', typing);
+      sheet.querySelectorAll('[data-typing]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    $('customBtn').addEventListener('click', () => openCustomStudy());
+    $('optDone').addEventListener('click', closeSheet);
   };
   // Remember the deck choice, and update the Today screen behind the sheet.
   const pick = () => { db.setSetting('reviewDecks', chosen); draw(); };
