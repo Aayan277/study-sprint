@@ -93,7 +93,7 @@ const numbers = (p, ids) => p.evaluate(async ids => {
   ok((await overflowX(p)) <= 0, 'no sideways scroll at 1440');
 
   // the actions
-  await p.click('.side-add'); ok((await p.evaluate(() => location.hash)).startsWith('#/import'), 'Add cards opens the import screen');
+  await p.click('.side-add'); await p.click('#addMenu [data-add=import]'); ok((await p.evaluate(() => location.hash)).startsWith('#/import'), 'the + menu\'s Import cards opens the import screen');
   await p.goto(URL + '#/today'); await p.waitForSelector('.mt-grid');
   const before = await p.evaluate(() => document.documentElement.dataset.theme);
   await p.goto(URL + '#/settings'); await p.waitForSelector('#helpTop');

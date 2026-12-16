@@ -317,8 +317,11 @@ document.addEventListener('click', e => {
   if (!b) return;
   const open = b.getAttribute('aria-expanded') !== 'true';
   b.setAttribute('aria-expanded', String(open));
-  document.getElementById(b.getAttribute('aria-controls')).hidden = !open;
+  const more = document.getElementById(b.getAttribute('aria-controls'));
+  more.hidden = !open;
   saveFold('card-more', open);
+  // Modern: the fields that just appeared are scrolled into view, with the button at the top of the body (only the body scrolls; the buttons stay).
+  if (open && document.documentElement.dataset.ui === 'modern' && b.closest('dialog')) requestAnimationFrame(() => b.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
 });
 // 'text', 'steps' or 'elements'
 export const answerMode = p => document.querySelector(`input[name="${p}Mode"]:checked`)?.value || 'text';

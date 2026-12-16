@@ -190,17 +190,18 @@ export async function renderLibrary(el) {
     return `<div class="md-node deck" data-depth="${depth}">
       <div class="md-row" style="--deck:${esc(deck.color)};--depth:${depth}">
         ${kids.length ? `<button class="md-tw" type="button" data-mfold="${esc(deck.id)}" aria-expanded="${open}" aria-controls="md-kids-${esc(deck.id)}" aria-label="${open ? 'Hide' : 'Show'} subdecks of ${esc(deck.name)}">${icon('chevron')}</button>` : '<span class="md-tw-gap" aria-hidden="true"></span>'}
-        <button class="md-name" type="button" data-open="${esc(deck.id)}">
+        <button class="md-name" type="button" data-open="${esc(deck.id)}" title="${esc(deck.name)}">
           <span class="md-title">${esc(deck.name)}</span>
           <span class="md-meta">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span> · ` : ''}${meta}${info ? ` · <span class="${badgeNear(info)}">${esc(countdown(info))}</span>` : ''}${hits ? ` · <span class="hit"><b>${hits.toLocaleString('en')}</b> matching</span>` : ''}</span>
         </button>
-        <span class="md-cell md-due-c">${stats.total ? mchip(deck, 'due', c.due) : ''}</span>
-        <span class="md-cell md-new-c">${stats.total ? mchip(deck, 'new', c.fresh) : ''}</span>
-        <span class="md-cell md-mast">${stats.total ? `<span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${learned}% mastered"><i style="width:${learned}%"></i></span><b aria-hidden="true">${learned}%</b>` : ''}</span>
+        ${stats.total ? `<span class="md-cell md-due-c">${mchip(deck, 'due', c.due)}</span>
+        <span class="md-cell md-new-c">${mchip(deck, 'new', c.fresh)}</span>
+        <span class="md-cell md-mast"><span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${learned}% mastered"><i style="width:${learned}%"></i></span><b aria-hidden="true">${learned}%</b></span>`
+        : `<span class="md-cell md-empty-c"><a class="md-addcards" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span>`}
         <span class="md-acts">
           <button class="md-ib" type="button" data-edit="${esc(deck.id)}" aria-label="Edit ${esc(deck.name)}">${icon('more')}</button>
-          <a class="md-ib" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')}</a>
-          ${!stats.total ? '<span class="md-ib-gap" aria-hidden="true"></span>'
+          ${stats.total ? `<a class="md-ib" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')}</a>` : ''}
+          ${!stats.total ? ''
             : go ? `<button class="md-play" type="button" data-study="${esc(deck.id)}" aria-label="Study ${esc(deck.name)}: ${plural(go, 'card')}" title="Study ${plural(go, 'card')}">${icon('play')}</button>`
               : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}
         </span>
@@ -684,6 +685,10 @@ function readStudyOptions() {
 
 // ---------- create / rename / recolor / move / delete ----------
 // deck = null means "make a new deck" (parentId: inside that deck). onDone is called after any change.
+// Edit deck, Modern: the read-aloud, sound and typing settings sit in one labelled group (Original keeps them as plain rows).
+const audioGroup = rows => document.documentElement.dataset.ui === 'modern'
+  ? `<div class="deck-group" role="group" aria-labelledby="deckAudioH"><h3 class="deck-group-h" id="deckAudioH">Sound and answers</h3>${rows}</div>` : rows;
+
 export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
   const isNew = !deck;
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
@@ -711,14 +716,14 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
           ${DECK_COLORS.map(c => `<button type="button" class="swatch" style="--c:${c}" data-color="${c}" aria-pressed="${c === color}" aria-label="Color ${c}"></button>`).join('')}
         </div></div>
       ${isNew ? '' : studyOptionsHTML(deck)}
-      ${isNew ? '' : `<label class="field"><span>Read aloud in</span>
+      ${isNew ? '' : audioGroup(`<label class="field"><span>Read aloud in</span>
         <select id="deckTts" class="select">${SPEECH_LANGS.map(([code, name]) => `<option value="${code}" ${(deck.ttsLang || '') === code ? 'selected' : ''}>${esc(code || !parentNow ? name : 'Same as the deck it’s inside')}</option>`).join('')}</select></label>
       <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Read cards aloud automatically</b></span>
         <input id="deckTtsAuto" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).ttsAuto ? 'checked' : ''}></label>
       <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Play sounds automatically</b></span>
         <input id="deckSoundAuto" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).soundAuto ? 'checked' : ''}></label>
       <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Type the answers</b></span>
-        <input id="deckTypeIn" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).typeAnswers ? 'checked' : ''}></label>`}
+        <input id="deckTypeIn" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).typeAnswers ? 'checked' : ''}></label>`)}
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="deckCancel">Cancel</button>
         <button class="btn primary" type="submit">${isNew ? 'Create deck' : 'Save'}</button>

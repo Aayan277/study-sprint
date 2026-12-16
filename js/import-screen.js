@@ -1582,7 +1582,9 @@ function placeSaveBar() {
   const bar = $('savebar'), mq = matchMedia('(max-width:1023.98px)');
   const place = () => {
     if (!bar.isConnected) { mq.removeEventListener('change', place); return; }
-    if (mq.matches) $('importOpts').after(bar); else $('preview').after(bar);
+    if (mq.matches) $('importOpts').after(bar);
+    else if (document.documentElement.dataset.ui === 'modern') $('preview').append(bar);      // Modern: the button ends the preview column, right under its list
+    else $('preview').after(bar);
   };
   place();
   mq.addEventListener('change', place);

@@ -1045,11 +1045,12 @@ function wireLinkTool(cards, { scope, refresh }) {
 const LAST_ADD_DECK = 'study-sprint-import-last';
 const lastAddDeck = () => { try { return localStorage.getItem(LAST_ADD_DECK) || ''; } catch { return ''; } };
 // The + in the phone header: the sheet opens on the last-used deck, with every deck to pick from. No decks yet: the Add cards screen.
-export async function openAddFromHeader({ refresh = () => {} } = {}) {
+// deckId (optional, the desktop + menu): the deck open on screen is preferred over the last-used one.
+export async function openAddFromHeader({ refresh = () => {}, deckId = '' } = {}) {
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
   if (!decks.length) { navGo('#/import'); return false; }
   const last = lastAddDeck();
-  openAddCard({ decks, defaultDeck: decks.some(d => d.id === last) ? last : decks[0].id, refresh });
+  openAddCard({ decks, defaultDeck: decks.some(d => d.id === deckId) ? deckId : decks.some(d => d.id === last) ? last : decks[0].id, refresh });
   return true;
 }
 export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill = null }) {

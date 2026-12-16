@@ -280,6 +280,8 @@ function wireGear() {
     }
     catch { toast("Couldn't open this. Check your connection and try again."); }
   });
+  // The desktop + menu (Modern, js/sidebar.js) saved a card: the screen behind is drawn again.
+  addEventListener('ss:added', () => { if (['today', 'decks', 'deck', 'browse'].includes(currentRoute)) route(); });
   // Tapping the Play tab on a Play screen that is already showing (e.g. the results) starts a fresh setup:
   // the address does not change, so there is no hashchange to do it.
   document.addEventListener('click', e => {

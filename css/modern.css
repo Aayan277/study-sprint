@@ -355,6 +355,41 @@ html[data-ui="modern"] .mdecks .md-ib{color:var(--text-2)}
 html[data-ui="modern"] .mdecks .md-kids .md-row::before{content:"";position:absolute;left:calc(23px + (var(--depth,1) - 1) * 32px + 14px);top:0;width:14px;height:50%;border-left:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);border-bottom-left-radius:7px;pointer-events:none}
 @media (max-width:900px){html[data-ui="modern"] .mdecks .md-kids .md-row::before{display:none}html[data-ui="modern"] .mdecks-panel .deck-tools{padding:10px 16px}}
 
+/* #117 Decks: Browse and search together on the left, the sort on the right; the header and the rows share one grid; a deck without subdecks has no empty indent;
+   rows are 60 to 68px with 44px targets and quiet, neutral actions; an empty deck shows its Add cards action where the numbers would be */
+html[data-ui="modern"] main[data-route="decks"] .deck-tools{padding:8px 20px;gap:4px 16px}
+html[data-ui="modern"] .md-links{margin-right:0}
+html[data-ui="modern"] .md-links .link{padding-inline:0}
+html[data-ui="modern"] main[data-route="decks"] .deck-search{flex:0 1 280px}
+html[data-ui="modern"] main[data-route="decks"] .deck-sort{margin-left:auto}
+html[data-ui="modern"] .mdecks :is(.md-head,.md-row){grid-template-columns:20px minmax(0,1fr) 82px 82px minmax(0,170px) 148px;column-gap:10px}
+html[data-ui="modern"] .mdecks:not(:has(.md-tw)) :is(.md-head,.md-row){grid-template-columns:minmax(0,1fr) 82px 82px minmax(0,170px) 148px}
+html[data-ui="modern"] .mdecks:not(:has(.md-tw)) .md-head > span:first-child{display:none}
+html[data-ui="modern"] .mdecks:not(:has(.md-tw)) .md-tw-gap{display:none}
+html[data-ui="modern"] .mdecks .md-head{padding:10px 20px}
+html[data-ui="modern"] .mdecks .md-head > span:nth-child(2){padding-left:19px}
+html[data-ui="modern"] .mdecks .md-row{min-height:64px;padding:10px 20px 10px calc(20px + var(--depth,0) * 28px)}
+html[data-ui="modern"] .mdecks .md-tw{width:20px;height:20px;justify-self:center}
+html[data-ui="modern"] .mdecks .md-tw::after{inset:-12px}
+html[data-ui="modern"] .mdecks .md-kids .md-row::before{left:calc(20px + (var(--depth,1) - 1) * 28px + 10px);width:16px}
+html[data-ui="modern"] .mdecks .md-acts{gap:4px}
+html[data-ui="modern"] .mdecks .md-ib{width:44px;height:44px}
+html[data-ui="modern"] .mdecks .md-play{width:44px;height:44px}
+html[data-ui="modern"] .mdecks .md-chip{min-height:36px}
+html[data-ui="modern"] .mdecks .md-chip::after{inset:-4px -3px}
+html[data-ui="modern"] .mdecks :is(.md-play,.md-ib)::after{display:none}
+html[data-ui="modern"] .md-cell.md-empty-c{grid-column:3 / 6;justify-self:start;place-items:start}
+html[data-ui="modern"] .md-addcards{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:var(--r-md);box-shadow:inset 0 0 0 1px var(--control);color:var(--text);font:var(--m-w-strong) .8125rem/1 var(--f-ui);text-decoration:none;white-space:nowrap}
+html[data-ui="modern"] .md-addcards .ico{width:16px;height:16px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .md-addcards:hover{background:var(--surface-2)}}
+html[data-ui="modern"] .md-addcards:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+@media (max-width:900px){
+  html[data-ui="modern"] .mdecks :is(.md-head,.md-row){grid-template-columns:20px auto auto minmax(0,1fr)}
+  html[data-ui="modern"] .mdecks:not(:has(.md-tw)) .md-row{grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"name name name" "due new acts"}
+  html[data-ui="modern"] .mdecks .md-row{padding:10px 14px 10px calc(14px + var(--depth,0) * 20px)}
+  html[data-ui="modern"] .md-row > .md-empty-c{grid-area:due;grid-column:auto;justify-self:start}
+}
+
 /* ---- Today: queue and decks on the left, progress, forecast and exams on the right ---- */
 html[data-ui="modern"] .mt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
 html[data-ui="modern"] .mt-main,html[data-ui="modern"] .mt-side{display:grid;gap:22px;min-width:0;align-content:start}
@@ -564,6 +599,14 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] .today-hero.mt-hero{padding:24px 20px;min-height:0}
   html[data-ui="modern"] .mt-hero .th-big{font-size:1.875rem}
 }
+
+/* #117 the top + menu: a small panel under the button, three items, 44px high */
+html[data-ui="modern"] .add-menu{position:fixed;z-index:60;min-width:200px;padding:6px;display:grid;gap:2px;border:1px solid var(--m-edge);border-radius:var(--r-lg);background:var(--surface-1);box-shadow:var(--e-2)}
+html[data-ui="modern"] .add-menu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:var(--r-sm);color:var(--text);font:var(--m-w-strong) var(--m-fs-body)/1 var(--f-ui);cursor:pointer}
+html[data-ui="modern"] .add-menu button .ico{width:18px;height:18px;color:var(--text-2)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .add-menu button:hover{background:var(--surface-2)}}
+html[data-ui="modern"] .add-menu button:focus-visible{background:var(--surface-2);outline:2px solid var(--m-focus);outline-offset:-2px}
+html[data-ui="modern"] .side-add[aria-expanded="true"]{color:var(--m-nav-active);background:var(--m-nav-active-bg)}
 
 /* === SHELL-TODAY-DECKS end === */
 
@@ -1067,13 +1110,16 @@ html[data-ui="modern"] main[data-route="import"] .pcells textarea:focus{border-c
 html[data-ui="modern"] main[data-route="import"] .badge.warn,html[data-ui="modern"] main[data-route="import"] .prow.dup .badge,html[data-ui="modern"] main[data-route="import"] .prow.incomplete .badge{color:var(--again);background:none;box-shadow:none;padding:0;margin-left:0;font-weight:var(--m-w-label)}
 html[data-ui="modern"] main[data-route="import"] .savebar{margin:var(--s-3) 0 0;padding:var(--s-3) 0 4px;background:linear-gradient(to bottom,transparent,var(--m-panel-b) 35%)}
 html[data-ui="modern"] main[data-route="import"] .savebar .btn{width:auto;min-height:44px;padding:0 22px;font-size:var(--m-fs-body)}
+/* The panel is the same width before and after the preview: the editor stays where it is and the preview fills the right column from its top.
+   The Add button is the last thing inside the preview (js/import-screen.js), so it sits right under the list, whatever the length. */
 @media (min-width:1100px){
-  html[data-ui="modern"] main[data-route="import"] > .view:has(#preview:not([hidden])){max-width:1000px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-content:start;grid-auto-rows:min-content}
-  html[data-ui="modern"] main[data-route="import"] > .view:has(#preview:not([hidden])) > *{grid-column:1;order:0}
-  html[data-ui="modern"] main[data-route="import"] > .view:has(#preview:not([hidden])) > :is(.back,.screen-head){grid-column:1 / -1}
-  html[data-ui="modern"] main[data-route="import"] > .view:has(#preview:not([hidden])) > #preview{grid-column:2;grid-row:3 / span 12;margin:0}
-  html[data-ui="modern"] main[data-route="import"] > .view:has(#preview:not([hidden])) > #preview #pvTitle{margin-top:0!important}
-  html[data-ui="modern"] main[data-route="import"] > .view:has(#preview:not([hidden])) > .savebar{grid-column:2;grid-row:15;position:sticky;bottom:var(--s-4)}
+  html[data-ui="modern"] main[data-route="import"] > .view{max-width:1000px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-content:start;grid-auto-rows:min-content}
+  html[data-ui="modern"] main[data-route="import"] > .view > *{grid-column:1}
+  html[data-ui="modern"] main[data-route="import"] > .view > :is(.back,.screen-head){grid-column:1 / -1}
+  html[data-ui="modern"] main[data-route="import"] > .view > #preview{grid-column:2;grid-row:3 / span 12;margin:0;display:flex;flex-direction:column;align-self:start}
+  html[data-ui="modern"] main[data-route="import"] > .view > #preview[hidden]{display:none}
+  html[data-ui="modern"] main[data-route="import"] > .view > #preview #pvTitle{margin-top:0!important}
+  html[data-ui="modern"] main[data-route="import"] #preview > .savebar{position:sticky;bottom:var(--s-4);margin:var(--s-3) 0 0;padding:var(--s-3) 0 4px;background:linear-gradient(to bottom,transparent,var(--m-panel-b) 35%)}
 }
 
 /* === DECK-BROWSE-EDITOR-IMPORT end === */
@@ -1496,6 +1542,44 @@ html[data-ui="modern"] dialog#sheet.sheet #deckForm .swatches{display:grid;grid-
 @media (max-width:480px){html[data-ui="modern"] dialog#sheet.sheet #deckForm .swatches{grid-template-columns:repeat(4,44px);gap:10px 0}}
 html[data-ui="modern"] dialog#sheet.sheet #deckForm .swatch{border-color:var(--surface-1)}
 html[data-ui="modern"] dialog#sheet.sheet #deckForm .swatch:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+/* #117 one spacing scale for every dialog (28px sides, 16px between fields, 44px close and targets); the footer is its own band with a rule above it;
+   on a short screen the head, body and footer give back about 60px, so Add card fits in 720px without hiding its last field */
+html[data-ui="modern"] dialog#sheet.sheet:not(.side) .sheet-foot{padding:14px 28px 20px;border-top:1px solid var(--line)}
+html[data-ui="modern"] dialog#sheet.sheet:not(.side) .sheet-foot.stack{padding:14px 28px 20px}
+html[data-ui="modern"] dialog#sheet.sheet:not(.side) > .sheet-in > .section:last-child{margin-bottom:0}
+html[data-ui="modern"] dialog#sheet.sheet:not(.side) > .sheet-in{scroll-padding-block:8px}
+@media (max-height:760px) and (min-width:600px){
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side) .sheet-head{padding:16px 14px 0 28px}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side) > .sheet-in{padding:10px 28px 10px;gap:var(--s-3)}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side) .sheet-foot,html[data-ui="modern"] dialog#sheet.sheet:not(.side) .sheet-foot.stack{padding:10px 28px 14px}
+  html[data-ui="modern"] dialog#sheet.sheet .field{gap:6px}
+  html[data-ui="modern"] dialog#sheet.sheet :is(.field textarea,.rich){padding-block:9px}
+  html[data-ui="modern"] dialog#sheet.sheet .more-opts{gap:var(--s-3);padding-top:0}
+}
+@media (max-width:599.98px){
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side) .sheet-foot{padding:12px 20px calc(16px + env(safe-area-inset-bottom,0px))}
+}
+
+/* Edit deck: Study options and Sound and answers are two groups under a rule, with their switches as 44px rows; Delete deck is the last row of the body */
+html[data-ui="modern"] dialog#sheet.sheet #deckForm > :is(.card-info,.deck-group){padding-top:var(--s-4);border-top:1px solid var(--line)}
+html[data-ui="modern"] dialog#sheet.sheet #deckForm > .card-info > summary,html[data-ui="modern"] dialog#sheet.sheet .deck-group-h{margin:0;min-height:44px;line-height:44px;font-size:var(--m-fs-body);font-weight:var(--m-w-title);color:var(--text)}
+html[data-ui="modern"] dialog#sheet.sheet #deckForm > .card-info > summary{padding:0;display:list-item;cursor:pointer}
+html[data-ui="modern"] dialog#sheet.sheet #deckForm > .card-info > summary:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+html[data-ui="modern"] dialog#sheet.sheet .deck-group{display:grid;gap:var(--s-3)}
+html[data-ui="modern"] dialog#sheet.sheet #deckForm .deck-opts{display:grid;gap:var(--s-3);padding-top:var(--s-2)}
+html[data-ui="modern"] dialog#sheet.sheet #deckForm .switch-row{min-height:44px;gap:var(--s-4)}
+html[data-ui="modern"] dialog#sheet.sheet .sheet-danger{margin-top:var(--s-4);padding:var(--s-4) 0 var(--s-2)}
+html[data-ui="modern"] dialog#sheet.sheet .sheet-danger .btn{min-height:44px}
+
+/* the swatch that is chosen carries a check as well as its ring, so the choice does not rest on colour alone */
+html[data-ui="modern"] dialog#sheet.sheet #deckForm .swatch{position:relative}
+html[data-ui="modern"] dialog#sheet.sheet #deckForm .swatch[aria-pressed="true"]::after{content:"";position:absolute;inset:0;margin:auto;width:20px;height:20px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 0 2px rgb(0 0 0 / .75))}
+
+/* Custom study: every section's action is the same 44px button, left-aligned under its title; Study options and Practice test keep their width, with even gaps */
+html[data-ui="modern"] dialog#sheet.sheet .cs-opt{padding:var(--s-3) 0}
+html[data-ui="modern"] dialog#sheet.sheet .cs-opt > b{margin-bottom:var(--s-2)}
+html[data-ui="modern"] dialog#sheet.sheet .cs-opt :is(.btn,.stepper button,.stepper input){min-height:44px}
+html[data-ui="modern"] dialog#sheet.sheet .cs-opt .cs-row{gap:var(--s-2) var(--s-3)}
 /* === V10-DIALOGS end === */
 
 /* === SETTINGS-OTHER start === */
