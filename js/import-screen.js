@@ -1545,6 +1545,8 @@ async function save() {
       const decksNow = [...await db.getDecks(), ...newDecks];
       // A matched card with any progress here (a schedule or a review) is never touched.
       if (plans.length) {
+        // Signed in and online: sync first, so a card studied on another device counts as having progress here and is left alone.
+        if (navigator.onLine) try { const sync = await import('./sync.js'); if (await sync.account()) await sync.syncNow(); } catch { /* no sync: the stamp in db.addImport still lets real progress win */ }
         const { fill } = matchedProgress(plans.map(p => ({ id: p.id, ankiId: p.ankiId })), { progress: await db.progressIds(), reviews: S.result.reviews });
         const deckOf = new Map(plans.map(p => [p.id, p.deckId]));
         for (const m of fill) {
