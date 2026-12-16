@@ -36,7 +36,25 @@ Every item in [issue #117](https://github.com/Aayan277/study-sprint/issues/117),
 - [ ] 5. Study options, custom study and practice test: the gaps, alignment and expanded state at 720px.
 - [ ] 5. One dialog spacing scale and close control. 44px targets, 200% zoom and keyboard traversal checked.
 
-## Final pass (Opus, after merging everything)
+## Batch 3A: new priority 1 (added to the issue later), Today study controls, and the Today audit items
+- [ ] P1. Remove the Options button from the Today header. Put a secondary Study options button beside Start studying in the hero. Keep launch, resume and deck selection.
+- [ ] P1. When caught up, keep the next-due info and show Custom study in place of Extra study, opening Custom study directly. Deck selection and answer mode stay reachable, so a user can switch back to All decks. Onboarding kept when there are no decks.
+- [ ] P1. Study options is a 440–480px dialog with content-driven height, a close button and a right-aligned Done. A searchable multi-select dropdown replaces the deck chips. All decks, multiple selection, due/new counts and saving are kept. A segmented Flip cards / Type answers control.
+- [ ] P1. Below a divider, a full-width Custom study › row opening the existing options. "Custom study" used consistently. Every option kept, with eligibility and disabled states. No scheduler changes.
+- [ ] P1. Tests: one deck, 20+ decks, long names, filtered decks with zero due, all caught up. Keyboard, Escape, focus return, labels, 44px. Narrow widths wrap. Before/after shots of the active and done states.
+- [ ] Audit: Today deck rows get a neutral play button (it was a regression) and the course goes under the name. The ring's streak chip no longer repeats the header pill.
+
+## Batch 3B: fixes from the Opus audit, part 1
+- [ ] The welcome screen has the app nav drawn over it at 1440 and 1280.
+- [ ] The Play selected-chip tick collides with its label.
+- [ ] Stats: a subtle selected period (not the primary gradient), 20px between cards, and a round streak check like Today's.
+- [ ] Skins: Forest and Ocean are too saturated (Ocean's hero is azure, not navy) and Ember's bars are loud. Fix at the source and keep contrast.
+- [ ] Long card split: "More below" covers the question text, so add a fade or padding. The question shouldn't grow when split. Align the QUESTION and ANSWER labels when stacked.
+- [ ] Re-evaluate the split after Undo, images, maths, steps and Large card text (verify, with a test).
+- [ ] Finish: smaller, quieter secondary numbers. A one-line footer. No curved divider ends.
+- [ ] Play minor: the stray rule above No time limit, and the spacing around Streak.
+
+## Final pass (Opus, after merging everything; audit part 2 covers Decks, Import, the + menu and dialogs)
 - [ ] Full browser suite once. Every failure classified. Earlier load timeouts still to clear: play, review-modern, sounds, statsedit, uipolish, e2e-modern, front-style.
 - [ ] Batch 1A follow-ups: npm test, the Original review/finish pixel-diff, Finish actions visible at 1280×720, and the light/long/question review shots compared with V10.
 - [ ] Every Modern screen, menu, dialog and empty state checked in dark and light at 1440 and 1280×720, against V10's design language. Gaps fixed or listed.
