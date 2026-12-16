@@ -364,3 +364,53 @@ test('looksLikeProse: notes and articles yes; cards, a Quizlet export and Q:/A: 
   assert.equal(prose('Mitosis - cell division\nMeiosis - division into four gametes'), false);
   assert.equal(prose('A short note.'), false, 'too short');
 });
+
+test('short statements in the same paragraph become independently editable questions with exact answers', () => {
+  const text = 'Mitosis produces two genetically identical daughter cells. Meiosis produces four haploid cells.\nOsmosis is the movement of water across a selectively permeable membrane.';
+  const { suggestions, stats } = suggestCards({ text });
+  assert.deepEqual(suggestions.map(s => s.front), ['What does Mitosis produce?', 'What does Meiosis produce?', 'Osmosis']);
+  assert.deepEqual(suggestions.map(s => s.strong), [false, false, true]);
+  assert.equal(stats.unmatched, 0);
+  assert.deepEqual(suggestions.slice(0, 2).map(s => s.back), ['two genetically identical daughter cells', 'four haploid cells']);
+  for (const s of suggestions) assert.ok(text.includes(s.source) && s.source.includes(s.back));
+});
+
+test('location, composition, dependency and plural subjects in different subjects and slides', () => {
+  for (const [text, front, back] of [
+    ['A compiler produces bytecode.', 'What does a compiler produce?', 'bytecode'],
+    ['The compiler produces bytecode.', 'What does the compiler produce?', 'bytecode'],
+    ['The particles carry electric charge.', 'What do the particles carry?', 'electric charge'],
+    ['Hiragana represents Japanese syllables.', 'What does Hiragana represent?', 'Japanese syllables'],
+    ['The archive is stored in Paris.', 'Where is the archive stored?', 'Paris'],
+    ['The recital takes place in London.', 'Where does the recital take place?', 'London'],
+    ['The atmosphere consists of several gases.', 'What does the atmosphere consist of?', 'several gases'],
+    ['The index depends on prices.', 'What does the index depend on?', 'prices'],
+    ['The core is made of iron.', 'What is the core made of?', 'iron'],
+    ['Photosynthesis occurs in chloroplasts.', 'Where does Photosynthesis occur?', 'chloroplasts']
+  ]) {
+    const { suggestions } = suggestCards({ text: 'Page 3\n' + text });
+    const q = suggestions.find(s => s.kind === 'question');
+    assert.ok(q, text);
+    assert.deepEqual([q.front, q.back, q.where, q.strong, q.both], [front, back, 'Page 3', false, false]);
+  }
+});
+
+test('questions skip negations, fragments, contextual claims, admin, repeated sentences and nested clauses', () => {
+  for (const text of ['It produces two cells.', 'Cells do not produce heat.', 'Cells don’t produce heat.', 'This process occurs in cells.',
+    'The machine may produce steam.', 'The engine produces heat and the pump produces steam.',
+    'If plants absorb light, growth increases.', 'What produces energy?', 'Lecture notes contain answers.',
+    'Steam produces the', 'The process depends on several factors.', 'The course requires homework.']) {
+    assert.equal(suggestCards({ text }).suggestions.some(c => c.kind === 'question'), false, text);
+  }
+  const { suggestions, stats } = suggestCards({ text: 'Cells absorb water. Cells absorb water.' });
+  assert.equal(suggestions.length, 1);
+  assert.equal(stats.unmatched, 0);
+});
+
+test('missed passage samples are bounded and distinct, with no admin details, headings or repeated prompts', () => {
+  const lines = Array.from({ length: 9 }, (_, i) => 'These ideas might relate to topic ' + i + '.');
+  const text = ['## Background', 'Mitosis produces two cells.', ...lines, lines[0], 'Office hours at 12:30', 'Contact hello@example.com'].join('\n');
+  const { stats } = suggestCards({ text });
+  assert.equal(stats.unmatched, lines.length);
+  assert.deepEqual(stats.examples, lines.slice(0, 5));
+});

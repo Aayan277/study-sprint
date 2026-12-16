@@ -79,7 +79,7 @@ export const SECTIONS = [
   { title: 'Your cards', items: [
     { id: 'adding', q: 'How do I add my own cards?', a: `
       <p>Tap <b>Import</b> (on the Decks screen or on a deck’s page), or <b>Add cards</b> in the sidebar on a computer. Paste one card per line, with the front and back separated by a dash, tab, colon, <code>|</code>, <code>=</code> or comma, for example ${code('Mitosis - cell division into 2 identical cells')}. Quizlet exports and tables from Notion, Excel or Google Sheets work too, and so do .csv and .xlsx files and Anki decks (.apkg).</p>
-      <p>Notes written in paragraphs don’t split into cards by themselves. Tap <b>Suggest cards</b> and the app picks out definitions, lists, key terms and dates for you to tick and check (it works on your device), or use <b>Make cards with Claude</b> for an AI version.</p>` },
+      <p>Notes written in paragraphs don’t split into cards by themselves. Tap <b>Suggest cards</b> to find definitions, lists, key terms and dates on your device. Short English statements can also become questions. Tick the ones you want to keep. Expand “passages without a suggestion” to check examples of missed text. For an AI version, use <b>Make cards with Claude</b>.</p>` },
     { id: 'deck-search', q: 'What does the search on the Decks screen look in?', a: `
       <p>It looks at deck names, course codes, and the front, back and tags of every card. A deck with matching cards shows how many (“3 matching”), and <b>Show N matching cards</b> opens them in All cards. Card search starts after you type two letters and pause for a moment.</p>` },
     { id: 'tags', q: 'Can the app tag my cards for me?', a: `
