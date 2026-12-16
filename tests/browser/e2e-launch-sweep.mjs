@@ -92,7 +92,7 @@ for (const width of [320, 375]) for (const ui of ['original', 'modern']) for (co
   const screens = [
     ['today', () => to('#/today', '.today-hero')],
     ['whats-new', async () => { await setup('4.36'); await to('#/today', '.wn'); }],
-    ['today-options', async () => { await setup('999'); await to('#/today', '#optBtn'); await p.click('#optBtn'); await p.waitForSelector('#sheet[open]'); }],
+    ['today-options', async () => { await setup('999'); await to('#/today', '#optBtn, #studyOptsBtn'); await p.click('#optBtn, #studyOptsBtn'); await p.waitForSelector('#sheet[open]'); }],
     ['today-streak', async () => { await to('#/today', '#streakBtn'); await p.click('#streakBtn'); await p.waitForSelector('#sheet[open] h2'); }],
     ['decks', () => to('#/decks', '.deck')],
     ['deck', () => to('#/deck/sample', '.crow')],

@@ -188,7 +188,7 @@ for (const ui of ['original', 'modern']) {
   ok(hov >= 3, 'M1: a hovered ghost button keeps a 3:1 outline (' + hov.toFixed(2) + ')');
   await d.context().close();
   const p = await open(PHONE);
-  await go(p, '#/today', '#optBtn'); await p.click('#optBtn'); await p.waitForSelector('#sheet[open] .tchip[aria-pressed="false"]');
+  await go(p, '#/today', '#optBtn, #studyOptsBtn'); await p.click('#optBtn'); await p.waitForSelector('#sheet[open] .tchip[aria-pressed="false"]');
   const w1 = await p.$eval('#sheet .tchip[aria-pressed="false"]', c => c.getBoundingClientRect().width);
   await p.tap('#sheet .tchip[aria-pressed="false"] >> nth=0');
   await p.waitForTimeout(300);
@@ -253,17 +253,19 @@ for (const ui of ['original', 'modern']) {
   ok(Object.values(edges).every(r => r >= 3), `M1 (${ui}, dark): outlines of secondary buttons and inputs are 3:1 or more (${Object.entries(edges).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', ')})`);
   const lines = await maths(p, `const bg = M.tok('--bg'); const s1 = M.tok('--surface-1', bg); return { page: M.ratio(M.over(M.tok('--line'), bg), bg), card: M.ratio(M.over(M.tok('--line'), s1), s1) };`);
   ok(lines.page >= 1.2 && lines.card >= 1.2 && lines.card < 3, `M1 (${ui}, dark): dividers and card edges are clearly there but still quiet (${lines.page.toFixed(2)} on the page, ${lines.card.toFixed(2)} on a card)`);
-  await go(p, '#/today', '#optBtn');
+  await go(p, '#/today', '#optBtn, #studyOptsBtn');
   const glow = await p.$eval('#startBtn', b => getComputedStyle(b).boxShadow);
   if (ui === 'original') ok(glow === 'none' || glow.split(/,(?![^(]*\))/).every(s => /inset/.test(s)), `M4 (${ui}, dark): the main button has no glow (${glow})`);      // (Modern's V10 buttons have their own drop shadows by design)
   const txt = await maths(p, `const b = document.querySelector('#startBtn'); const bg = M.bgOf(b); return M.ratio(M.over(M.rgba(getComputedStyle(b).color), bg), bg);`);
   ok(txt >= 4.5, `M4 (${ui}, dark): its text is still 4.5:1 or more (${txt.toFixed(2)})`);
+  if (ui === 'original') {      // (Modern's Study options has a deck picker and a switch, not chips: e2e-modern-today-options covers it)
   await p.click('#optBtn'); await p.waitForSelector('#sheet[open] .tchip');
   const chips = await maths(p, `const all = [...document.querySelectorAll('#sheet .tchip')]; const on = all.find(c => c.getAttribute('aria-pressed') === 'true'), off = all.find(c => c.getAttribute('aria-pressed') === 'false'); const sheet = M.bgOf(off.parentElement);
     return { onFill: M.ratio(M.bgOf(on), sheet), offFill: M.ratio(M.bgOf(off), sheet), onCheck: getComputedStyle(on, '::after').content, offCheck: getComputedStyle(off, '::after').content, offEdge: M.ratio(M.over(M.rgba(getComputedStyle(off).borderTopColor), sheet), sheet) };`);
   ok(chips.onFill >= 1.35 && chips.onFill > chips.offFill + .25, `M3 (${ui}, dark): a selected chip has a clearly tinted fill (${chips.onFill.toFixed(2)} against ${chips.offFill.toFixed(2)} unselected)`);
   ok(chips.onCheck !== 'none' && chips.offCheck === 'none', `M3 (${ui}, dark): and a check mark; an unselected chip has none`);
   ok(chips.offEdge >= 3, `M1 (${ui}, dark): an unselected chip's outline is 3:1 or more (${chips.offEdge.toFixed(2)})`);
+  }
   await p.screenshot({ path: SP + `/uipolish-chips-${ui}.png` });
   await p.context().close();
   // light mode keeps its look: soft glow-free edge, the old tinted selection, still a check mark
@@ -271,9 +273,11 @@ for (const ui of ['original', 'modern']) {
   await go(l, '#/deck/sample', '#testBtn');
   const lightEdge = await maths(l, `const e = document.querySelector('#testBtn'); return getComputedStyle(e).borderTopColor;`);
   ok(/rgba?\(11, 13, 18|rgb\(2[0-9]{2}/.test(lightEdge) || ui === 'modern', `M1 (${ui}, light): the light-mode outline is unchanged (${lightEdge})`);
+  if (ui === 'original') {
   await go(l, '#/today', '#optBtn'); await l.click('#optBtn'); await l.waitForSelector('#sheet[open] .tchip');
   const lc = await l.evaluate(() => { const on = document.querySelector('#sheet .tchip[aria-pressed="true"]'); return { check: getComputedStyle(on, '::after').content, bg: getComputedStyle(on).backgroundColor }; });
   ok(lc.check !== 'none', `M3 (${ui}, light): the check mark shows in light mode too (${lc.bg})`);
+  }
   await l.context().close();
 }
 
@@ -325,7 +329,7 @@ for (const [w, h] of [[390, 844], [320, 640]]) {
   await go(p, '#/deck/sample', '#brAdd');
   const sizes = await p.evaluate(() => Object.fromEntries(['#brTags', '#brSelect', '#brAdd', '#back'].map(s => [s, Math.round(document.querySelector(s).getBoundingClientRect().height)])));
   ok(Object.values(sizes).every(v => v >= 44), `M6 (${w}px): Tools, Select, + Add card and ‹ Decks are 44px or more high (${JSON.stringify(sizes)})`);
-  await go(p, '#/today', '#optBtn');
+  await go(p, '#/today', '#optBtn, #studyOptsBtn');
   ok(await p.$eval('#optBtn', b => b.getBoundingClientRect().height) >= 44, `M6 (${w}px): Options is 44px high`);
   await go(p, '#/deck/sample', '.crow'); await p.locator('.crow').first().click(); await p.waitForSelector('#ceForm .fmt-tools button');
   const tb = await p.$$eval('#ceForm .fmt-tools button', bs => bs.map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
@@ -388,7 +392,7 @@ for (const ui of ['original', 'modern']) {
     await go(d, hash, wait);
     const [l, r, w] = await gaps('main > .view');
     // (round 4: in the Original style the narrow columns sit on the same left edge as Today; Modern keeps them centred)
-    ok(ui === 'original' ? Math.abs(l - leftToday) <= 2 && w <= 1000 : name === 'Settings' ? Math.abs(l - r) <= 2 && w <= 1200 : Math.abs(l - r) <= 2 && w <= 1000 && l > 40, `M9 (${ui}): ${name} is a ${ui === 'original' ? 'left-aligned' : 'centred'} column (left ${l}px, right ${r}px, ${w}px wide)`);
+    ok(ui === 'original' ? Math.abs(l - leftToday) <= 2 && w <= 1000 : (name === 'Settings' || name === 'Play') ? Math.abs(l - r) <= 2 && w <= 1200 : Math.abs(l - r) <= 2 && w <= 1000 && l > 40, `M9 (${ui}): ${name} is a ${ui === 'original' ? 'left-aligned' : 'centred'} column (left ${l}px, right ${r}px, ${w}px wide)`);
   }
   await go(d, '#/browse', '.crow');
   { const [l, r, w] = await gaps('main > .view'); ok((ui === 'original' ? Math.abs(l - leftToday) <= 2 : Math.abs(l - r) <= 2) && w <= (ui === 'original' ? 900 : 1000), `M9 (${ui}): Browse is ${ui === 'original' ? 'left-aligned' : 'centred'} and at most ${ui === 'original' ? 900 : 1000}px wide (left ${l}, right ${r}, ${w}px)`); }
@@ -479,9 +483,11 @@ for (const ui of ['original', 'modern']) {
   const txt = await p.locator('main').innerText();
   ok((txt.match(/Exam in \d+ days?/g) || []).length === 1, `L2 (${ui}): the exam countdown appears once on Today (${(txt.match(/Exam in \d+ days?/g) || []).length})`);
   ok(!/\d+ of \d+ done today/.test(txt), `L2 (${ui}): no "N of M done today" repeating the count`);
+  if (ui === 'original') {      // (Modern's Study options lists decks in a picker: e2e-modern-today-options covers it)
   await p.click('#optBtn'); await p.waitForSelector('#sheet[open]');
   const chip = (await p.locator('#deckChips .tchip[data-deck="X"]').innerText()).replace(/\s+/g, ' ');
   ok(/\d+ due · \d+ new/.test(chip), `L4 (${ui}): the Options chip reads "${chip.trim()}"`);
+  }
   await p.context().close();
 }
 

@@ -41,7 +41,7 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
   const p = await open(vp, mobile, theme);
 
   // ---------- the + button ----------
-  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn');
+  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn');
   if (mobile) {
     const box = await p.locator('#addBtn').boundingBox();
     ok(await visible(p, '#addBtn') && Math.round(box.width) === 44 && Math.round(box.height) === 44 && await p.getAttribute('#addBtn', 'aria-label') === 'Add cards', `${T}: Today has a 44x44 "+" named "Add cards"`);
@@ -50,7 +50,7 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
     ok(await visible(p, '#addBtn'), `${T}: Decks has the "+"`);
     await p.goto(APP + '#/settings'); await p.waitForSelector('#playCounts');
     ok(!(await visible(p, '#addBtn')), `${T}: Settings does not`);
-    await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn');
+    await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn');
     // the deck used last: Chemistry
     await p.evaluate(() => localStorage.setItem('study-sprint-import-last', 'chem'));
     await p.click('#addBtn'); await p.waitForSelector('#acForm');
@@ -163,7 +163,7 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
   await shared(false);
 
   // one home per action
-  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn'); await p.click('#optBtn'); await p.click('#customBtn'); await p.waitForSelector('#csPostBtn');
+  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn'); await p.click('#optBtn, #studyOptsBtn'); await p.click('#customBtn'); await p.waitForSelector('#csPostBtn');
   ok(!(await p.$('#csTagBtn')) && !/By tag or question ID/.test(await p.textContent('#sheet')), `${T}: Custom study has no "By tag or question ID"`);
   await closeSheet(p);
   await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#deckMore, .dw-side'); const modernDeck = await p.evaluate(() => document.documentElement.dataset.ui === 'modern'); if (!modernDeck) await p.click('#deckMore');      // (Modern has no ⋯ menu: its Organise panel is always open)

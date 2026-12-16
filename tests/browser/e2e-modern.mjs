@@ -303,7 +303,7 @@ const SCENES = [
   { n: 'focus-exam', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.exam-row'); await focusRing(p, '.exams a, .exams button', 'an exam row'); } },
   { n: 'done', data: 'done', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('.th-done'); } },
   { n: 'today-sheet', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#addExamBtn'); await p.click('#addExamBtn'); await p.waitForSelector('dialog[open]'); }, after: p => p.keyboard.press('Escape') },
-  { n: 'options', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#optBtn'); await p.click('#optBtn'); await p.waitForSelector('dialog[open]'); }, after: p => p.keyboard.press('Escape') },
+  { n: 'options', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn'); await p.click('#optBtn, #studyOptsBtn'); await p.waitForSelector('dialog[open]'); }, after: p => p.keyboard.press('Escape') },
   { n: 'streak', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#streakBtn'); await p.click('#streakBtn'); await p.waitForSelector('dialog[open]'); }, after: p => p.keyboard.press('Escape') },
   { n: 'review-front', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#startBtn'); await p.click('#startBtn'); await p.waitForSelector('#flash'); await p.waitForTimeout(250); }, after: p => p.goto(URL + '#/today') },
   { n: 'review', run: async p => { await p.goto(URL + '#/today'); await p.waitForSelector('#startBtn'); await p.click('#startBtn'); await p.waitForSelector('#flash'); await flip(p); await p.waitForTimeout(250); }, after: p => p.goto(URL + '#/today') },

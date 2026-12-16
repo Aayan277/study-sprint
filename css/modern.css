@@ -1753,7 +1753,7 @@ html[data-ui="modern"] dialog#sheet.sheet .cs-opt .btn.primary{background:linear
   box-shadow:0 2px 3px rgb(0 0 0 / .133),inset 0 1px 0 rgb(255 255 255 / .03)}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] dialog#sheet.sheet .cs-opt .btn.primary:not(:disabled):hover{background:var(--surface-3);border-color:var(--line-strong);color:var(--text);box-shadow:0 2px 3px rgb(0 0 0 / .133),inset 0 1px 0 rgb(255 255 255 / .03)}}
 html[data-ui="modern"] dialog#sheet.sheet .cs-opt .btn.primary:disabled{background:none;box-shadow:none;border-style:dashed;border-color:var(--line-strong);color:var(--text-2);opacity:1;cursor:default}
-html[data-ui="modern"] dialog#sheet.sheet .cs-opt .btn.primary:disabled:hover{background:none}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] dialog#sheet.sheet .cs-opt .btn.primary:disabled:hover{background:none}}
 html[data-ui="modern"] dialog#sheet.sheet .cs-opt:last-of-type{padding-bottom:0}
 
 /* Image occlusion: Original keeps 18rem free under the picture so a short body does not jump; the body scrolls here, so it takes what the picture needs */
