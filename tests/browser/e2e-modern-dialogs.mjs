@@ -236,17 +236,54 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
 // ---------------------------------------------------------------- Study options, Custom study, Practice test
 {
   const p = await open(1280, 720);
-  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn'); await p.click('#optBtn'); await p.waitForSelector('#sheet[open] #optDone');
+  await p.goto(APP + '#/today'); await p.waitForSelector('#studyOptsBtn'); await p.click('#studyOptsBtn'); await p.waitForSelector('#sheet[open] #optDone');
   let g = await p.evaluate(() => { const d = document.getElementById('sheet'), r = d.getBoundingClientRect(); return { w: r.width, b: r.bottom, gap: d.querySelector('.sheet-foot').getBoundingClientRect().top - d.querySelector('.sheet-in > .section:last-of-type, .sheet-in > :last-child').getBoundingClientRect().bottom }; });
-  ok(Math.round(g.w) === 520 && g.b <= 720 && g.gap < 40, `Study options keeps its 520px width and has no big empty gap (${Math.round(g.gap)}px)`);
+  ok(Math.round(g.w) === 460 && g.b <= 720 && g.gap < 40, `Study options keeps its 460px width and has no big empty gap (${Math.round(g.gap)}px)`);
   await p.click('#customBtn'); await p.waitForSelector('#sheet .cs-opt');
   const btns = await p.$$eval('#sheet .cs-opt .btn, #sheet .cs-opt .stepper button', els => els.map(e => Math.round(e.getBoundingClientRect().height)));
   ok(btns.length >= 3 && btns.every(h => h >= 44), `Custom study: every section action is 44px (${btns})`);
   ok(await p.$$eval('#sheet .cs-opt .btn:disabled', els => els.length) >= 1, 'Custom study keeps its disabled states');
+  ok(await p.$$eval('#sheet .cs-opt .btn.primary', els => els.every(e => getComputedStyle(e).color !== 'rgb(255, 255, 255)')), 'Custom study: the section actions are quiet outlined buttons, not solid primaries');
+  ok(await p.$$eval('#sheet .cs-opt .btn:disabled', els => els.every(e => getComputedStyle(e).backgroundImage === 'none')), 'Custom study: an unavailable action is flat and muted, with no gradient');
+  ok(await p.$eval('#sheet .sheet-foot #csDone', e => !!e), 'Custom study has the standard footer with Done');
+  await p.evaluate(() => document.getElementById('sheet').close());
+  // item 13: the Study options list scrolls inside itself and Custom study stays above the footer
+  await p.goto(APP + '#/today'); await p.waitForSelector('#studyOptsBtn'); await p.click('#studyOptsBtn'); await p.waitForSelector('#deckPick'); await p.click('#deckPick'); await p.waitForTimeout(300);
+  const dd = await p.evaluate(() => { const d = document.getElementById('sheet'); return { row: document.getElementById('customBtn').getBoundingClientRect().bottom, foot: d.querySelector('.sheet-foot').getBoundingClientRect().top, b: d.getBoundingClientRect().bottom }; });
+  ok(dd.row <= dd.foot && dd.b <= 720, `Study options with the list open at 720 high: Custom study stays visible above the footer (${Math.round(dd.row)} to ${Math.round(dd.foot)})`);
+  await p.evaluate(() => document.getElementById('sheet').close());
+  await p.goto(APP + '#/today'); await p.click('#studyOptsBtn'); await p.waitForSelector('#customBtn'); await p.click('#customBtn'); await p.waitForSelector('#sheet .cs-opt');
   await p.evaluate(() => document.getElementById('sheet').close());
   await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#testBtn'); await p.click('#testBtn'); await p.waitForSelector('#ptForm');
   const pt = await p.evaluate(() => { const d = document.getElementById('sheet'), r = d.getBoundingClientRect(); return { w: r.width, b: r.bottom, foot: d.querySelector('.sheet-foot').getBoundingClientRect().bottom }; });
   ok(Math.round(pt.w) === 560 && pt.b <= 720 && pt.foot <= 720, 'Practice test keeps its 560px width, with Start in view at 720 high');
+  await p.context().close();
+}
+
+// ---------------------------------------------------------------- Add card is one editor, from the + menu and from the deck page; Decks rows (one-line names, 44px chevron, same slot for the empty row's menu)
+{
+  const sizes = [];
+  for (const [w, h] of [[1440, 900], [1280, 720]]) {
+    const p = await open(w, h);
+    await p.goto(APP + '#/decks'); await p.waitForSelector('.side-add'); await p.click('.side-add'); await p.click('#addMenu [data-add=card]'); await p.waitForSelector('#acForm'); await p.waitForTimeout(300);
+    const a = await p.evaluate(() => { const r = document.getElementById('sheet').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    await p.evaluate(() => document.getElementById('sheet').close());
+    await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#brAdd'); await p.click('#brAdd'); await p.waitForSelector('#acForm'); await p.waitForTimeout(300);
+    const b = await p.evaluate(() => { const r = document.getElementById('sheet').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    ok(a.join('x') === b.join('x'), `${w}x${h}: Add card is the same size from the + menu (${a.join('x')}) and from the deck page (${b.join('x')})`);
+    sizes.push(a[0]);
+    await p.context().close();
+  }
+  const p = await open(1440, 900);
+  await p.goto(APP + '#/decks'); await p.waitForSelector('.md-row'); await p.waitForTimeout(300);
+  await p.evaluate(async () => { const db = await import('./js/db.js'); await db.addDeckWithCards({ id: 'longname', name: 'Introduction to the Neurodevelopmental Disorders of Early Childhood and Adolescence and Their Treatment', color: '#F76B15', created: 400 }, [{ id: 'l0', deckId: 'longname', front: 'q', back: 'a', tags: [], created: 1 }]); });
+  await p.reload(); await p.waitForSelector('.md-row'); await p.waitForTimeout(300);
+  const rows = await p.$$eval('.md-row', els => els.filter(e => e.offsetHeight).map(e => ({ h: Math.round(e.getBoundingClientRect().height), one: (t => !t || t.getBoundingClientRect().height < 30)(e.querySelector('.md-title')), title: e.querySelector('.md-name')?.title || '' })));
+  ok(rows.every(r => r.h <= 68) && rows.every(r => r.one) && rows.some(r => r.title.length > 60), `Decks: every row is one line and at most 68px, long names keep a title tooltip (${rows.map(r => r.h)})`);
+  const tw = await p.$eval('.md-tw', e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+  ok(tw[0] >= 44 && tw[1] >= 44, `Decks: the subdeck toggle is a 44px target (${tw})`);
+  const mx = await p.$$eval('.md-row', els => els.filter(e => e.offsetHeight).map(e => Math.round(e.querySelector('.md-ib[data-edit]').getBoundingClientRect().x)));
+  ok(new Set(mx).size === 1, `Decks: the more button is in the same column on every row, empty deck included (${[...new Set(mx)]})`);
   await p.context().close();
 }
 
@@ -260,7 +297,8 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
   ok(Math.abs(a.w - b.w) < 1 && Math.abs(a.x - b.x) < 1, `the Import panel keeps its width (${Math.round(a.w)} to ${Math.round(b.w)}px)`);
   ok(Math.abs(left.x - left2.x) < 1 && Math.abs(left.w - left2.w) < 1 && Math.abs(left.y - left2.y) < 1, 'the editor does not move when the preview appears');
   const pv = await box(p, '#preview'), rows = await p.$$eval('#plist .prow', els => els.map(e => e.getBoundingClientRect().bottom)), bar = await box(p, '#savebar');
-  ok(Math.abs(pv.y - left2.y) < 30, `the preview starts level with the first field (${Math.round(pv.y - left2.y)}px)`);
+  const h1y = await p.$eval('main[data-route="import"] h1', e => e.getBoundingClientRect().y);
+  ok(Math.abs(pv.y - h1y) < 6 && await p.$eval('main[data-route="import"] h1', e => e.textContent.trim()) === 'Import cards', `the preview heading is on the title line (${Math.round(pv.y - h1y)}px) and the title says Import cards`);
   ok(rows.length === 2 && bar.y - rows[1] < 90, `the Add button follows the two cards closely (${Math.round(bar.y - rows[1])}px below)`);
   ok(Math.abs(bar.x - pv.x) < 2, 'the button is aligned with the preview column');
   ok(await p.evaluate(() => !!document.querySelector('#preview > #savebar')) && await p.isVisible('#savebar'), 'the savebar is inside the preview and visible');

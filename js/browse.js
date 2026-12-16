@@ -117,6 +117,19 @@ export async function mountBrowser(box, { deckId, onChange = () => {}, filter, d
     </div>
     <p class="note br-hint" id="brHint" hidden></p></div>`;
 
+  // Modern: Add card has the plus icon (as in the page header of a deck), and in All cards Tools, Select and Add card sit in the search row, not
+  // alone in a band above it. The same buttons move (same ids, same handlers), so nothing else changes.
+  if (document.documentElement.dataset.ui === 'modern') {
+    const add = $('brAdd');
+    add.innerHTML = `${icon('plus')} Add card`;
+    add.setAttribute('aria-label', 'Add card');
+    if (!deckId) {
+      const head = box.querySelector('.br-head');
+      $('brQuery').closest('.br-controls').append($('brTags'), $('brSelect'), add);
+      head.remove();
+    }
+  }
+
   // Which deck a row is in: the full path in All cards; on a deck's page, the subdeck below it (if any).
   const where = card => {
     if (!deckId) return deckPath(decks, card.deckId);

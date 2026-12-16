@@ -135,13 +135,13 @@ export async function renderToday(el) {
           <h2 class="th-big">${tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
           <div class="th-done">
             <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
-            <div class="mt-hero-acts"><button class="btn ghost th-extra" type="button" id="customLink">Custom study</button>${optsBtn}</div></div>`;
+            <div class="mt-hero-acts"><button class="btn primary big th-extra" type="button" id="customLink">Custom study</button>${optsBtn}</div></div>`;
       const progress = `
         <section class="card mt-progress" aria-labelledby="mtProgT">
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
           <div class="mt-prog-main">
             ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${Math.round(tr.frac * 100)}%</b>`)}
-            <div class="mt-prog-text">${tr.state === 'nothing' ? '' : `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>`}</div>
+            <div class="mt-prog-text"><b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b></div>
           </div>
           <button type="button" class="mt-week-btn" id="streakBtn" aria-haspopup="dialog" aria-label="${streak.days} day streak. Open streak details">${weekDotsHTML(streak.week)}</button>
         </section>`;
@@ -634,7 +634,9 @@ export async function renderToday(el) {
         <b>Cards I forgot today</b>
         <button class="btn primary small" type="button" id="csForgotBtn" ${forgot.queue.length ? '' : 'disabled'}>${forgot.queue.length ? `Review ${plural(forgot.queue.length, 'card')}` : 'None today'}</button>
       </div>
+      ${modern ? '<div class="sheet-actions"><button class="btn primary" type="button" id="csDone">Done</button></div>' : ''}
       `);
+    $('csDone')?.addEventListener('click', closeSheet);      // (Modern: the standard footer; the sections above keep their own buttons)
 
     const drawAhead = () => {
       const n = customQueue('ahead', data, cards, days).queue.length;
