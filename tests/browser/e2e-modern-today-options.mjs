@@ -210,12 +210,77 @@ const A = { id: 'a', name: 'Alpha', course: 'ALP 1', n: 4, due: 2 };
   await p.context().close();
 }
 
+// ---------------------------------------------------------------- the filter is named in the hero (#117 follow-up)
+{
+  const scopeOf = p => p.evaluate(() => ({ scope: document.querySelector('.mt-hero .mt-scope')?.textContent.trim() || '', title: document.querySelector('.mt-hero .mt-scope')?.title || '', h: document.querySelector('.mt-hero .th-big').textContent.trim() }));
+  const decks3 = [A, { id: 'b', name: 'Beta', n: 3, due: 0 }, { id: 'c', name: 'Gamma', n: 3, due: 0 }];
+  // filtered zero while another deck has work: scoped wording, Show all in the hero, no completed claim
+  let p = await fresh(1440, 900, 'modern', decks3, { chosen: ['b'] });
+  await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero');
+  let sc = await scopeOf(p);
+  ok(sc.scope === 'Beta' && sc.title === 'Beta' && sc.h === 'Nothing due in this deck', `one deck, zero due: "${sc.h}" with "${sc.scope}" beside Study queue`);
+  ok(!(await p.textContent('.mt-hero')).match(/Nothing due today|All done for today/) && !(await p.$('.filtered')), 'the hero makes no completed claim and the old note below is gone');
+  ok(await p.$eval('.mt-hero #allDecksBtn', e => e.textContent.trim() === 'Show all' && e.getAttribute('aria-label') === 'Show all decks') && (await box(p, '#allDecksBtn')).h >= 44, 'Show all is in the hero, labelled, 44px');
+  ok(await visible(p, '#studyOptsBtn') && await visible(p, '#customLink'), 'Study options and Custom study stay reachable');
+  ok(await p.$$eval('.mt-allscope', e => e.map(x => x.textContent.trim()).join()) === 'All decks,All decks', 'the deck table and the forecast are labelled "All decks"');
+  ok(await p.$eval('.mt-row:has([href="#/deck/a"]) .md-chip.due b', e => e.textContent) === '2', 'the table still counts the other deck (2 due)');
+  ok(await p.evaluate(() => { const g = e => getComputedStyle(document.querySelector(e)); return g('#customLink').backgroundColor === g('#studyOptsBtn').backgroundColor; }), 'filtered: Custom study has no extra emphasis');
+  await p.click('#allDecksBtn'); await p.waitForSelector('#startBtn');
+  sc = await scopeOf(p);
+  ok(sc.scope === '' && /2 cards to study/.test(sc.h) && (await setting(p, 'reviewDecks')).length === 0, 'Show all restores the counts (2 cards to study) and clears the filter');
+  ok(!(await p.$('#allDecksBtn')) && !(await p.$('.mt-allscope')) && await visible(p, '#studyOptsBtn'), 'unfiltered: no Show all, no All decks labels, Study options stays');
+  await p.context().close();
+  // one deck with work
+  p = await fresh(1440, 900, 'modern', decks3, { chosen: ['a'] });
+  await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero #startBtn');
+  sc = await scopeOf(p);
+  ok(sc.scope === 'Alpha' && /2 cards to study/.test(sc.h) && await visible(p, '#allDecksBtn'), 'one deck with work: the name beside Study queue, the count, Show all');
+  ok(await p.$eval('#startBtn', e => e.getBoundingClientRect().top) - await p.$eval('#allDecksBtn', e => e.getBoundingClientRect().top) < 90, 'Show all sits with the buttons');
+  await p.context().close();
+  // several decks
+  p = await fresh(1440, 900, 'modern', decks3, { chosen: ['b', 'c'] });
+  await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero');
+  sc = await scopeOf(p);
+  ok(sc.scope === '2 decks selected' && sc.title === 'Beta, Gamma' && sc.h === 'Nothing due in selected decks', `several: "${sc.h}" with "${sc.scope}" (title "${sc.title}")`);
+  await p.context().close();
+  // a long name: ellipsis, title, nothing sideways, at both sizes
+  const long = 'Introduction to Comparative Neuroanatomy and the Evolution of the Vertebrate Central Nervous System, Part Two: Advanced Topics';
+  for (const [w, h] of [[1440, 900], [1280, 720], [390, 844]]) {
+    p = await fresh(w, h, 'modern', [A, { id: 'b', name: long, n: 3, due: 0 }], { chosen: ['b'] });
+    await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero');
+    sc = await scopeOf(p);
+    const sb = await box(p, '.mt-hero .mt-scope'), hb = await box(p, '.mt-hero');
+    ok(sc.title === long && await p.$eval('.mt-hero .mt-scope', e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis') && sb.r <= hb.r && sb.h < 40, `${w}px: a long name is cut with an ellipsis and a title (${Math.round(sb.w)}px wide)`);
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: no sideways scroll with a long name`);
+    await p.context().close();
+  }
+  // contrast of the hero scope parts in every skin, dark and light (white on the lightest hero colour, with the light pill laid over it)
+  p = await fresh(1440, 900, 'modern', decks3, { chosen: ['b'] });
+  await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero');
+  const lum = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const worst = [];
+  for (const skin of ['violet', 'ocean', 'forest', 'ember', 'rose']) for (const mode of ['dark', 'light']) {
+    const stops = await p.evaluate(({ skin, mode }) => { const r = document.documentElement; r.dataset.skin = skin; r.dataset.theme = mode; return (getComputedStyle(r).getPropertyValue('--hero').match(/#[0-9a-f]{6}/gi) || []); }, { skin, mode });
+    for (const hex of stops) {
+      const base = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+      const lit = base.map(v => v + (255 - v) * .22);                // the most the Custom study fill adds
+      const L = lum(lit), cr = 1.05 / (L + .05);
+      if (cr < 4.5) worst.push(`${skin} ${mode} ${hex} ${cr.toFixed(2)}`);
+    }
+    if (!stops.length) worst.push(`${skin} ${mode}: no hero colours found`);
+  }
+  ok(worst.length === 0, 'hero scope pill, Show all and Custom study keep 4.5:1 white text in all 5 skins, dark and light' + (worst.length ? ': ' + worst.slice(0, 4).join(' | ') : ''));
+  await p.context().close();
+}
+
 // ---------------------------------------------------------------- all caught up
 {
   const p = await fresh(1440, 900, 'modern', [{ ...A, due: 0 }, { id: 'b', name: 'Beta', n: 3, due: 0 }]);
   await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero');
   ok(/All done|Nothing due/.test(await p.textContent('.mt-hero .th-big')) && !(await p.$('#startBtn')), 'caught up: no Start');
   ok(/Next due in/.test(await p.textContent('.mt-hero .th-done p')), 'caught up: the next due time is shown');
+  ok(!(await p.$('.mt-scope')) && !(await p.$('#allDecksBtn')) && !(await p.$('.mt-allscope')) && /^(All done for today|Nothing due today)$/.test((await p.textContent('.mt-hero .th-big')).trim()), 'caught up on all decks: the plain wording, no scope, no Show all');
+  ok(await p.evaluate(() => { const g = e => getComputedStyle(document.querySelector(e)); const a = g('#customLink'), b = g('#studyOptsBtn'); return a.backgroundColor !== b.backgroundColor && a.borderColor !== b.borderColor; }), 'caught up: Custom study has slightly more emphasis than Study options');
   await p.click('#customLink'); await p.waitForSelector('#sheet[open] #csNewBtn');
   ok(!(await p.$('#deckPick')) && (await p.textContent('#sheetTitle')) === 'Custom study', 'Custom study opens directly (not Study options first)');
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('sheet').open);

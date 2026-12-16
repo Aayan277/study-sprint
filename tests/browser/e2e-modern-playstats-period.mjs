@@ -88,6 +88,7 @@ ok((await page.$$eval('.period-btn', bs => bs.every(b => b.getBoundingClientRect
 ok(/^3 of 5 remembered · 30 days/.test(await ret()), '30 days: the answer at the 30-day start counts, the one a millisecond earlier does not: ' + await ret());
 await press(7);
 ok(/^2 of 3 remembered · 7 days/.test(await ret()), '7 days: today and the first second of day 7 only: ' + await ret());
+ok(await page.textContent('.rs-card .rs-periods') === '7 / 30 / 90 days' && await page.textContent('#rsTitle') === 'Retention vs target', '7 days: the fixed comparison is titled as covering 7 / 30 / 90 days, not "last 90 days"');
 ok((await perDayTotal()).includes('in 7 days') && await page.locator('#perDay .col').count() === 7, '7 days: per-day chart has 7 bars and says 7 days: ' + await perDayTotal());
 ok((await page.textContent('#btnTitle')).includes('7 days') && (await page.textContent('section:has(#hours) h2')).includes('7 days'), '7 days: answer buttons and time of day are relabelled');
 await press(90);
@@ -101,6 +102,7 @@ ok(/Reviews: Again 2, Hard 0, Good 3/.test(await btnN()), '30 days: rating distr
 // retention vs target keeps its own three labelled periods
 await page.waitForSelector('#retSplit .rs-group');
 ok(await page.locator('#retSplit .rs-group').count() === 3, 'Retention vs target keeps its own 7 / 30 / 90 comparison');
+ok(await page.textContent('.rs-card .rs-periods') === '7 / 30 / 90 days' && await page.textContent('#rsTitle') === 'Retention vs target', 'the comparison title says it covers 7 / 30 / 90 days');
 ok(await page.locator('.cal-card').count() === 1 && await page.locator('#forecast .col').count() === 7, 'calendar and the 7-day forecast stay as they are');
 // keyboard: arrows move between the buttons, Enter/Space presses
 await page.focus('.period-btn[data-period="30"]'); await page.keyboard.press('ArrowRight');
