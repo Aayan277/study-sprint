@@ -281,7 +281,8 @@ function initAddMenu() {
     if (menu) return;
     menu = document.createElement('div');
     menu.className = 'add-menu'; menu.id = 'addMenu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Add');
-    menu.innerHTML = ADD_ITEMS.map(([k, ic, label]) => `<button type="button" role="menuitem" tabindex="-1" data-add="${k}">${icon(ic)}<span>${label}</span></button>`).join('');
+    const modernUi = document.documentElement.dataset.ui === 'modern';
+    menu.innerHTML = ADD_ITEMS.map(([k, ic, label]) => `<button type="button" role="menuitem" tabindex="-1" data-add="${k}">${icon(modernUi && k === 'deck' ? 'folderPlus' : ic)}<span>${label}</span></button>`).join('');
     document.body.append(menu);
     const r = btn.getBoundingClientRect();
     menu.style.top = Math.round(r.bottom + 8) + 'px';

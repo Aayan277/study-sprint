@@ -91,7 +91,7 @@ export async function renderImport(el, arg) {
   const choices = [...all.filter(d => d.id === last), ...all.filter(d => d.id !== last)];
   el.innerHTML = `
     <button class="back" type="button" id="back">‹ ${decks.some(d => d.id === deckId) ? 'Deck' : 'Decks'}</button>
-    <div class="screen-head"><div><h1>Add cards</h1></div></div>
+    <div class="screen-head"><div><h1>${document.documentElement.dataset.ui === 'modern' ? 'Import cards' : 'Add cards'}</h1></div></div>
 
     <section class="section" id="deckSection">
       <label class="field"><span>Add to deck</span>
