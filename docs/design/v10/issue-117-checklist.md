@@ -55,15 +55,15 @@ Every item in [issue #117](https://github.com/Aayan277/study-sprint/issues/117),
 - [ ] Play minor: the stray rule above No time limit, and the spacing around Streak.
 
 ## Batch 3C: Codex's follow-up comment (2026-12-16, live Vercel review)
-- [ ] Today deck filter: deck name or "N decks selected" beside Study queue. Scoped wording when nothing is due ("Nothing due in this deck" / "in selected decks"). Show all moves into the hero. Study options stay reachable. Deck table and forecast scope labelled. Queue logic unchanged. Tested with one deck, several decks, a long name, filtered-zero-but-work-elsewhere, all caught up, and Show all. (branch claude/v10-117-codex2)
-- [ ] Caught up: Custom study gets slightly more emphasis than Study options. (codex2, overlaps audit gap 7)
-- [ ] One Add card editor at every entry point: sized by dialog identity, not by route (at present 520×702 from the + menu vs 700×672 from the deck page, with 23px overflow at 1280×720). Compared from Today, Decks, the deck page and Browse at both sizes. (audit2-fixes, with gap 2)
-- [ ] Stats "Retention vs target" title says it compares 7/30/90 days. (codex2)
-- [ ] Play Lightning: no empty area beside Flash, and stronger selected states. (codex2)
-- [ ] Edit deck footer stays reachable while the form scrolls. (audit2-fixes)
+- [x] Today deck filter: deck name or "N decks selected" beside Study queue. Scoped wording when nothing is due ("Nothing due in this deck" / "in selected decks"). Show all moves into the hero. Study options stay reachable. Deck table and forecast scope labelled. Queue logic unchanged. Tested with one deck, several decks, a long name, filtered-zero-but-work-elsewhere, all caught up, and Show all. (branch claude/v10-117-codex2)
+- [x] Caught up: Custom study gets slightly more emphasis than Study options. (codex2, overlaps audit gap 7)
+- [x] One Add card editor at every entry point: sized by dialog identity, not by route (at present 520×702 from the + menu vs 700×672 from the deck page, with 23px overflow at 1280×720). Compared from Today, Decks, the deck page and Browse at both sizes. (audit2-fixes, with gap 2)
+- [x] Stats "Retention vs target" title says it compares 7/30/90 days. (codex2)
+- [x] Play Lightning: no empty area beside Flash, and stronger selected states. (codex2)
+- [x] Edit deck footer stays reachable while the form scrolls. (audit2-fixes)
 
 ## Final pass (Opus, after merging everything; audit part 2 covers Decks, Import, the + menu and dialogs)
-- [ ] Full browser suite once. Every failure classified. Earlier load timeouts still to clear: play, review-modern, sounds, statsedit, uipolish, e2e-modern, front-style.
+- [x] Full browser suite once (2026-12-15, int d4ff0e1). Every failure classified: 8 also fail on main (adv, cloze, format, math, math2, practicetest, readcards, trash). The leftover timeouts are now passing. addprac, uipolish, launch-sweep and e2e-modern were fixed (they used Original's #optBtn, plus one hover rule and V10 Play's width). npm test: realdata "base rate" (accepted), plus 2 sync "days off" tests that fail only between 23:00 and midnight local time (the dayKeys helper uses 24h steps across the DST change; this is a test bug, they also fail on older commits). Earlier load timeouts still to clear: play, review-modern, sounds, statsedit, uipolish, e2e-modern, front-style.
 - [ ] Batch 1A follow-ups: npm test, the Original review/finish pixel-diff, Finish actions visible at 1280×720, and the light/long/question review shots compared with V10.
 - [ ] Every Modern screen, menu, dialog and empty state checked in dark and light at 1440 and 1280×720, against V10's design language. Gaps fixed or listed.
 - [ ] Original screenshots unchanged.
