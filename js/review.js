@@ -159,6 +159,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
     stats: { reviewed: 0, again: 0, spent: 0, started: Date.now() },
     undo: [],
     answered: new Set(), leeches: [],      // cards answered and leeches caught this session (for the finish screen), kept in step with Undo
+    outcomes: new Map(),                   // card id → every rating given this session, even if the card was suspended or buried later (the finish screen's Remembered / Difficult / Forgotten), kept in step with Undo
     grades: new Map(),                     // card id → the ratings given this session, kept in step with Undo ("Retry difficult cards" on the finish screen)
     version: db.scheduleVersion()
   };
@@ -831,6 +832,7 @@ async function answer(el, rating) {
     if (requeued) addWaiting(R.waiting, { card: item.card, kind: 'learn', due: next.due });
     // Forgotten too many times? It becomes a leech: tagged, and suspended unless Settings says tag only.
     let cardBefore = null, leeched = false, dropped = false;
+    const answeredBefore = R.answered.has(id), outcomesBefore = R.outcomes.has(id) ? [...R.outcomes.get(id)] : null;      // (a suspended leech drops earlier Undo records: Undo puts the counters back as they were)
     const gradesBefore = R.grades.has(id) ? [...R.grades.get(id)] : null;      // (a suspended leech drops the card from the session, grades included: Undo puts them back as they were)
     if (next.lapses > (prev?.lapses || 0) && isNewLeechCounted(prev?.lapses || 0, next.lapses, await db.getCardLogs(id), R.leech.threshold)) {
       cardBefore = item.card;
@@ -843,8 +845,9 @@ async function answer(el, rating) {
       toast(leech.suspended ? 'Leech: suspended. You can fix it at the end of the session.' : 'Leech: tagged “leech”. You can fix it at the end of the session.');
     }
     const spent = Math.min(now - R.shownAt, MAX_CARD_MS);
-    R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched, gradesBefore });
+    R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched, gradesBefore, answeredBefore, outcomesBefore });
     R.answered.add(id);
+    R.outcomes.set(id, [...(R.outcomes.get(id) || []), rating]);
     if (!dropped) R.grades.set(id, [...(R.grades.get(id) || []), rating]);      // (a suspended leech is out of the session: nothing to retry)
     if (leeched) R.leeches.push(id);
     R.stats.reviewed++; R.stats.spent += spent;
@@ -874,7 +877,8 @@ async function undo(el) {
     }
     if (R.current && R.current.card.id !== id) R.queue.unshift(R.current);      // (the card just answered can be the current one again: a learning card shown again at once; it is put back below, not twice)
     R.stats.reviewed--; R.stats.spent -= u.spent;
-    if (!R.undo.some(x => x.item.card.id === id)) R.answered.delete(id);      // (a card answered twice stays answered until both are undone)
+    if (!u.answeredBefore) R.answered.delete(id);      // (a card answered twice stays answered until both are undone; an earlier answer stays even if a leech suspension dropped its Undo record)
+    if (u.outcomesBefore?.length) R.outcomes.set(id, [...u.outcomesBefore]); else R.outcomes.delete(id);
     if (u.leeched) { const i = R.leeches.lastIndexOf(id); if (i >= 0) R.leeches.splice(i, 1); }
     if (u.gradesBefore?.length) R.grades.set(id, [...u.gradesBefore]); else R.grades.delete(id);      // exactly as before that answer (a leech suspension had dropped them)
     if (u.again) R.stats.again--;
@@ -1036,9 +1040,9 @@ async function finish(el) {
   // the cards the session will get: a card suspended, buried or deleted since is not counted, and at 0 there is no button.
   const hardAll = [...R.grades].filter(([, g]) => Math.min(...g) <= Rating.Hard).map(([id]) => id);
   const hard = hardAll.length ? customQueue('ids', data, countFor(data, allIds).cards, 3, hardAll, { label: 'Retry difficult cards' }).queue.map(q => q.card.id) : [];
-  // Outcome of each card this session, by its worst rating: forgotten (Again), difficult (Hard), remembered (Good or Easy). A leech that was suspended is out of R.grades: it was forgotten.
-  const worst = [...R.grades.values()].map(g => Math.min(...g));
-  const forgotten = worst.filter(w => w <= Rating.Again).length + R.leeches.filter(id => !R.grades.has(id)).length;
+  // Outcome of each card this session, by its worst rating: forgotten (Again), difficult (Hard), remembered (Good or Easy). Every answer given counts, even if the card was suspended or buried afterwards (R.grades, for the retry, drops it).
+  const worst = [...R.outcomes.values()].map(g => Math.min(...g));
+  const forgotten = worst.filter(w => w <= Rating.Again).length;
   const difficult = worst.filter(w => w === Rating.Hard).length;
   const remembered = worst.filter(w => w > Rating.Hard).length;
   const sessionTime = spent < 60000 ? '&lt;1 min' : `${Math.floor(spent / 60000)}m ${Math.floor((spent % 60000) / 1000)}s`;

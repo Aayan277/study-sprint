@@ -112,10 +112,24 @@ export const hueGap = (x, y) => { const d = Math.abs(lch(x)[2] - lch(y)[2]) % 36
 
 // ---------- derivation ----------
 const BASE = { dark: V10_DARK, oled: { ...V10_DARK, ...OLED }, lightA: LIGHT_A, lightB: LIGHT_B };
+// Hero and "Show answer" surfaces per skin: a deep, calmer tone instead of the accent hue at violet's chroma.
+// hue = OKLCH hue of the surface (Ocean deep navy, Forest dark pine, Ember burnt umber, Rose deep plum); c = chroma multiplier
+// (Forest is the lowest: a big green block shouts). Lightness is kept, so contrast stays as designed. Violet is the reference and is untouched.
+export const HERO_TONE = { ocean: { hue: 248, c: 0.8 }, forest: { hue: 160, c: 0.42 }, ember: { hue: 52, c: 0.62 }, rose: { hue: 350, c: 0.72 } };
+// Surfaces take the tone's hue and reduced chroma; the lettering and edges keep their lightness and take the hue only.
+export const HERO_SURFACE_KEYS = ['heroA','heroB','heroC','heroGlow','heroEdge','flipA','flipB','flipEdge'];
+export const HERO_INK_KEYS = ['heroMeta','eyebrow','bright','brightText','brightShadow','heroSecText','flipText'];
+function retone(v, hue, cMul) { const { a } = parse(v); const [L, C] = lch(v.split('@')[0]); return withAlpha(fromLch(L, C * cMul, hue), a); }
 export function derive(skin, mode) {
   const dh = lch(SKINS[skin])[2] - lch(SKINS.violet)[2];
   const t = { ...BASE[mode] };
-  if (skin !== 'violet') for (const k of ACCENT_KEYS) t[k] = rotate(t[k], dh);
+  if (skin !== 'violet') {
+    for (const k of ACCENT_KEYS) t[k] = rotate(t[k], dh);
+    const h = HERO_TONE[skin];
+    // OLED hero is the flat #292350; light mode's Show answer button is the same dark violet, so every mode gets the tone
+    for (const k of HERO_SURFACE_KEYS) t[k] = retone(BASE[mode][k], h.hue, h.c);
+    for (const k of HERO_INK_KEYS) t[k] = retone(BASE[mode][k], h.hue, 1);
+  }
   return t;
 }
 

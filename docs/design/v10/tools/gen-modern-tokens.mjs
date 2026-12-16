@@ -3,7 +3,7 @@
 // Run from the repo root:  node docs/design/v10/tools/gen-modern-tokens.mjs
 // It replaces what is between the two GENERATED markers in css/modern.css and prints every contrast check it makes.
 import fs from 'node:fs';
-import { palette, parse, ratio, over } from './v10-palette.mjs';
+import { palette, parse, ratio, over, measure } from './v10-palette.mjs';
 
 const SKINS = ['violet', 'ocean', 'forest', 'ember', 'rose'];
 const MODES = { dark: 'dark', oled: 'oled', light: 'lightB' };
@@ -79,6 +79,8 @@ function block(skin, mode) {
     exam: hexOf(t.exam), streak: mode === 'light' ? '#8f5300' : '#ffd197'
   };
   for (const [k, val] of Object.entries(m)) add('--m-' + k, val);
+  // --- the palette's own checks: hero text, CTA, Show answer, rating labels, nav, focus ring and forecast bars (text 4.5:1, UI 3:1)
+  for (const r of measure(t)) if (!r.pass) failures.push(`${skin}/${mode} ${r.label}: ${r.at} = ${r.ratio.toFixed(2)} (< ${r.min})`);
   // --- checks (text 4.5:1, UI 3:1) on every surface the role can sit on
   for (const bg of [t.bg, s1, S.s2, S.s3]) {
     need(`${skin}/${mode} text`, t.text, bg, 4.5); need(`${skin}/${mode} text-2`, t.text2, bg, 4.5); need(`${skin}/${mode} text-3`, t.text3, bg, 4.5);
@@ -112,4 +114,5 @@ const i = css.indexOf(A), j = css.indexOf(B);
 if (i < 0 || j < 0) throw new Error('markers missing in css/modern.css');
 fs.writeFileSync(FILE, css.slice(0, i + A.length) + '\n' + out + css.slice(j));
 console.log(failures.length ? 'CONTRAST FAILURES:\n' + failures.join('\n') : 'all contrast checks pass');
+console.log(`${SKINS.length * 3} skin/mode combinations checked`);
 console.log(`wrote ${15} token blocks`);
