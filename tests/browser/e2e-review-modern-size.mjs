@@ -114,9 +114,15 @@ const visible = (p, sel) => p.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight
   s = await reveal('Short question', 'One\nTwo\nThree');
   layout(s, false, 'three short answer lines');
   s = await reveal('Short question', 'One\nTwo\nThree\nFour');
-  layout(s, true, 'four short answer lines');
+  layout(s, false, 'four short answer lines');
+  s = await reveal('食べる', 'たべる\nverb (ichidan)\nto eat\n例: ご飯を食べる');
+  layout(s, false, 'a short Japanese card with helper lines');
+  s = await reveal('Short question', Array.from({ length: 4 }, (_, i) => `Line ${i + 1}: a longer explanation of the point`).join('\n'));
+  layout(s, true, 'four answer lines with real length (over 120 characters)');
   s = await reveal('First line\nSecond line', 'Answer');
-  layout(s, true, 'a multiline question');
+  layout(s, false, 'a short multiline question');
+  s = await reveal('A first line of a longer question stem\nand a second line that carries on', 'Answer');
+  layout(s, true, 'a multiline question over 60 characters');
   s = await reveal('q'.repeat(130), 'Answer');
   layout(s, false, 'a 130 character question');
   s = await reveal('q'.repeat(131), 'Answer');
