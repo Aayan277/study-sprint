@@ -222,7 +222,9 @@ const A = { id: 'a', name: 'Alpha', course: 'ALP 1', n: 4, due: 2 };
   ok(!(await p.textContent('.mt-hero')).match(/Nothing due today|All done for today/) && !(await p.$('.filtered')), 'the hero makes no completed claim and the old note below is gone');
   ok(await p.$eval('.mt-hero #allDecksBtn', e => e.textContent.trim() === 'Show all' && e.getAttribute('aria-label') === 'Show all decks') && (await box(p, '#allDecksBtn')).h >= 44, 'Show all is in the hero, labelled, 44px');
   ok(await visible(p, '#studyOptsBtn') && await visible(p, '#customLink'), 'Study options and Custom study stay reachable');
-  ok(await p.$$eval('.mt-allscope', e => e.map(x => x.textContent.trim()).join()) === 'All decks,All decks', 'the deck table and the forecast are labelled "All decks"');
+  ok(await p.$$eval('.mt-allscope', e => e.map(x => x.textContent.trim()).join()) === 'All decks' && await p.$eval('.mt-forecast .mt-allscope', e => true) && (await p.textContent('.mt-decks .mt-card-head')).match(/All decks/g).length === 1, 'the forecast is tagged "All decks"; the table header already names it once (its link)');
+  { const sa = await box(p, '#allDecksBtn'), cu = await p.$eval('#customLink', e => e.getBoundingClientRect().left), tx = await p.evaluate(() => { const b = document.querySelector('#allDecksBtn'), r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().left; });
+    ok(sa.h >= 44 && Math.abs(tx - cu) <= 2, `Show all text lines up with the buttons above (${Math.round(tx)} vs ${Math.round(cu)}), target ${Math.round(sa.h)}px tall`); }
   ok(await p.$eval('.mt-row:has([href="#/deck/a"]) .md-chip.due b', e => e.textContent) === '2', 'the table still counts the other deck (2 due)');
   ok(await p.evaluate(() => { const g = e => getComputedStyle(document.querySelector(e)); return g('#customLink').backgroundColor === g('#studyOptsBtn').backgroundColor; }), 'filtered: Custom study has no extra emphasis');
   await p.click('#allDecksBtn'); await p.waitForSelector('#startBtn');

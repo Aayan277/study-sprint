@@ -154,7 +154,7 @@ export async function renderToday(el) {
         </section>`;
       const deckTable = `
         <section class="card mt-decks" aria-labelledby="tdTitle">
-          <div class="mt-card-head"><h2 id="tdTitle">Your decks</h2>${chosen.length ? '<span class="mt-allscope">All decks</span>' : ''}<a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
+          <div class="mt-card-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
           <div class="mt-thead" aria-hidden="true"><span>Deck</span><span>Due</span><span>New</span><span>Mastery</span><span></span></div>
           ${top.map(mDeckRow).join('')}
         </section>`;

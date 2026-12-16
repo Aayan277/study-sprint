@@ -21,7 +21,7 @@ ok(await page.locator('.modes .mode .mode-ico svg').count() === 3, 'each format 
 ok(await page.locator('.pl-panel h2').textContent() === 'Round settings', 'one Round settings panel');
 ok(await page.isVisible('.pl-panel #pDeck') && await page.isVisible('.pl-panel input[name=diff][value=hard] + span') && await page.isVisible('.pl-panel #pace'), 'deck, difficulty and time fields are open without a fold click');
 ok(!(await page.isVisible('#customBtn')), 'the Customise fold button is hidden (nothing is folded)');
-ok(await page.isVisible('.fs-help .help-link'), 'the scoring help link is still visible');
+ok(!(await page.isVisible('.fs-help .help-link')) && (await page.getAttribute('.fs-help .help-link', 'href')) === '#/help/play-scoring', 'V10 has no "?" on Play: it is hidden in Modern (the Help answer stays)');
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
 
 // every format completes a round: start, answer, Quit, results
