@@ -193,6 +193,25 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
   await p.context().close();
 }
 
+// ---------------------------------------------------------------- Add card: the close button never lands on the Deck picker or the title (short desktops)
+{
+  const check = async (w, h, twoDecks) => {
+    const p = await open(w, h);
+    if (!twoDecks) await p.evaluate(async () => { const db = await import('./js/db.js'); for (const id of ['sub', 'chem', 'none']) await db.deleteDeck(id); });
+    await p.goto(APP + '#/decks'); await p.waitForSelector('.md-row');
+    await p.evaluate(async () => { const db = await import('./js/db.js'); (await import('./js/browse.js')).openAddCard({ decks: await db.getDecks(), defaultDeck: 'bio', refresh() {} }); });
+    await p.waitForSelector('#sheet[open] #acDeck'); await p.waitForTimeout(300);
+    const g = await p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+      return { x: r('#sheet .sheet-x'), pick: r('#acForm label.field:has(#acDeck)'), title: r('#sheet .sheet-head h2'), dlg: r('#sheet') }; });
+    const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    ok(!hit(g.x, g.pick) && !hit(g.x, g.title) && !hit(g.pick, g.title), `${w}x${h}${twoDecks ? ' two decks' : ''}: the close button, the Deck picker and the title do not overlap`);
+    ok(g.x.w >= 44 && g.x.h >= 44 && g.dlg.r - g.x.r < 40, `${w}x${h}: the close button keeps its 44px target at the right edge (${Math.round(g.dlg.r - g.x.r)}px in)`);
+    await p.context().close();
+  };
+  for (const w of [640, 800, 1024, 1280]) await check(w, 720, true);
+  await check(1280, 760, true);
+}
+
 // ---------------------------------------------------------------- Edit deck, New deck and 200% zoom
 {
   const p = await open(1280, 720);

@@ -165,6 +165,7 @@ export async function renderImport(el, arg) {
 
     <p class="err" id="loadErr" role="alert" hidden></p>
 
+    ${document.documentElement.dataset.ui === 'modern' ? `<section class="pv-empty" aria-labelledby="pvEmptyT"><h2 id="pvEmptyT">Preview</h2><div class="pv-box">${icon('layers')}<span>No cards yet</span></div></section>` : ''}
     <section id="preview" class="section" hidden aria-labelledby="pvTitle">
       <h2 id="pvTitle" tabindex="-1" style="margin-top:22px">Preview</h2>
       <p class="found" id="found" aria-live="polite"></p>

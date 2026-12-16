@@ -1032,9 +1032,14 @@ html[data-ui="modern"] main[data-route="deck"] .dw-exam #mockBtn{background:none
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="deck"] .dw-exam #mockBtn:hover{background:var(--surface-2);border-color:transparent;color:var(--text)}}
 
 /* Organise: Add subdeck, Import, Export, Share as quiet links */
-html[data-ui="modern"] main[data-route="deck"] .dw-org .dw-body{display:flex;flex-wrap:wrap;gap:2px 4px;margin:0 -10px}
+html[data-ui="modern"] main[data-route="deck"] .dw-org .dw-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;margin:0 -10px}
 html[data-ui="modern"] main[data-route="deck"] .dw-link{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 10px;border-radius:var(--r-md);color:var(--accent-text);font:var(--m-w-strong) var(--m-fs-small)/1 var(--f-ui);cursor:pointer;white-space:nowrap}
 html[data-ui="modern"] main[data-route="deck"] .dw-link .ico{width:16px;height:16px}
+/* No exam date yet: Exam prep is one compact row, the title left and the Add exam date button right (a date set keeps the full panel) */
+html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s-2) var(--s-3);padding:var(--s-4) 27px}
+html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam) .dw-title{margin:0}
+html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam) .dw-body{display:block;flex:0 1 auto;margin-left:auto}
+html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam) .dw-body .exam-line .btn{width:auto}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="deck"] .dw-link:hover{background:var(--m-nav-active-bg);color:var(--text)}}
 html[data-ui="modern"] main[data-route="deck"] .dw-link:focus-visible{outline:2px solid var(--m-focus);outline-offset:-2px}
 
@@ -1126,13 +1131,18 @@ html[data-ui="modern"] main[data-route="browse"] .br-controls{padding-top:var(--
 /* ---------- Import: one dialog-sized panel, the source on the left and "N ready to import" on the right ---------- */
 html[data-ui="modern"] main[data-route="import"] > .view{max-width:660px;margin-inline:auto;padding:30px;background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%);border:1px solid var(--m-edge);border-radius:var(--r-xl)}
 html[data-ui="modern"] main[data-route="import"] > .view > .back{align-self:flex-start;margin:0 0 var(--s-2);padding:5px 6px;min-height:44px;color:var(--accent-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong)}
-html[data-ui="modern"] main[data-route="import"] > .view > .screen-head{margin:0 0 var(--s-4)}
+html[data-ui="modern"] main[data-route="import"] > .view > .screen-head{margin:0 0 var(--s-3)}
+html[data-ui="modern"] main[data-route="import"] > .view > .screen-head h1{margin:0}
+html[data-ui="modern"] main[data-route="import"] > .view{padding:28px}
 html[data-ui="modern"] main[data-route="import"] > .view > .screen-head h1{font-size:var(--m-fs-h2);letter-spacing:-.024em}
 html[data-ui="modern"] main[data-route="import"] > .view > .section:not(#preview){margin:0 0 var(--s-3);padding:0;background:none;box-shadow:none;border-radius:0}
 html[data-ui="modern"] main[data-route="import"] #deckSection{display:grid;gap:var(--s-3)}
 html[data-ui="modern"] main[data-route="import"] #deckSection .field{margin:0}
 html[data-ui="modern"] main[data-route="import"] .field > span:first-child{font-size:var(--m-fs-small);font-weight:var(--m-w-label);color:var(--text-2)}
 html[data-ui="modern"] main[data-route="import"] :is(.field select,.field input:not([type=checkbox]):not([type=radio]),#pasteBox,.row-form input){background:var(--surface-sunken);border-color:var(--control);min-height:44px}
+/* the deck selector and the name field are the same height (a select and an input measured 47 and 48px) */
+html[data-ui="modern"] main[data-route="import"] #deckSection :is(select,input){box-sizing:border-box;height:48px;min-height:48px;padding-top:0;padding-bottom:0}
+html[data-ui="modern"] main[data-route="import"] .pv-empty{display:none}
 html[data-ui="modern"] main[data-route="import"] #pasteBox{min-height:170px;font-size:var(--m-fs-small);line-height:1.55;border-radius:var(--r-sm)}
 html[data-ui="modern"] main[data-route="import"] .seg{background:var(--surface-sunken);border:1px solid var(--m-edge);border-radius:11px;padding:4px;box-shadow:none;gap:4px}
 html[data-ui="modern"] main[data-route="import"] .seg button{border-radius:var(--r-sm);font-weight:var(--m-w-strong);font-size:var(--m-fs-small);min-height:44px}
@@ -1164,6 +1174,12 @@ html[data-ui="modern"] main[data-route="import"] .savebar .btn{width:auto;min-he
   html[data-ui="modern"] main[data-route="import"] > .view > .back{grid-column:1 / -1}
   html[data-ui="modern"] main[data-route="import"] > .view > #preview{grid-column:2;grid-row:2 / span 13;margin:0;display:flex;flex-direction:column;align-self:start}
   html[data-ui="modern"] main[data-route="import"] > .view > #preview[hidden]{display:none}
+  /* Nothing parsed yet: "Preview" and a quiet outline hold the right column; the real preview replaces it in the same place */
+  html[data-ui="modern"] main[data-route="import"] > .view > .pv-empty{grid-column:2;grid-row:2 / span 13;display:flex;flex-direction:column;align-self:start;min-height:0}
+  html[data-ui="modern"] main[data-route="import"] > .view > .pv-empty:has(+ #preview:not([hidden])){display:none}
+  html[data-ui="modern"] main[data-route="import"] .pv-empty h2{margin:0 0 var(--s-3);font-size:var(--m-fs-h2);font-weight:var(--m-w-title);line-height:1.12;letter-spacing:-.024em}
+  html[data-ui="modern"] main[data-route="import"] .pv-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s-2);min-height:200px;border:1px dashed var(--control);border-radius:var(--r-md);color:var(--text-2);font-size:var(--m-fs-body)}
+  html[data-ui="modern"] main[data-route="import"] .pv-box .ico{width:28px;height:28px}
   html[data-ui="modern"] main[data-route="import"] > .view > #preview #pvTitle{margin-top:0!important;line-height:1.12;letter-spacing:-.024em}
   html[data-ui="modern"] main[data-route="import"] #preview > .savebar{position:sticky;bottom:var(--s-4);margin:var(--s-3) 0 0;padding:var(--s-3) 0 4px;background:linear-gradient(to bottom,transparent,var(--m-panel-b) 35%)}
 }
@@ -1807,6 +1823,7 @@ html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm){width:min(700p
 @media (min-width:601px) and (max-height:760px){
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm #acDeck) .sheet-head{padding-bottom:12px}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm #acDeck) .sheet-head h2{max-width:216px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm #acDeck) .sheet-head .sheet-x{margin-left:auto}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck){position:absolute;top:20px;right:84px;width:min(330px,calc(100% - 340px));display:flex;align-items:center;gap:var(--s-3);margin:0}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck) > span{flex:none}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck) .select{flex:1 1 auto;min-width:0}

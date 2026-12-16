@@ -70,5 +70,43 @@ for (const f of [...FILES, 'junk', 'paste']) {
 }
 ok(results.original.saved > 0 && results.original.saved === results.modern.saved, `saving a pasted list adds the same number of cards in both styles (${results.original.saved})`);
 ok(FILES.filter(f => JSON.parse(results.modern[f]).count > 0 || JSON.parse(results.modern[f]).err || JSON.parse(results.modern[f]).status).length === FILES.length, 'every fixture gave either a preview or a message (nothing silent)');
+// The empty right column (1440 wide): "Preview" and "No cards yet" until something parses, then the real preview takes the same place; Clear brings it back.
+// Paste, File and Google Sheets, an existing and a new deck, and the keyboard. (Only markup and CSS are new: parsing and saving are untouched.)
+{
+  const pe = await open('modern');
+  const empty = () => pe.evaluate(() => { const e = document.querySelector('.pv-empty'), v = document.getElementById('preview'), vis = x => !!x && x.offsetParent !== null; return { empty: vis(e), text: e?.textContent.replace(/\s+/g, ' ').trim(), prev: vis(v), bar: vis(document.getElementById('savebar')), x: (e && vis(e) ? e : v).getBoundingClientRect().x, y: (e && vis(e) ? e : v).getBoundingClientRect().y }; });
+  const h = () => pe.evaluate(() => ['deckSel', 'newName'].map(i => document.getElementById(i)).filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height));
+  const ctl = async (deck) => { await pe.goto(APP + '#/decks'); await pe.waitForSelector('.deck'); await pe.goto(APP + '#/import' + (deck ? '/bio' : '')); await pe.waitForSelector('#pasteBox'); await pe.waitForTimeout(200); };
+  await pe.route(/docs\.google\.com\/spreadsheets/, r => r.fulfill({ status: 200, contentType: 'text/csv', body: 'Mitosis,Cell division\nMeiosis,Four gametes' }));
+  for (const [label, deck] of [['existing deck', true], ['new deck', false]]) {
+    await ctl(deck);
+    let e = await empty();
+    ok(e.empty && !e.prev && !e.bar && /^Preview\s*No cards yet$/.test(e.text), `${label}: blank shows the Preview heading and "No cards yet" (${e.text})`);
+    const hs = await h(); ok(hs.every(x => Math.abs(x - hs[0]) < 0.5) && Math.round(hs[0]) === 48, `${label}: the deck selector and name field are the same height (${hs.map(Math.round)})`);
+    const ey = e.y, ex = e.x;
+    // Paste, then Clear with the keyboard
+    await pe.fill('#pasteBox', PASTE); await pe.waitForSelector('#preview:not([hidden])'); await pe.waitForTimeout(300);
+    e = await empty(); ok(!e.empty && e.prev && e.bar && Math.abs(e.x - ex) < 1 && Math.abs(e.y - ey) < 1, `${label}: Paste fills the preview in the same place`);
+    ok(await pe.evaluate(() => document.getElementById('found').getAttribute('aria-live') === 'polite' && document.getElementById('saveBtn').offsetParent !== null), `${label}: the live region and the Add button are there`);
+    await pe.focus('#pasteBox'); for (let i = 0; i < 6 && await pe.evaluate(() => document.activeElement.id) !== 'clearBtn'; i++) await pe.keyboard.press('Tab');
+    ok(await pe.evaluate(() => document.activeElement.id) === 'clearBtn', `${label}: Tab reaches Clear`);
+    await pe.keyboard.press('Enter'); await pe.waitForTimeout(300);
+    e = await empty(); ok(e.empty && !e.prev && !e.bar, `${label}: Clear brings the empty state back`);
+    // File
+    await pe.click('#tab-file'); await pe.setInputFiles('#fileIn', `${SP}/files/quizlet.txt`); await pe.waitForSelector('#preview:not([hidden])'); await pe.waitForTimeout(400);
+    e = await empty(); ok(!e.empty && e.prev && e.bar, `${label}: File fills the preview`);
+    await pe.click('#tab-paste'); await pe.click('#clearBtn'); await pe.waitForTimeout(300);
+    e = await empty(); ok(e.empty && !e.prev, `${label}: after a File, Clear brings the empty state back`);
+    // Google Sheets
+    await pe.click('#tab-sheet'); await pe.fill('#sheetUrl', 'https://docs.google.com/spreadsheets/d/abc123/edit'); await pe.keyboard.press('Enter'); await pe.waitForSelector('#preview:not([hidden])'); await pe.waitForTimeout(400);
+    e = await empty(); ok(!e.empty && e.prev && e.bar, `${label}: Google Sheets fills the preview`);
+    await pe.click('#tab-paste'); await pe.click('#clearBtn'); await pe.waitForTimeout(300);
+    e = await empty(); ok(e.empty && !e.prev, `${label}: after Google Sheets, Clear brings the empty state back`);
+  }
+  // below the two-column width the empty state is not drawn (the page stays one column)
+  await pe.setViewportSize({ width: 900, height: 900 }); await pe.waitForTimeout(150);
+  ok(!(await empty()).empty, 'a narrow window does not draw the empty column');
+  await pe.context().close();
+}
 if (errors.length) { for (const e of errors) console.log('FAIL ' + e); process.exitCode = 1; }
 await browser.close();
