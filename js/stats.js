@@ -40,6 +40,8 @@ let onPhoneChange = null;
 PHONE.addEventListener('change', () => { try { onPhoneChange?.(); } catch { /* screen is gone */ } });
 
 let deckFilter = 'all';    // kept while the app is open
+let period = 30;           // Modern's 7 / 30 / 90 day switch (kept while the app is open); Original always uses 30
+const PERIODS = [7, 30, 90];
 let selected = null;       // card shown in the mastery detail panel
 // Edit mode (js/stats-edit.js): { el, mod, session } while the Stats screen `el` is being edited. It belongs to that screen: a
 // redraw of another screen's box starts without it, and the session ends itself when the screen leaves the page.
@@ -292,24 +294,34 @@ export async function renderStats(el) {
   const allDays = logs.days;
   const pickedDays = inside ? await logs.deckDays(ids, allCards.length) : allDays;
   if (!el.isConnected) return;
-  const recent = ids ? logs.recent.filter(l => ids.has(l.cardId)) : logs.recent;
+  // The days the retrospective cards cover: Modern's switch (7, 30 or 90); Original is always 30. 30 days or fewer are already read; 90 adds
+  // the older stretch the retention split reads (kept in the same cache), never rescaled from 30.
+  const modern = document.documentElement.dataset.ui === 'modern';
+  const days = modern && PERIODS.includes(period) ? period : 30;
+  let periodLogs = logs.recent;
+  if (days > 30) {
+    const since = daysAgoStart(days - 1);
+    periodLogs = (await logs.older()).filter(l => l.timestamp >= since).concat(logs.recent);
+    if (!el.isConnected) return;
+  }
+  const recent = ids ? periodLogs.filter(l => ids.has(l.cardId)) : periodLogs;
   const planned = restDaySet(settings), idle = idleDaySet(settings);
   const rest = new Set([...planned, ...idle]);          // (a day with nothing due is as safe as a day off)
   const streak = streakFromDays(allDays, now, { rest: planned, idle });
   // Each card's figures are worked out only when the card is shown (Customise Stats can hide any of them).
   const D = lazyValues({
-    ret: () => retention(recent, now),
-    perDay: () => reviewsPerDay(recent, now),
+    ret: () => retention(recent, now, days),
+    perDay: () => reviewsPerDay(recent, now, days),
     forecast: () => dueForecast(cardStates, now),
-    hardest: () => hardestCards(cards, statesById, recent, now),
+    hardest: () => hardestCards(cards, statesById, recent, now, 10, days),
     reviewable: () => D.hardest.filter(h => !isHidden(h.card, now)),       // "Review these" skips suspended and buried cards
     leechCount: () => cards.filter(c => (c.tags || []).includes('leech')).length,
-    total30: () => D.perDay.reduce((n, d) => n + d.total, 0),
+    totalDays: () => D.perDay.reduce((n, d) => n + d.total, 0),
     // The whole past year, with empty squares before the first study day. wireCalendar swaps in the short version (from the first study
     // month) when the year does not fit the card at a normal square size (a phone, a half-width card).
     cal: () => calendarFromDays(pickedDays, now, 53, { rest }),
-    buttons: () => buttonCounts(recent, now),
-    hours: () => hourly(recent, now),
+    buttons: () => buttonCounts(recent, now, days),
+    hours: () => hourly(recent, now, days),
     bands: () => difficultyBands(cardStates)
   });
   const cardStates = cards.map(c => statesById.get(c.id));
@@ -356,17 +368,24 @@ export async function renderStats(el) {
   };
   const editing = !!edit && edit.el === el;
   const customBtn = editing ? '' : `<button type="button" class="btn ghost stats-custom" id="editBtn">${icon('edit')}<span>Edit</span></button>`;
-  const scopeHTML = scoped ? `
-    <div class="stats-scope">
+  // Modern only: the 7 / 30 / 90 day switch, a group of buttons (aria-pressed) that sits with Edit on the right.
+  const periodHTML = modern ? `<div class="stats-period" role="group" aria-label="Time period">${PERIODS.map(n =>
+    `<button type="button" class="period-btn" data-period="${n}" aria-pressed="${n === days}">${n} days</button>`).join('')}</div>` : '';
+  const deckCtl = scoped ? `
       <button type="button" class="pick-btn" id="sDeckBtn" aria-haspopup="dialog" aria-label="Show stats for: ${esc(deckFilter === 'all' ? 'All decks' : deckPath(decks, deckFilter))}. Change deck">
-        ${icon('search')}${course ? `<i class="dot" style="background:${esc(course.color)}"></i>` : ''}<span>${esc(deckFilter === 'all' ? 'All decks' : deckPath(decks, deckFilter))}</span>${icon('down')}</button>
-      ${customBtn}
-    </div>` : `
-    <div class="filter-row">
+        ${icon('search')}${course ? `<i class="dot" style="background:${esc(course.color)}"></i>` : ''}<span>${esc(deckFilter === 'all' ? 'All decks' : deckPath(decks, deckFilter))}</span>${icon('down')}</button>` : `
       <select id="sDeck" class="select" aria-label="Show stats for">
         <option value="all">All decks</option>
         ${deckChoices(decks).map(d => `<option value="${esc(d.id)}" ${d.id === deckFilter ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}
-      </select>
+      </select>`;
+  const scopeHTML = modern ? `
+    <div class="stats-scope">${deckCtl}
+      <div class="stats-end">${periodHTML}${customBtn}</div>
+    </div>` : scoped ? `
+    <div class="stats-scope">${deckCtl}
+      ${customBtn}
+    </div>` : `
+    <div class="filter-row">${deckCtl}
       ${customBtn}
     </div>`;
 
@@ -384,7 +403,7 @@ export async function renderStats(el) {
       <div class="card pc-ret">
         <h2>Retention</h2>
         <div class="big">${D.ret.rate === null ? '–' : Math.round(D.ret.rate * 100)}<small>${D.ret.rate === null ? '' : '%'}</small></div>
-        <p>${D.ret.total ? `${D.ret.remembered} of ${D.ret.total} remembered · 30 days` : 'Nothing due in the last 30 days yet.'}</p>
+        <p>${D.ret.total ? `${D.ret.remembered} of ${D.ret.total} remembered · ${days} days` : `Nothing due in the last ${days} days yet.`}</p>
       </div>`,
     rs: () => `
     <section class="card section rs-card" aria-labelledby="rsTitle">
@@ -394,14 +413,14 @@ export async function renderStats(el) {
     cal: () => calendarHTML(D.cal, now),
     perDay: () => `
     <section class="card section">
-      <div class="mhead"><h2>Reviews per day</h2><span class="muted small">${plural(D.total30, 'answer')} in 30 days</span></div>
+      <div class="mhead"><h2>Reviews per day</h2><span class="muted small">${plural(D.totalDays, 'answer')} in ${days} days</span></div>
       ${columnChart({
         id: 'perDay', rows: D.perDay, value: d => d.total,
         x: (d, i, all) => i === 0 ? shortDate(d.time) : i === all.length - 1 ? 'Today' : i === Math.floor(all.length / 2) ? shortDate(d.time) : '',
         tip: d => [`${plural(d.total, 'answer')}`, `${dayKey(d.time) === dayKey(now) ? 'Today' : shortDate(d.time)} · ${d.review} review, ${d.play} play`],
         tableHead: ['Day', 'Review', 'Play', 'Total'],
         tableRow: d => [shortDate(d.time), d.review, d.play, d.total],
-        label: 'Answers per day for the last 30 days, from Review and Play'
+        label: `Answers per day for the last ${days} days, from Review and Play`
       })}
     </section>`,
     forecast: () => `
@@ -422,14 +441,14 @@ export async function renderStats(el) {
         ${D.reviewable.length ? '<button class="btn ghost small" type="button" id="drillBtn">Review these</button>' : ''}</div>
       ${D.hardest.length ? `<ol class="hard-list" id="hardList">${D.hardest.map((h, i) => `
         <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${hardRow(h.card)}
-          <div class="n">${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in 30 days` : ''}</div></li>`).join('')}</ol>
+          <div class="n">${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in ${days} days` : ''}</div></li>`).join('')}</ol>
         ${D.hardest.length > HARD_SHOWN ? `<button class="btn ghost small hard-all" type="button" id="hardAll" aria-expanded="false" aria-controls="hardList">Show all ${D.hardest.length}</button>` : ''}`
       : '<p class="muted">No hard cards yet.</p>'}
       ${D.leechCount ? `<p class="hard-fix"><a class="link" href="#/browse/leech" id="leechFix">${plural(D.leechCount, 'card')} to fix</a></p>` : ''}
     </section>`,
     buttons: () => `
     <section class="card section" aria-labelledby="btnTitle">
-      <div class="mhead"><h2 id="btnTitle">Answer buttons · 30 days</h2></div>
+      <div class="mhead"><h2 id="btnTitle">Answer buttons · ${days} days</h2></div>
       ${[['learning', 'Learning', D.buttons.learningRight], ['review', 'Reviews', D.buttons.reviewRight]].map(([k, name, right]) => {
         const row = D.buttons[k], n = row.reduce((a, b) => a + b, 0);
         return `<div class="btn-row"><div class="btn-row-head"><b>${name}</b><span class="muted small">${n ? `${right}% right · ${plural(n, 'answer')}` : 'No answers yet'}</span></div>
@@ -440,14 +459,14 @@ export async function renderStats(el) {
     </section>`,
     hours: () => `
     <section class="card section">
-      <div class="mhead"><h2>Time of day · 30 days</h2></div>
+      <div class="mhead"><h2>Time of day · ${days} days</h2></div>
       ${columnChart({
         id: 'hours', rows: D.hours, value: d => d.total,
         x: d => (d.hour % 6 === 0 ? hourName(d.hour) : ''),
         tip: d => [plural(d.total, 'answer'), `${hourName(d.hour)}${d.total ? ` · ${Math.round(d.right / d.total * 100)}% right` : ''}`],
         tableHead: ['Hour', 'Answers', 'Right'],
         tableRow: d => [hourName(d.hour), d.total, d.total ? `${Math.round(d.right / d.total * 100)}%` : '–'],
-        label: 'Answers in each hour of the day over the last 30 days'
+        label: `Answers in each hour of the day over the last ${days} days`
       })}
       ${(() => {
         const best = D.hours.filter(h => h.total >= 10).sort((a, b) => b.right / b.total - a.right / a.total)[0];
@@ -506,9 +525,9 @@ export async function renderStats(el) {
   const keep = editing ? edit.session.beforeRender() : null;       // the scroll and the focused control survive the redraw
   el.innerHTML = `
     ${editing ? edit.mod.editBarHTML() : ''}
-    <div class="screen-head"><div><h1>Stats</h1></div></div>
+    <div class="screen-head${modern && allCards.length ? ' stats-head' : ''}"><div><h1>Stats</h1></div>${modern && allCards.length ? scopeHTML : ''}</div>
     ${!allCards.length ? emptyStartHTML({ courseId: decks.length === 1 ? decks[0].id : '' }) : `
-    ${scopeHTML}
+    ${modern ? '' : scopeHTML}
     ${course ? (masteryUp ? readyHTML() + masteryHTML(true) : tag(readyHTML(), 'data-w="full"')) : ''}
     ${shown.length ? body : editing ? '' : `<div class="card stats-none"><h2>No stats shown</h2><p class="muted">You hid every card. Bring some back to see your stats.</p><button type="button" class="btn primary" id="editEmpty">${icon('edit')} Edit</button></div>`}
     ${editing ? edit.mod.addTileHTML(layout) : ''}`}`;
@@ -545,6 +564,22 @@ export async function renderStats(el) {
     mine.session.focusDone();
   }));
   if (editing) edit.session.mount(layout, keep);
+  // The period switch: a click redraws (the retrospective cards only); the arrow keys move between the three buttons.
+  el.querySelectorAll('.period-btn').forEach(b => {
+    b.addEventListener('click', async () => {
+      if (+b.dataset.period === days) return;
+      period = +b.dataset.period;
+      await renderStats(el);
+      el.querySelector(`.period-btn[data-period="${period}"]`)?.focus({ preventScroll: true });
+    });
+    b.addEventListener('keydown', e => {
+      const to = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!to) return;
+      e.preventDefault();
+      const all = [...el.querySelectorAll('.period-btn')];
+      all[(all.indexOf(b) + to + all.length) % all.length].focus();
+    });
+  });
   q('sDeck')?.addEventListener('change', e => { deckFilter = e.target.value; selected = null; renderStats(el); });
   q('sDeckBtn')?.addEventListener('click', () => openDeckPicker({
     decks, selected: deckFilter === 'all' ? '' : deckFilter, title: 'Show stats for',

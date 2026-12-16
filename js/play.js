@@ -220,7 +220,7 @@ export async function renderPlay(el) {
           <div class="chips">${[10, 20, 40].map(n => radio('len', n, n, prefs.len === n)).join('')}</div></fieldset>` : ''}
         <fieldset><legend id="paceLegend">${prefs.fmt === 'survival' ? 'Starting time per question' : 'Time per question'}</legend>
           <div class="slider-row">
-            <input type="range" id="pace" min="3" max="20" step="1" value="${pace}" aria-labelledby="paceLegend" ${untimed ? 'disabled' : ''}>
+            <input type="range" id="pace" min="3" max="20" step="1" value="${pace}"${modern ? ` style="--pct:${(pace - 3) / 17 * 100}%"` : ''} aria-labelledby="paceLegend" ${untimed ? 'disabled' : ''}>
             <output for="pace" class="mono" id="paceOut">${untimed ? '<b>Off</b>' : `<b>${pace}s</b> ${paceName}`}</output>
           </div>
           <label class="adv-row switch-row"><span><b>No time limit</b></span>
@@ -266,6 +266,7 @@ ${startRow}
     $('untimed')?.addEventListener('change', e => { prefs.untimed = e.target.checked; save(); draw(); $('untimed')?.focus(); });
     $('pace')?.addEventListener('input', e => {
       pace = +e.target.value;
+      if (modern) e.target.style.setProperty('--pct', `${(pace - 3) / 17 * 100}%`);
       const name = pace <= 4 ? 'Sprint' : pace <= 7 ? 'Quick' : pace <= 10 ? 'Standard' : pace <= 14 ? 'Relaxed' : 'Easy';
       $('paceOut').innerHTML = `<b>${pace}s</b> ${name}`;
     });

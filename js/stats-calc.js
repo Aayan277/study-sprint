@@ -408,9 +408,9 @@ export function dueForecast(states, now = Date.now(), days = 7) {
 }
 
 // ---------- hardest cards ----------
-// Cards you forget most: most lapses first, then most "Again"s / wrong answers in the last 30 days.
-export function hardestCards(cards, statesById, logs, now = Date.now(), limit = 10) {
-  const since = daysAgoStart(29, now);
+// Cards you forget most: most lapses first, then most "Again"s / wrong answers in the last `days` days (30 unless Modern's switch says otherwise).
+export function hardestCards(cards, statesById, logs, now = Date.now(), limit = 10, days = 30) {
+  const since = daysAgoStart(days - 1, now);
   const misses = new Map();
   for (const l of logs) {
     if (l.timestamp >= since && !l.correct && isAnswerLog(l)) {
