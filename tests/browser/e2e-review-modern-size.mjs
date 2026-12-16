@@ -76,6 +76,54 @@ const visible = (p, sel) => p.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight
   }
 }
 
+// ------------------------------------------------------------------ the split is measured again after Undo and after Large card text (#117)
+{
+  const p = await open('modern', { width: 1280, height: 720 });
+  await p.evaluate(async ({ q, a }) => {
+    const db = await import('./js/db.js');
+    await db.addDeckWithCards({ id: 'u2', name: 'Two long', color: '#46A758', created: 3 }, [0, 1].map(i => ({ id: 'u2' + i, deckId: 'u2', front: q + ' (' + i + ')', back: a, tags: [], created: i })));
+  }, { q: LONG_Q, a: LONG_A });
+  const flippedOn = pg => pg.evaluate(() => { const c = document.getElementById('flash'); return { split: c.classList.contains('split'), flipped: c.classList.contains('flipped') }; });
+  await p.goto(APP + '#/review/u2'); await p.waitForSelector('#showBtn');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.waitForTimeout(300);
+  ok((await flippedOn(p)).split, 'Undo: the first long card is split');
+  await p.keyboard.press('3'); await p.waitForFunction(() => document.querySelector('#showBtn')); await p.waitForTimeout(300);
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.waitForTimeout(300);
+  ok((await flippedOn(p)).split, 'Undo: the second long card is split');
+  await p.click('#undoBtn'); await p.waitForSelector('#showBtn'); await p.waitForTimeout(300);
+  let f = await flippedOn(p);
+  ok(!f.split && !f.flipped, 'Undo: the card that comes back is on its question and not split');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await p.waitForTimeout(300);
+  ok((await flippedOn(p)).split, 'Undo: flipping the card that came back splits it again');
+  await p.context().close();
+
+  // Large card text: a card that fits stacked at the normal size splits once the text is larger, and stacks again when it is turned off
+  const p2 = await open('modern', { width: 1280, height: 720 });
+  const fits = async n => {
+    await p2.evaluate(async n => {
+      const db = await import('./js/db.js');
+      for (const d of await db.getDecks()) if (d.id === 'mid') await db.deleteDeck('mid');
+      await db.addDeckWithCards({ id: 'mid', name: 'Mid', color: '#46A758', created: 4 }, [{ id: 'mid0', deckId: 'mid', front: 'Which points belong to the list?', back: Array.from({ length: n }, (_, i) => `Point ${i + 1}: a short line of the answer`).join('\n'), tags: [], created: 1 }]);
+    }, n);
+    await p2.goto(APP + '#/decks'); await p2.waitForSelector('.deck'); await p2.goto(APP + '#/review/mid'); await p2.waitForSelector('#showBtn'); await p2.keyboard.press('Space'); await p2.waitForSelector('.rate'); await p2.waitForTimeout(400);
+    return p2.evaluate(() => { const c = document.getElementById('flash'), b = c.querySelector('.rv-back'); return { split: c.classList.contains('split'), over: b.scrollHeight > b.clientHeight + 1 }; });
+  };
+  let n = 3, s0 = await fits(n);
+  while (!s0.split && !s0.over && n < 14) { n++; s0 = await fits(n); }
+  // one line fewer than the first size that overflows: it fits stacked at the normal size
+  s0 = await fits(n - 1);
+  ok(!s0.split && !s0.over, `Large card text: ${n - 1} answer lines fit stacked at the normal size`);
+  await p2.evaluate(() => { document.documentElement.dataset.cardText = 'large'; });
+  await p2.waitForFunction(() => document.getElementById('flash').classList.contains('split'), null, { timeout: 4000 }).catch(() => {});
+  f = await flippedOn(p2);
+  ok(f.split, 'Large card text: turning it on while the card is open splits it (measured again)');
+  await p2.evaluate(() => { delete document.documentElement.dataset.cardText; });
+  await p2.waitForFunction(() => !document.getElementById('flash').classList.contains('split'), null, { timeout: 4000 }).catch(() => {});
+  f = await flippedOn(p2);
+  ok(!f.split, 'Large card text: turning it off stacks the card again');
+  await p2.context().close();
+}
+
 // ------------------------------------------------------------------ the finish screen's colours follow the skin (#117)
 {
   const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };

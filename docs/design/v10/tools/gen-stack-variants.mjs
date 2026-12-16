@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { lch, fromLch, HERO_TONE } from './v10-palette.mjs';
 
-const ART_CHROMA = { ocean: 1, forest: 0.72, ember: 0.85, rose: 0.9 };
+const ART_CHROMA = { ocean: 0.8, forest: 0.6, ember: 0.75, rose: 0.9 };
 const SRC = new URL('../../../../icons/v10/stack.svg', import.meta.url);
 const svg = fs.readFileSync(SRC, 'utf8');
 const expand = h => (h.length === 4 ? '#' + [...h.slice(1)].map(c => c + c).join('') : h);
