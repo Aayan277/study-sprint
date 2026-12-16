@@ -1,5 +1,4 @@
-// Modern style (Beta): short cards stay stacked. The owner saw a deck of short cards open side by side (the overflow check measured each
-// half of the card, which can be a few px over while the whole card fits). Every sample-deck card, at laptop sizes.
+// Modern style (Beta): short cards stay stacked (every sample-deck card, at laptop sizes).
 // Run with: node tests/browser/run.mjs review-modern-short
 import { chromium } from './pw.mjs';
 const browser = await chromium.launch();

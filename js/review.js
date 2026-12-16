@@ -498,7 +498,7 @@ function fitPanes() {
     const stepText = el => { if (!el) return ''; const btns = new Set([...el.querySelectorAll('button')].map(x => x.innerText.trim()).filter(Boolean)); return el.innerText.split('\n').filter(l => !btns.has(l.trim())).join('\n'); };      // (the "Got it" buttons are not answer text)
     const a = flat(steps ? stepText(back.querySelector('.flash-back')) : answerText(source.back ?? ''));
     const longByContent = q.length > 130 || a.length > 210 || q.includes('\n') || a.split('\n').length > 3;
-    const overflows = back.scrollHeight > back.clientHeight + 3;      // the whole stacked card overflows (each pane alone can be a few px over while the card fits)
+    const overflows = panes.some(p => p.scrollHeight > p.clientHeight + 3);
     card.classList.toggle('split', both && room && (longByContent || overflows));
     panes.forEach((p, i) => { if (tops[i]) p.scrollTop = tops[i]; });
     // a pane that scrolls on its own can be reached with the keyboard
