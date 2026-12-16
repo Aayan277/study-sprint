@@ -18,8 +18,8 @@ const THEME = ui => ({ ui, skin: 'violet', mode: 'dark', oled: false });
 const LONG_Q = 'A 6-month-old infant is seen for a routine visit. The parents report that the child has begun to roll over and to reach for objects, and they ask which of the following best explains why the infant cannot yet walk independently?\n\nA. The cerebellum has not formed\nB. Muscle fibres are not yet present\nC. Peripheral nerves lack myelin entirely\nD. Vestibular input is absent in infancy\nE. Cortical motor pathways are still maturing';
 const LONG_A = 'E. Cortical motor pathways are still maturing\n\n' + Array.from({ length: 14 }, (_, i) => `Point ${i + 1}: corticospinal myelination and cortical motor pathways mature over the first year, so independent walking waits for them.`).join('\n\n');
 
-async function open(ui, viewport = { width: 1440, height: 900 }, mobile = false) {
-  const ctx = await browser.newContext({ viewport, colorScheme: 'dark', serviceWorkers: 'block', ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
+async function open(ui, viewport = { width: 1440, height: 900 }, mobile = false, extra = {}) {
+  const ctx = await browser.newContext({ viewport, colorScheme: 'dark', serviceWorkers: 'block', ...(extra.reducedMotion ? { reducedMotion: extra.reducedMotion } : {}), ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push(`${ui} pageerror ${e.stack}`));
   p.on('console', m => { if (m.type() === 'error' && !/katex|jsdelivr|supabase|Failed to load resource|net::ERR/i.test(m.text())) errors.push(`${ui} console ${m.text()}`); });
@@ -30,7 +30,7 @@ async function open(ui, viewport = { width: 1440, height: 900 }, mobile = false)
     for (const d of await db.getDecks()) await db.deleteDeck(d.id);
     // twenty new cards, plus one long multiple-choice card in its own deck
     await db.addDeckWithCards({ id: 'fx', name: 'Fixture', color: '#3E63DD', created: 1 }, Array.from({ length: 20 }, (_, i) => ({ id: 'fx' + i, deckId: 'fx', front: `Question ${i + 1}`, back: `Answer ${i + 1}`, tags: [], created: i })));
-  }, THEME(ui));
+  }, { ...THEME(ui), ...(extra.theme || {}) });
   await p.reload(); await p.waitForSelector('.deck');
   return p;
 }
@@ -207,7 +207,7 @@ for (const [label, vp, mobile] of [['1440x900', { width: 1440, height: 900 }, fa
   await p.click('#endBtn'); await p.waitForSelector('.fin');
   const txt = await p.textContent('.fin-sub');
   ok(/3 cards studied · (<1 min|\d+m \d+s)/.test(txt), `the finish screen shows the cards and the session time ("${txt.trim()}")`);
-  ok(await p.$$eval('.stats4 .l', ls => ls.map(l => l.textContent).join()) === 'Accuracy,Due tomorrow', 'the real accuracy and due-tomorrow counts are shown');
+  ok(await p.$$eval('.stats4 .l', ls => ls.map(l => l.textContent).join()) === 'Accuracy,Due tomorrow,Answers', 'the real accuracy, due-tomorrow and answer counts are shown in one quiet row');
   const retry = await p.$eval('#retryBtn', b => b.textContent.trim()).catch(() => null);
   ok(retry === 'Retry difficult cards · 2', `a Retry difficult cards action with the real count ("${retry}")`);
   ok(await p.locator('#againBtn').count() === 1 && await p.locator('#finishMore').count() === 1 && await p.locator('.finish-next').count() === 1, 'Back to Today, the extras slot and the streak are all still there');
