@@ -1205,6 +1205,21 @@ html[data-ui="modern"]:not([data-theme="light"]) main[data-route="stats"]{
 /* the deck picker and Edit sit under the title, in V10's field and outline-button look */
 html[data-ui="modern"] main[data-route="stats"] .stats-scope{gap:12px;margin-bottom:var(--s-3)}
 html[data-ui="modern"] main[data-route="stats"] .stats-scope .stats-custom{margin-left:auto}
+/* the title row: the deck picker sits by the title, the 7 / 30 / 90 day switch and Edit on the right (V10 puts the switch top right) */
+html[data-ui="modern"] main[data-route="stats"] .stats-head{justify-content:flex-start;align-items:center;gap:var(--s-3) 20px;margin-bottom:var(--s-3)}
+html[data-ui="modern"] main[data-route="stats"] .stats-head > .stats-scope{flex:1 1 360px;min-width:0;margin:0;justify-content:space-between}
+html[data-ui="modern"] main[data-route="stats"] .stats-head .pick-btn{flex:0 1 300px;min-width:0;max-width:100%;width:auto}
+html[data-ui="modern"] main[data-route="stats"] .stats-head #sDeck{flex:0 1 300px;min-width:0}
+html[data-ui="modern"] main[data-route="stats"] .stats-end{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-left:auto}
+html[data-ui="modern"] main[data-route="stats"] .stats-end .stats-custom{margin-left:0;min-height:44px}
+html[data-ui="modern"] main[data-route="stats"] .stats-period{display:inline-flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--line-strong)}
+html[data-ui="modern"] main[data-route="stats"] .period-btn{min-width:var(--m-h-target);min-height:var(--m-h-target);padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--text-2);
+  font:var(--m-w-label) var(--m-fs-body)/1 var(--f-ui);cursor:pointer}
+html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="true"]{background:linear-gradient(var(--m-primary-a),var(--m-primary-b));color:#fff;font-weight:var(--m-w-button);box-shadow:inset 0 0 0 1px var(--m-primary-edge)}
+html[data-ui="modern"] main[data-route="stats"] .period-btn:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="false"]:hover{background:var(--surface-3);color:var(--text)}}
+/* 90 days is 90 bars: thinner gaps so each stays a visible column */
+html[data-ui="modern"] main[data-route="stats"] .chart-cols:has(.col:nth-child(61)) .bar{width:calc(100% - 1px)}
 html[data-ui="modern"] main[data-route="stats"] .pick-btn,html[data-ui="modern"] main[data-route="stats"] #sDeck{min-height:44px;border-radius:var(--r-sm);background:var(--surface-sunken);
   border-color:var(--line-strong);font-weight:var(--m-w-label);font-size:var(--m-fs-body)}
 /* panels */
@@ -1397,9 +1412,40 @@ html[data-ui="modern"] main[data-route="play"] .pl-panel .select{min-height:var(
   html[data-ui="modern"] main[data-route="play"] .pl-panel{grid-template-columns:minmax(240px,1.3fr) minmax(156px,.8fr) minmax(0,1.2fr) minmax(180px,1fr)}
   html[data-ui="modern"] main[data-route="play"] .pl-panel > fieldset,html[data-ui="modern"] main[data-route="play"] .pl-panel fieldset:has(#pace){grid-column:auto}
   html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody > fieldset{grid-column:span 2}
-  html[data-ui="modern"] main[data-route="play"] .pl-panel .settings:last-child fieldset:has(#pace){grid-column:3 / -1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel .settings:last-child fieldset:has(#pace){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px}
   html[data-ui="modern"] main[data-route="play"] .pl-panel .chips{gap:6px}
   html[data-ui="modern"] main[data-route="play"] .pl-panel .start-row{border-top:1px solid var(--m-hair);padding-top:14px}
+}
+/* Round settings: each field has its own column and the second row follows from it (V10: Deck 1, Question 2-3, Difficulty 4; Flash 1,
+   Questions 2, time and No time limit 3-4). Survival has no Questions, so its time field takes the spare room; Lightning has neither */
+@media (min-width:971px){
+  html[data-ui="modern"] main[data-route="play"] .pl-panel > fieldset{grid-column:1}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody > fieldset{grid-column:2 / span 2}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody fieldset:has(input[name=diff]){grid-column:4}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody fieldset:has(input[name=flash]){grid-column:1}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody fieldset:has(input[name=len]){grid-column:2}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel #customBody fieldset:has(#pace){grid-column:3 / -1}
+  html[data-ui="modern"] main[data-route="play"] .pl-panel:not(:has(input[name=len])) #customBody fieldset:has(#pace){grid-column:2 / -1}
+}
+/* range sliders: a muted track, an accent fill up to the thumb (--pct is set by js/play.js) and a thumb that stands out from both */
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]{--rt:color-mix(in srgb,var(--text-2) 30%,var(--surface-1));--rf:var(--accent-text);
+  -webkit-appearance:none;appearance:none;background:transparent;margin:0;cursor:pointer}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:var(--r-pill);
+  background:linear-gradient(to right,var(--rf) var(--pct,50%),var(--rt) var(--pct,50%))}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]::-moz-range-track{height:6px;border-radius:var(--r-pill);background:var(--rt)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]::-moz-range-progress{height:6px;border-radius:var(--r-pill);background:var(--rf)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;
+  background:var(--rf);border:3px solid var(--surface-1);box-shadow:0 0 0 1px var(--rf)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--rf);border:3px solid var(--surface-1);box-shadow:0 0 0 1px var(--rf)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px;border-radius:var(--r-sm)}
+html[data-ui="modern"] main[data-route="play"] .pl-panel input[type=range]:disabled{--rf:var(--text-3);cursor:default;opacity:.6}
+/* short desktop screens only (about 720px tall): a smaller picture so Start round is on screen; taller screens keep the full art */
+@media (min-width:561px) and (max-height:820px){
+  html[data-ui="modern"] main[data-route="play"] .mode-ico{height:76px;margin-bottom:10px}
+  html[data-ui="modern"] main[data-route="play"] .mode-ico::before{height:52px}
+  html[data-ui="modern"] main[data-route="play"] .mode-ico::after{height:66px}
+  html[data-ui="modern"] main[data-route="play"] .mode-ico .ico{width:52px;height:52px}
+  html[data-ui="modern"] main[data-route="play"] .modes .mode{padding-block:16px;min-height:0}
 }
 @media (max-width:560px){
   html[data-ui="modern"] main[data-route="play"] .mode-ico{height:64px;margin-bottom:10px}
