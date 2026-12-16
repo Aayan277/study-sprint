@@ -76,6 +76,77 @@ const visible = (p, sel) => p.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight
   }
 }
 
+// ------------------------------------------------------------------ V10's two-part long-card rule: long by content OR overflow (#117)
+{
+  const settle = async p => { await p.waitForFunction(() => !document.getElementById('flash').getAnimations({ subtree: true }).some(x => x.playState !== 'finished' && x.effect.getComputedTiming().endTime !== Infinity), null, { timeout: 4000 }); await p.waitForTimeout(300); };
+  const p = await open('modern', { width: 1380, height: 973 });
+  let n = 0;
+  // one disposable card in its own deck, opened and turned over; the layout and the scrolling are read apart
+  const reveal = async (front, back) => {
+    const id = 'rule' + (++n);
+    await p.evaluate(async ({ id, front, back }) => {
+      const db = await import('./js/db.js');
+      await db.addDeckWithCards({ id, name: id, color: '#46A758', created: 10 }, [{ id: id + 'c', deckId: id, front, back, tags: [], created: 1 }]);
+    }, { id, front, back });
+    await p.goto(APP + '#/decks'); await p.waitForSelector('.deck');
+    await p.goto(APP + '#/review/' + id); await p.waitForSelector('#showBtn'); await p.waitForTimeout(150);
+    await p.keyboard.press('Space'); await p.waitForSelector('.rate'); await settle(p);
+    return p.evaluate(() => {
+      const c = document.getElementById('flash'), b = c.querySelector('.rv-back'), m = c.querySelector('.rv-more');
+      const panes = [b, ...b.querySelectorAll(':scope > .flash-recap, :scope > .flash-ans')];
+      return { split: c.classList.contains('split'), over: panes.some(e => e.scrollHeight > e.clientHeight + 3), more: !!m && !m.hidden };
+    });
+  };
+  const layout = (s, split, msg) => ok(s.split === split, `Long-card rule: ${msg} ${split ? 'splits' : 'stays stacked'} (split ${s.split}, overflow ${s.over})`);
+  const rep = (w, n) => Array.from({ length: n }, () => w).join('');
+  let s = await reveal('Q?', 'abcdef'.repeat(60));
+  layout(s, true, '360 characters');
+  ok(!s.over && !s.more, 'Long-card rule: 360 characters has nothing to scroll and no More below');
+  await p.setViewportSize({ width: 800, height: 973 }); await p.waitForTimeout(500); await settle(p);
+  ok(!(await p.$eval('#flash', c => c.classList.contains('split'))), 'Long-card rule: the 360 character card stacks at 800px wide');
+  await p.setViewportSize({ width: 1380, height: 973 });
+  s = await reveal('Short question', 'word '.repeat(41).trim());
+  ok(s.split === false && !s.over, `Long-card rule: 204 characters stack (split ${s.split})`);
+  s = await reveal('Short question', 'x'.repeat(210));
+  layout(s, false, '210 characters');
+  s = await reveal('Short question', 'x'.repeat(211));
+  layout(s, true, '211 characters');
+  s = await reveal('Short question', 'One\nTwo\nThree');
+  layout(s, false, 'three short answer lines');
+  s = await reveal('Short question', 'One\nTwo\nThree\nFour');
+  layout(s, true, 'four short answer lines');
+  s = await reveal('First line\nSecond line', 'Answer');
+  layout(s, true, 'a multiline question');
+  s = await reveal('q'.repeat(130), 'Answer');
+  layout(s, false, 'a 130 character question');
+  s = await reveal('q'.repeat(131), 'Answer');
+  layout(s, true, 'a 131 character question');
+  s = await reveal('Q?', Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the answer`).join('\n'));
+  layout(s, true, '60 lines');
+  ok(s.over && s.more, `Long-card rule: 60 lines scroll and show More below (overflow ${s.over}, more ${s.more})`);
+  await p.context().close();
+
+  // the real in-session order, no resize: short, dense, short
+  const q = await open('modern', { width: 1380, height: 973 });
+  await q.evaluate(async () => {
+    const db = await import('./js/db.js');
+    await db.addDeckWithCards({ id: 'seq', name: 'Sequence', color: '#46A758', created: 10 }, [
+      { id: 'seq0', deckId: 'seq', front: 'Short one', back: 'Short answer', tags: [], created: 1 },
+      { id: 'seq1', deckId: 'seq', front: 'Dense', back: 'abcdef'.repeat(60), tags: [], created: 2 },
+      { id: 'seq2', deckId: 'seq', front: 'Short two', back: 'Short answer', tags: [], created: 3 }]);
+  });
+  await q.goto(APP + '#/review/seq'); await q.waitForSelector('#showBtn');
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    await q.keyboard.press('Space'); await q.waitForSelector('.rate'); await settle(q);
+    seen.push(await q.$eval('#flash', c => c.classList.contains('split')));
+    await q.keyboard.press('3'); await q.waitForFunction(() => document.querySelector('#showBtn') || document.querySelector('.fin'), null, { timeout: 4000 }).catch(() => {});
+    await q.waitForTimeout(400);
+  }
+  ok(seen.join() === 'false,true,false', `Long-card rule: short, dense, short in one session with no resize splits only the dense card (${seen.join(', ')})`);
+  await q.context().close();
+}
+
 // ------------------------------------------------------------------ the split is measured again after Undo and after Large card text (#117)
 {
   const p = await open('modern', { width: 1280, height: 720 });
@@ -97,22 +168,16 @@ const visible = (p, sel) => p.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight
   ok((await flippedOn(p)).split, 'Undo: flipping the card that came back splits it again');
   await p.context().close();
 
-  // Large card text: a card that fits stacked at the normal size splits once the text is larger, and stacks again when it is turned off
-  const p2 = await open('modern', { width: 1280, height: 720 });
-  const fits = async n => {
-    await p2.evaluate(async n => {
-      const db = await import('./js/db.js');
-      for (const d of await db.getDecks()) if (d.id === 'mid') await db.deleteDeck('mid');
-      await db.addDeckWithCards({ id: 'mid', name: 'Mid', color: '#46A758', created: 4 }, [{ id: 'mid0', deckId: 'mid', front: 'Which points belong to the list?', back: Array.from({ length: n }, (_, i) => `Point ${i + 1}: a short line of the answer`).join('\n'), tags: [], created: 1 }]);
-    }, n);
-    await p2.goto(APP + '#/decks'); await p2.waitForSelector('.deck'); await p2.goto(APP + '#/review/mid'); await p2.waitForSelector('#showBtn'); await p2.keyboard.press('Space'); await p2.waitForSelector('.rate'); await p2.waitForTimeout(400);
-    return p2.evaluate(() => { const c = document.getElementById('flash'), b = c.querySelector('.rv-back'); return { split: c.classList.contains('split'), over: b.scrollHeight > b.clientHeight + 1 }; });
-  };
-  let n = 3, s0 = await fits(n);
-  while (!s0.split && !s0.over && n < 14) { n++; s0 = await fits(n); }
-  // one line fewer than the first size that overflows: it fits stacked at the normal size
-  s0 = await fits(n - 1);
-  ok(!s0.split && !s0.over, `Large card text: ${n - 1} answer lines fit stacked at the normal size`);
+  // Large card text: a card below every content threshold (a short question, three short answer lines) fits stacked at the normal size
+  // in a short window, and only overflows (so only splits) once the text is larger; it stacks again when large text is turned off
+  const p2 = await open('modern', { width: 1280, height: 630 });
+  await p2.evaluate(async () => {
+    const db = await import('./js/db.js');
+    await db.addDeckWithCards({ id: 'mid', name: 'Mid', color: '#46A758', created: 4 }, [{ id: 'mid0', deckId: 'mid', front: 'Which points belong to the list?', back: ['Point 1: a short line', 'Point 2: a short line', 'Point 3: a short line'].join('\n'), tags: [], created: 1 }]);
+  });
+  await p2.goto(APP + '#/review/mid'); await p2.waitForSelector('#showBtn'); await p2.keyboard.press('Space'); await p2.waitForSelector('.rate'); await p2.waitForTimeout(400);
+  const s0 = await flippedOn(p2);
+  ok(!s0.split, 'Large card text: a short question with three short answer lines (below every content threshold) is stacked at the normal size');
   await p2.evaluate(() => { document.documentElement.dataset.cardText = 'large'; });
   await p2.waitForFunction(() => document.getElementById('flash').classList.contains('split'), null, { timeout: 4000 }).catch(() => {});
   f = await flippedOn(p2);

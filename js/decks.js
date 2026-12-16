@@ -341,7 +341,7 @@ export async function renderDeck(el, deckId) {
   const shared = sharedLimitNote(today, deck, kids, item.depth, counts);
 
   const prepBtn = soon ? `<button class="btn ${reviewFirst ? 'ghost' : 'primary'} small" type="button" id="prepBtn">Exam prep</button>` : '';
-  const reviewBtn = s.total ? `<a class="btn ${reviewFirst ? 'primary' : 'ghost'} small" id="reviewBtn" href="#/review/${esc(deck.id)}" aria-label="Review${counts.total ? `, ${plural(counts.total, 'card')}` : ''}">Review</a>` : '';
+  const reviewBtn = s.total ? `<a class="btn ${reviewFirst && (counts.total || document.documentElement.dataset.ui !== 'modern') ? 'primary' : 'ghost'} small" id="reviewBtn" href="#/review/${esc(deck.id)}" aria-label="Review${counts.total ? `, ${plural(counts.total, 'card')}` : ''}">Review</a>` : '';
   el.innerHTML = `
     <button class="back" type="button" id="back">‹ <span class="back-t">${parent ? esc(parent.name) : 'Decks'}</span></button>
     <div class="screen-head" style="--deck:${esc(deck.color)}">
