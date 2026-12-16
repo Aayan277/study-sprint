@@ -34,7 +34,7 @@ await study(nucleus.id);
 await page.click('#toast .toast-link');
 await page.waitForFunction(async () => !(await (await import('./js/db.js')).getAll('cards')).some(c => c.front === 'Mitochondria'));
 const msg = await page.textContent('#toast');
-ok(msg.includes('Import undone') && msg.includes('1 card you studied since is in Recently deleted'), 'toast says what happened: ' + msg);
+ok(msg.includes('Import undone') && msg.includes('1 card you studied or changed since is in Recently deleted'), 'toast says what happened: ' + msg);
 ok(!(await cardByFront('Mitochondria')) && !(await cardByFront('Nucleus')), 'the added cards are gone from the deck');
 ok(!(await page.evaluate(async () => (await (await import('./js/db.js')).getDecks()).some(d => d.name === 'Fresh'))), 'the new deck is gone while it is empty');
 await page.waitForFunction(async () => (await (await import('./js/trash-db.js')).listEntries()).length > 0);

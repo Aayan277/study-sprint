@@ -291,6 +291,12 @@ export async function addDeckWithCards(deck, cards = [], { at = Date.now() } = {
 // Returns the outcome of each update: [{ id, kind, row }], where kind is the one apply gave or 'gone'. The list also has
 // `undo` (for undoImport) and `skipped` (the onlyIfNoProgress ids that were left out).
 export async function addImport({ decks = [], cards = [], reviewLog = [], cardStates = [], updates = [], onlyIfNoProgress = [] }) {
+  // The schedules written for onlyIfNoProgress cards are stamped with a change time just after this device's last push (not now): another
+  // device may have studied the same card and not synced yet, and its real schedule must win the merge (decide() in sync-merge.js: the
+  // newer time wins). They still go out with the next push, which sends what changed after that time (pushedUntil) and it also reaches
+  // devices that have no schedule for the card. (1 when this device never synced.)
+  const fillAt = onlyIfNoProgress.length ? ((await getSettings()).syncState?.pushedUntil || 0) + 1 : 0;
+  const filling = new Set(onlyIfNoProgress);
   const db = await openDB();
   const tx = db.transaction(['decks', 'cards', 'reviewLog', 'cardStates'], 'readwrite');
   const now = Date.now();
@@ -298,7 +304,7 @@ export async function addImport({ decks = [], cards = [], reviewLog = [], cardSt
   const skipped = new Set();
   // For undoImport: what this save added, and the rows it replaced. at = when it was saved (a review log row made after it is a
   // review made since); after = the change time each updated card was saved with (a different one later means it was edited since).
-  const undo = { at: now, decks: [], cards: [], cardStates: [], reviewLog: [], before: emptySnapshot(), after: [] };
+  const undo = { at: now, decks: [], cards: [], cardStates: [], reviewLog: [], before: emptySnapshot(), after: [], filled: [], notes: cards.filter(c => c.noteId).map(c => [c.id, c.noteId]) };
   await inTx(tx, async () => {
     if (onlyIfNoProgress.length) {
       const cardsOs = tx.objectStore('cards'), statesOs = tx.objectStore('cardStates'), logsByCard = tx.objectStore('reviewLog').index('cardId');
@@ -306,6 +312,7 @@ export async function addImport({ decks = [], cards = [], reviewLog = [], cardSt
         const [card, state, log] = await Promise.all([done(cardsOs.getKey(id)), done(statesOs.getKey(id)), done(logsByCard.getKey(id))]);
         if (card === undefined || state !== undefined || log !== undefined) skipped.add(id);
       }));
+      undo.filled = onlyIfNoProgress.filter(id => !skipped.has(id));
       if (skipped.size) { cardStates = cardStates.filter(r => !skipped.has(r.cardId)); reviewLog = reviewLog.filter(r => !skipped.has(r.cardId)); }
     }
     // The new rows are put without waiting for each one (a big import has tens of thousands). They are new, so there is nothing
@@ -314,7 +321,7 @@ export async function addImport({ decks = [], cards = [], reviewLog = [], cardSt
       const os = tx.objectStore(name);
       const list = undo[name];
       if (name === 'reviewLog') for (const r of rows) os.put(stamp(name, r, now)).onsuccess = e => list.push(e.target.result);
-      else for (const r of rows) { os.put(stamp(name, r, now)); list.push(r[SYNC_ID[name]]); }
+      else for (const r of rows) { os.put(name === 'cardStates' && filling.has(r.cardId) ? { ...stamp(name, r, now), updatedAt: fillAt } : stamp(name, r, now)); list.push(r[SYNC_ID[name]]); }
     }
     // Cards changed in place: read them all at once, then save the changes. The old rows are what Undo puts back.
     const os = tx.objectStore('cards');
@@ -359,8 +366,16 @@ export async function undoImport(undo) {
     const studied = new Set();
     if (undo.at) for (const row of await done(logs.index('timestamp').getAll(IDBKeyRange.lowerBound(undo.at)))) if (!mine.has(row.id)) studied.add(row.cardId);
     const added = new Set(undo.cards);
+    // Added cards that were studied or edited since go to Recently deleted, and so does the rest of their note (cloze blanks, a
+    // reverse pair, the cards of one Anki note share a noteId), so a restore brings the whole note back.
+    const touched = new Set([...studied].filter(id => added.has(id)));
+    if (undo.at) for (const c of await done(cards.index('updatedAt').getAll(IDBKeyRange.lowerBound(undo.at, true)))) if (added.has(c.id)) touched.add(c.id);
+    const noteOf = new Map(undo.notes || []);
+    const touchedNotes = new Set([...touched].map(id => noteOf.get(id)).filter(Boolean));
+    const toTrash = new Set(touched);
+    for (const [id, note] of noteOf) if (added.has(id) && touchedNotes.has(note)) toTrash.add(id);
     for (const id of undo.cards) {
-      if (studied.has(id)) {
+      if (toTrash.has(id)) {
         // The same steps as a delete that is kept in Recently deleted (deleteCardIn), read and removed in order so nothing is missed.
         const [card, state, rows] = await Promise.all([done(cards.get(id)), done(tx.objectStore('cardStates').get(id)), done(logs.index('cardId').getAll(id))]);
         if (card) { snap.cards.push(card); removed++; }
@@ -376,7 +391,8 @@ export async function undoImport(undo) {
       deleteCardIn(tx, id, now);
     }
     // Anki progress added to a card that was already here: gone with the import, unless the card was studied since.
-    for (const id of studied) if (!added.has(id)) studiedKept.add(id);
+    const filled = new Set(undo.filled || []);
+    for (const id of studied) if (filled.has(id) && !added.has(id)) studiedKept.add(id);
     for (const id of undo.cardStates) if (!studiedKept.has(id)) deleteStateIn(tx, id, now);
     for (const key of undo.reviewLog) {
       const row = await done(logs.get(key));

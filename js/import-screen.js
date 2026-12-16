@@ -1612,7 +1612,7 @@ async function save() {
         // Added cards studied since the import are not lost: they go to Recently deleted with their reviews (restorable there).
         if (out.trashed) { const { keepDeleted } = await import('./trash-lazy.js'); keepDeleted(out.trashed); }
         navReplace('#/decks');
-        const also = [out.trashed && `${plural(out.trashed.cards.length, 'card')} you studied since ${out.trashed.cards.length === 1 ? 'is' : 'are'} in Recently deleted`,
+        const also = [out.trashed && `${plural(out.trashed.cards.length, 'card')} you studied or changed since ${out.trashed.cards.length === 1 ? 'is' : 'are'} in Recently deleted`,
           out.edited && `${plural(out.edited, 'card')} you changed since ${out.edited === 1 ? 'was' : 'were'} left as ${out.edited === 1 ? 'it is' : 'they are'}`,
           out.studied && `${plural(out.studied, 'card')} you studied since kept ${out.studied === 1 ? 'its' : 'their'} progress`].filter(Boolean);
         toast(also.length ? `Import undone. ${also.join('. ')}` : 'Import undone', also.length ? { ms: 8000 } : undefined);
