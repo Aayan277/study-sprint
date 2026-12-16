@@ -1806,6 +1806,7 @@ html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm){width:min(700p
 /* Short desktops: the deck picker sits on the title row, right of "Add a card", so More options is not pushed out of view. The dialog is the containing block, so the picker stays put while the body scrolls */
 @media (min-width:601px) and (max-height:760px){
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm #acDeck) .sheet-head{padding-bottom:12px}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm #acDeck) .sheet-head h2{max-width:216px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck){position:absolute;top:20px;right:84px;width:min(330px,calc(100% - 340px));display:flex;align-items:center;gap:var(--s-3);margin:0}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck) > span{flex:none}
   html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck) .select{flex:1 1 auto;min-width:0}

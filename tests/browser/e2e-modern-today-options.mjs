@@ -181,7 +181,7 @@ const A = { id: 'a', name: 'Alpha', course: 'ALP 1', n: 4, due: 2 };
   ok(await p.$eval(`${row} .md-meta`, e => e.getBoundingClientRect().top >= e.parentElement.querySelector('.md-title').getBoundingClientRect().bottom - 1), 'the meta line sits below the name');
   const b = await box(p, `${row} .md-play`);
   ok(b.w >= 44 && b.h >= 44, `the play button keeps a 44px target (${Math.round(b.w)}x${Math.round(b.h)})`);
-  const c = await p.$eval(`${row} .md-play`, e => { const s = getComputedStyle(e), acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(); return { bg: s.backgroundColor, fg: s.color, acc }; });
+  const c = await p.$eval(`${row} .md-play`, e => { const s = getComputedStyle(e), acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(); return { bg: getComputedStyle(e, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)' ? getComputedStyle(e, '::after').backgroundColor : s.backgroundColor, fg: s.color, acc }; });
   const probe = await p.evaluate(v => { const e = document.createElement('i'); e.style.color = v; document.body.appendChild(e); const r = getComputedStyle(e).color; e.remove(); return r; }, c.acc);
   ok(c.bg !== probe && c.fg !== c.bg, `the play circle is a neutral fill, not the accent (${c.bg} vs accent ${probe}), icon ${c.fg}`);
   ok(await p.getAttribute(`${row} .md-play`, 'aria-label') === 'Study Alpha: 2 cards', 'the play button keeps its aria-label');

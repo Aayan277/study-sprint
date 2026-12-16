@@ -148,7 +148,7 @@ export async function renderToday(el) {
           <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
           <div class="mt-prog-main">
             ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${Math.round(tr.frac * 100)}%</b>`)}
-            <div class="mt-prog-text">${tr.total ? `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>` : ''}</div>
+            <div class="mt-prog-text">${tr.total ? `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>` : '<span class="sr-only">Nothing due today</span>'}</div>
           </div>
           <button type="button" class="mt-week-btn" id="streakBtn" aria-haspopup="dialog" aria-label="${streak.days} day streak. Open streak details">${weekDotsHTML(streak.week)}</button>
         </section>`;
