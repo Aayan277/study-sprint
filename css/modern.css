@@ -1039,7 +1039,6 @@ html[data-ui="modern"] main[data-route="deck"] .dw-link .ico{width:16px;height:1
 html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s-2) var(--s-3);padding:var(--s-4) 27px}
 html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam) .dw-title{margin:0}
 html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam) .dw-body{display:block;flex:0 1 auto;margin-left:auto}
-html[data-ui="modern"] main[data-route="deck"] .dw-exam:has(#addExam) .dw-body .exam-line .btn{width:auto}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="deck"] .dw-link:hover{background:var(--m-nav-active-bg);color:var(--text)}}
 html[data-ui="modern"] main[data-route="deck"] .dw-link:focus-visible{outline:2px solid var(--m-focus);outline-offset:-2px}
 
