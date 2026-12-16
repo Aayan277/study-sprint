@@ -110,8 +110,9 @@ export const SECTIONS = [
       <p>In <b>Edit deck</b>, <b>Read cards aloud automatically</b> reads the front when it appears and the back when you flip in Review. The speaker button, or R, reads it any time. <b>Play sounds automatically</b> plays the front’s sounds when a card appears and the back’s when you flip.</p>` },
     { id: 'export', q: 'Which export should I pick, spreadsheet or Anki?', a: `
       <p>A spreadsheet (.csv) opens in Excel, Google Sheets or Numbers, and can be imported into Quizlet or back into Study Sprint. An Anki deck (.apkg) is for Anki, AnkiDroid or AnkiMobile, through File → Import.</p>` },
-    { id: 'deck-ring', q: 'What does the percentage ring on a deck mean?', a: `
-      <p>The “N% learned” ring counts the cards that are young or mature. ${helpLink('stats-terms', 'What those mean')}.</p>` },
+    { id: 'deck-ring', q: 'What does the percentage on a deck mean?', a: `
+      <p>In Modern, <b>Seen</b> counts cards you have started, including cards still in learning or relearning. It includes subdecks and cards outside today’s limits. Resetting a card to new removes it from this count. Check Retention in Stats to see how often you remembered.</p>
+      <p>In Original, the “N% learned” ring counts the cards that are young or mature. ${helpLink('stats-terms', 'What those mean')}.</p>` },
     { id: 'glossary', q: 'What is the Glossary?', a: `
       <p>Define a term once in Settings → Study → <b>Glossary</b> and it’s underlined on every Review card, with its definition a tap away. Turn the underlines off with <b>Glossary underlines</b> in Settings → Appearance.</p>` },
     { id: 'share', q: 'Can I share a deck with a friend?', a: `
@@ -196,8 +197,8 @@ export const SECTIONS = [
       <p><b>Optimize…</b> tunes the scheduler to your own review history. It needs enough reviews; when it’s greyed out the reason shows under the button. Run it again every month or so as you review more. You can close the sheet while it runs: it keeps going.</p>` },
     { id: 'stats-terms', q: 'What do young, mature, retention and difficulty mean in Stats?', a: `
       <ul>
-        <li><b>Young</b> cards had a gap of under 21 days since their last review; <b>mature</b> cards 21 days or more.</li>
-        <li><b>Retention</b> is how often you remembered a card when it came due in the last 30 days. It counts flipping, typing and Anki answers, not multiple choice, because you can guess that.</li>
+        <li><b>Young</b> cards have an estimated memory stability under 21 days in the Mastery grid. <b>Mature</b> cards have at least 21 days of estimated stability. In Retention vs target, these groups use the actual gap between reviews instead.</li>
+        <li><b>Retention</b> is how often you remembered a card when it came due during the selected period (30 days in Original). Modern shows counts alone for fewer than 30 qualifying reviews in a group. It counts flipping, typing and Anki answers, not multiple choice, because you can guess that.</li>
         <li><b>Retention vs target</b>: the dot is how often you remembered, the line is your Target retention, for young and for mature cards.</li>
         <li><b>Difficulty</b> is the scheduler’s estimate for each studied card, from 1 (easy) to 10 (hard).</li>
         <li><b>Answer buttons</b> shows how you answered in the last 30 days. Mostly Good is normal. Lots of Again on reviews means cards are coming back too late: try a higher Target retention in Settings.</li>

@@ -14,7 +14,7 @@ import { commitDeck, examDateError, openExamSheet } from './exam-sheet.js';
 import { SPEECH_LANGS } from './speech.js';
 import { leftOutNote, fetchMissingFor } from './lazy-media.js';
 import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps } from './sched-settings.js';
-import { summariesByDeck, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
+import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
 import { go as navGo, up } from './nav.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
 
@@ -182,7 +182,7 @@ export async function renderLibrary(el) {
     const hit = k => matches(k, q) || view.hits?.get(k.deck.id) || inside(list, k.deck.id).some(x => matches(x, q) || view.hits?.get(x.deck.id));
     const kids = inside(list, deck.id).filter(k => k.depth === depth + 1 && (selfHit || hit(k)));
     const open = q ? true : foldOpen('deck-' + deck.id);
-    const learned = stats.total ? Math.round((stats.young + stats.mature) / stats.total * 100) : 0;
+    const { seen, total: size, width, percent } = deckCoverage(stats);
     const info = examInfo(deck), hits = view.hits?.get(deck.id);
     const meta = stats.total
       ? [plural(stats.total, 'card'), kids.length ? plural(kids.length, 'subdeck') : ''].filter(Boolean).map(esc).join(' · ')
@@ -196,7 +196,7 @@ export async function renderLibrary(el) {
         </button>
         ${stats.total ? `<span class="md-cell md-due-c">${mchip(deck, 'due', c.due)}</span>
         <span class="md-cell md-new-c">${mchip(deck, 'new', c.fresh)}</span>
-        <span class="md-cell md-mast"><span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${learned}% mastered"><i style="width:${learned}%"></i></span><b aria-hidden="true">${learned}%</b></span>`
+        <span class="md-cell md-mast"><span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${seen} of ${size} cards seen" title="${seen} of ${size} cards seen"><i style="width:${width}%"></i></span><b aria-hidden="true">${esc(percent)}%</b></span>`
         : `<span class="md-cell md-empty-c"><a class="md-addcards" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span>`}
         <span class="md-acts">
           <button class="md-ib" type="button" data-edit="${esc(deck.id)}" aria-label="Edit ${esc(deck.name)}">${icon('more')}</button>
@@ -256,7 +256,7 @@ export async function renderLibrary(el) {
     if (!grid?.isConnected) return;
     const { q, rows } = shown();
     const firstDue = view.sort === 'due' ? rows.find(x => cnt(x.deck.id).total) : null;
-    grid.innerHTML = modern ? (rows.length ? '<div class="md-head" aria-hidden="true"><span></span><span>Deck</span><span>Due</span><span>New</span><span>Mastery</span><span></span></div>' : '') + rows.map(x => mrow(x, q)).join('') : rows.map(x => tile(x, q, x === firstDue)).join('');
+    grid.innerHTML = modern ? (rows.length ? '<div class="md-head" aria-hidden="true"><span></span><span>Deck</span><span>Due</span><span>New</span><span>Seen</span><span></span></div>' : '') + rows.map(x => mrow(x, q)).join('') : rows.map(x => tile(x, q, x === firstDue)).join('');
     const total = view.hits ? top.reduce((n, x) => n + (view.hits.get(x.deck.id) || 0), 0) : 0;
     const html = total ? `<button class="link" type="button" id="showHits">Show ${total.toLocaleString('en')} matching ${total === 1 ? 'card' : 'cards'}</button>` : '';
     if (hitsLive && hitsLive.dataset.src !== html) { hitsLive.dataset.src = html; hitsLive.innerHTML = html; }      // only when it changed, so sort clicks are not announced again

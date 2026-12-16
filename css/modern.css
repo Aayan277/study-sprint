@@ -1365,6 +1365,7 @@ html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak .link{color:va
 html[data-ui="modern"] main[data-route="stats"] .pgrid .card{padding:16px 22px 14px;gap:0}
 html[data-ui="modern"] main[data-route="stats"] .pgrid .big{margin-top:6px;font-size:2rem}
 html[data-ui="modern"] main[data-route="stats"] .pgrid .card p{margin-top:6px}
+html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-ret p .big{display:block;margin:0 0 6px;color:var(--text)}
 html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak .frz-note{margin:0}
 html[data-ui="modern"] main[data-route="stats"] .pgrid .pc-streak .link{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -14px;padding:0}
 @media (min-width:1280px){

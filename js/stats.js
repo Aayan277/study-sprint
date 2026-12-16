@@ -16,7 +16,7 @@ import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { isOcclusion, occLabel } from './occlusion.js';
 import { imgHTML } from './media.js';
 import { isHidden } from './browse-logic.js';
-import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, YOUNG_DAYS } from './stats-calc.js';
+import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, RET_MIN_N, YOUNG_DAYS } from './stats-calc.js';
 import { formatInterval } from './queue.js';
 import { plainText, mathHTML } from './format.js';
 import { normaliseLayout, visibleOrder, pairRows, widths, cardInfo } from './stats-layout.js';
@@ -107,10 +107,11 @@ const RS_PERIODS = [7, 30, 90];
 const RS_MIN = 0.5;       // the scale of the dots runs from 50% to 100%
 const rsPos = v => +((Math.min(1, Math.max(RS_MIN, v)) - RS_MIN) / (1 - RS_MIN)).toFixed(4);   // 0 to 1 along the track; the CSS keeps it inside the track's ends
 const RS_MARK = { on: '✓', under: '▼', over: '▲' };
-function retSplitHTML(res, hasLogs) {
+function retSplitHTML(res, hasLogs, modern) {
   if (!hasLogs) return '<p class="muted">Nothing due in the last 90 days yet.</p>';
   const rowHTML = (label, b, target) => {
     if (!b.n) return `<div class="rs-row"><span class="rs-name">${label}</span><span class="rs-track" aria-hidden="true"></span><span class="rs-val muted">No reviews</span></div>`;
+    if (modern && b.n < RET_MIN_N) return `<div class="rs-row"><span class="rs-name">${label}</span><span class="rs-track" aria-hidden="true"></span><span class="rs-val">${b.ok} of ${b.n} remembered</span></div>`;
     const rate = b.ok / b.n;
     const v = retentionVerdict(b, target);            // the same verdict as the health check
     const kind = v.verdict === 'few' ? 'on' : v.verdict;
@@ -399,7 +400,11 @@ export async function renderStats(el) {
         ${weekDotsHTML(streak.week)}
         <p class="frz-note"><button class="link" type="button" id="planRest">Plan a day off</button></p>
       </div>`,
-    retention: () => `
+    retention: () => modern && D.ret.total > 0 && D.ret.total < RET_MIN_N ? `
+      <div class="card pc-ret">
+        <h2>Retention</h2>
+        <p><span class="big">${D.ret.remembered} <small>of</small> ${D.ret.total}</span> remembered · ${days} days</p>
+      </div>` : `
       <div class="card pc-ret">
         <h2>Retention</h2>
         <div class="big">${D.ret.rate === null ? '–' : Math.round(D.ret.rate * 100)}<small>${D.ret.rate === null ? '' : '%'}</small></div>
@@ -602,7 +607,7 @@ export async function renderStats(el) {
       if (!byDeck.has(deckId)) byDeck.set(deckId, deckSchedulerOptions(settings, effectiveDeck(decks, deckId)).retention);
       return byDeck.get(deckId);
     };
-    box.innerHTML = retSplitHTML(retentionByAge(mine, Date.now(), RS_PERIODS, { targetOf }), mine.some(l => l.timestamp >= daysAgoStart(89) && l.state === 2));
+    box.innerHTML = retSplitHTML(retentionByAge(mine, Date.now(), RS_PERIODS, { targetOf }), mine.some(l => l.timestamp >= daysAgoStart(89) && l.state === 2), modern);
   }).catch(err => { console.error(err); const box = q('retSplit'); if (box) box.innerHTML = '<p class="muted">Couldn’t work this out.</p>'; });
   wireCalendar(el, () => { const c = calendarFromDays(pickedDays, now, 53, { rest, from: firstAnswerTime(pickedDays) }); return c.weeks.length < D.cal.weeks.length ? calendarHTML(c, now) : null; });
   q('planRest')?.addEventListener('click', async () => {
@@ -623,13 +628,17 @@ export async function renderStats(el) {
     if (!c) { q('mDetail').innerHTML = ''; return; }
     const st = statesById.get(c.id);
     const lvl = cardLevel(st);
+    // Card level comes from estimated stability. Only the retention split uses actual elapsed time.
+    const levelNote = modern && (lvl === 'young' || lvl === 'mature')
+      ? (lvl === 'young' ? 'Estimated stability under 21 days' : 'Estimated stability of 21 days or more')
+      : LEVEL_NOTE[lvl];
     const last10 = (await db.getCardLogs(c.id)).filter(isAnswerLog).slice(-10);
     if (selected !== c.id || !el.isConnected) return;         // tapped something else while that loaded
     const due = !st || st.state === 0 ? '' : st.due <= now ? 'Due now' : `Due in ${formatInterval(st.due - now)}`;
     q('mDetail').innerHTML = `
       <div class="f">${mathHTML(plainText(c.front), { inline: true })}</div>
       <div class="b">${mathHTML(plainText(c.back), { inline: true })}</div>
-      <div class="meta"><span><i class="sw lv-${lvl}"></i>${LEVEL_NOTE[lvl]}</span>${due ? `<span>${due}</span>` : ''}
+      <div class="meta"><span><i class="sw lv-${lvl}"></i>${levelNote}</span>${due ? `<span>${due}</span>` : ''}
         ${st && st.state !== 0 ? `<span>${plural(st.reps, 'review')}, forgotten ${st.lapses}×</span>` : ''}</div>
       <div class="meta">${last10.length ? `<span aria-label="Last ${last10.length} answers, oldest first: ${last10.map(l => l.correct ? 'right' : 'wrong').join(', ')}">Last answers ${last10.map(l =>
         `<i class="hd ${l.correct ? 'y' : 'n'}" title="${SOURCE_NAMES[l.source] || 'Review'}, ${l.correct ? 'right' : 'wrong'}"></i>`).join('')}</span>` : '<span>No answers yet</span>'}</div>`;
