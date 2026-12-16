@@ -58,8 +58,13 @@ test('every selector is scoped to data-ui="modern"', () => {
   assert.deepEqual(loose, [], 'selectors that would also hit Original:\n' + loose.join('\n'));
 });
 
-test('no at-rules that act outside the scope: the only one is the DM Sans @font-face (the family is only used under Modern)', () => {
-  assert.deepEqual(all.filter(r => r.at).map(r => r.at), ['@font-face']);
+test('no at-rules that act outside the scope: the DM Sans @font-face (the family is only used under Modern) and rv- keyframes (only Modern rules name them)', () => {
+  const ats = all.filter(r => r.at).map(r => r.at);
+  assert.deepEqual(ats.filter(a => !/^@keyframes rv-[\w-]+$/.test(a)), ['@font-face']);
+  for (const a of ats.filter(a => a.startsWith('@keyframes'))) {
+    const name = a.split(' ')[1];
+    assert.ok(new RegExp(`html\\[data-ui="modern"\\][^{]*\\{[^}]*animation[^;}]*\\b${name}\\b`).test(css), name + ' is used only by Modern rules');
+  }
   assert.match(css, /@font-face\{font-family:"DM Sans"/);
 });
 
