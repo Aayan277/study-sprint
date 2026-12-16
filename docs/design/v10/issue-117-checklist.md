@@ -1,0 +1,44 @@
+# Issue #117 checklist
+
+Every item in [issue #117](https://github.com/Aayan277/study-sprint/issues/117), with the batch that owns it. An item is ticked only when it has been verified with tests plus screenshots compared against V10. Rule: at most 2 agents at once.
+
+## Batch 1A: review sizing and Finish (branch claude/v10-117-review)
+- [ ] 1. Find and fix the root cause of the false split (the transform during ans-in). Use a Modern-only opacity fade, and remeasure after animations.
+- [ ] 1. Single centred prompt by default. Question above answer when it fits. Split only when there is real overflow plus a recap, an answer and enough width (43/57).
+- [ ] 1. Re-evaluate on reveal, new card, Undo, fonts, images, maths, steps, Large card text and resize. No flicker, loops or lost scroll. More below only when needed.
+- [ ] 1. Tests: short → long → short, default and reduced motion, at 987×914, 1280×720, 1440×900, 1920×1080 and below the breakpoint.
+- [ ] 2. Finish: a centred 700–750px column with the rail and card aligned, 28–32px padding and 12–20px gaps. Actions visible on short desktops.
+- [ ] 2. Finish: the outcomes row is dominant. Accuracy, due tomorrow and answers go in a quiet secondary row. Each number appears once. Streak and freeze go in the footer. All actions are kept and can wrap.
+- [ ] 2. Finish: theme-aware success colour, decoupled from --m-new. Difficult is amber, forgotten is coral, and secondary totals are neutral.
+
+## Batch 1B: themes and Today (branch claude/v10-117-theme-today)
+- [ ] 2. The hero art recolours per skin (inline or generated SVG), keeping the shape, stars and orbits. Offline-capable.
+- [ ] 2. Palettes at source (v10-palette.mjs, gen-modern-tokens.mjs): Ocean, Forest, Ember and Rose as described, with calmer heroes. The white CTA keeps dark themed text. Light B and OLED are kept. Contrast checks pass. The header logo is themed last.
+- [ ] 4. Today: matched 264px panels, an aligned second row, the layers glyph, a V10 clock and arrow, and a clearer primary action. One time estimate.
+- [ ] 4. Today: the ring shows the percentage, with completed/total beside it. Streak details are not repeated. An empty forecast doesn't draw a huge blank plot.
+- [ ] 4. The Play nav icon stays visible at 1024.
+- [ ] Extra: Today at 320px has no sideways scroll (the e2e-launch-sweep forecast bug).
+
+## Batch 2A: Play and Stats
+- [ ] 3. Play grid: explicit columns (Deck 1, Question 2–3, Difficulty 4; then Flash 1, Questions 2, time plus No limit 3–4). Stable selectors. Survival uses the spare space and Lightning collapses.
+- [ ] 3. Play: a muted range track with an accessible accent fill.
+- [ ] 3. Play at short heights only: 76px art, 10px margin and 16px padding, so Start round is visible at 1280×720.
+- [ ] 3. Stats: the deck selector by the title, and 7 / 30 / 90 days plus Edit on the right (default 30), using real logs and local days. Every retrospective metric updates together. Calendar, streak, mastery and forecasts keep their own scales. Tests for boundaries, switching and Original.
+
+## Batch 2B: Decks, the + menu, Import and dialogs
+- [ ] 4. Decks toolbar: Browse and search on the left, sort on the right, with no gap. Header and rows aligned. No indent for decks without children.
+- [ ] 4. Decks rows: the name is primary, course and parent secondary, with indents and subtle branch lines. Rows 60–68px, 44px targets and neutral actions. Empty rows show an Add cards action.
+- [ ] 4. Top +: a compact anchored menu (Add card, New deck, Import cards) using the existing entry points and the active deck. Accessible (Escape, focus return, arrows, outside click).
+- [ ] 4. Import: no jump from 660 to 1000px when the preview appears. The editor stays anchored, the preview and actions are aligned, and there's no big empty gap.
+- [ ] 5. New deck: an explicit check on the selected colour. Legible labels.
+- [ ] 5. Add card: recover 40–50px on short screens. The expanded form scrolls only its body, with save actions pinned. Basic, Cloze, Occlusion, errors and focus all checked.
+- [ ] 5. Edit deck: pinned actions, grouped study and audio settings, no switches cut off, and Delete reachable.
+- [ ] 5. Study options, custom study and practice test: the gaps, alignment and expanded state at 720px.
+- [ ] 5. One dialog spacing scale and close control. 44px targets, 200% zoom and keyboard traversal checked.
+
+## Final pass (Opus, after merging everything)
+- [ ] Full browser suite once. Every failure classified. Earlier load timeouts still to clear: play, review-modern, sounds, statsedit, uipolish, e2e-modern, front-style.
+- [ ] Batch 1A follow-ups: npm test, the Original review/finish pixel-diff, Finish actions visible at 1280×720, and the light/long/question review shots compared with V10.
+- [ ] Every Modern screen, menu, dialog and empty state checked in dark and light at 1440 and 1280×720, against V10's design language. Gaps fixed or listed.
+- [ ] Original screenshots unchanged.
+- [ ] Regenerate docs/design/v10/current. Deploy to the Vercel preview. Report to the owner.
