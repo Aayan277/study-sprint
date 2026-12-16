@@ -495,7 +495,8 @@ function fitPanes() {
     const source = R.current.card;
     const steps = !!back.querySelector('.steps-back');      // step cards: only the steps already shown count, not the hidden ones
     const q = flat(answerText(source.front ?? ''));
-    const a = flat(steps ? back.querySelector('.flash-back')?.innerText ?? '' : answerText(source.back ?? ''));
+    const stepText = el => { if (!el) return ''; const btns = new Set([...el.querySelectorAll('button')].map(x => x.innerText.trim()).filter(Boolean)); return el.innerText.split('\n').filter(l => !btns.has(l.trim())).join('\n'); };      // (the "Got it" buttons are not answer text)
+    const a = flat(steps ? stepText(back.querySelector('.flash-back')) : answerText(source.back ?? ''));
     const longByContent = q.length > 130 || a.length > 210 || q.includes('\n') || a.split('\n').length > 3;
     const overflows = panes.some(p => p.scrollHeight > p.clientHeight + 3);
     card.classList.toggle('split', both && room && (longByContent || overflows));
