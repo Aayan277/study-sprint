@@ -345,7 +345,7 @@ export const isEnhancedNote = (model = {}) => {
   return /image occlusion enhanced/i.test(model.name || '') || (names.includes('question mask') && names.includes('original mask'));
 };
 // media: the package's files { info(name) → { size, type } | null } (anki-read.js); without it every sound with a known ending is taken as present.
-export function notesToImport(notes, models, reviews = new Map(), media = null) {
+export function notesToImport(notes, models, reviews = new Map(), media = null, holds = new Map()) {
   const rows = [], tags = [], decks = [], ankiIds = [], pictures = [], occluded = [], clozes = [], noteExtras = [], guids = [], occlusions = [], sounds = [];
   const typeAt = new Set();      // row indexes of cards that ask for the answer to be typed
   const templatedAt = new Set();      // row indexes of cards drawn from their note type's card template
@@ -574,7 +574,7 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
   const typeIns = all.map(i => typeAt.has(i));
   const withReverse = [...ankiIds, ...reversed.map(r => r?.ankiId ?? null)];          // a reverse card's history comes along too
   const used = new Map(withReverse.filter(id => id && reviews.get(id)?.length).map(id => [id, reviews.get(id)]));
-  return { columns, rows: padded, tags, decks, images, extraImages, pictures, missingPictures: missingPics, emptyCards, occluded, clozes, occlusions, noteExtras, guids, sounds, soundFiles, ankiIds, reviews: used, progress: progressOf(withReverse, used),
+  return { columns, rows: padded, tags, decks, images, extraImages, pictures, missingPictures: missingPics, emptyCards, occluded, clozes, occlusions, noteExtras, guids, sounds, soundFiles, ankiIds, reviews: used, holds: new Map(withReverse.filter(id => id && holds.get(id)).map(id => [id, holds.get(id)])), progress: progressOf(withReverse, used),
     templated: all.map(i => templatedAt.has(i)), spareFields: all.map(i => spareAt.get(i) || null), siblings: all.map(i => siblingAt.get(i) || null),
     reversed, typeIns, fieldNames: all.map(i => namesAt.get(i) || null), detailFields: all.map(i => detailsAt.get(i) || null), extraSplits: all.map(i => splitAt.get(i) || null), fieldInfo: all.map(i => infoAt.get(i) || null),
     format: { id: 'anki', label: 'from the Anki deck' }, headerSkipped: false };
@@ -627,9 +627,14 @@ export function endsNew(entries) {
 //   result  what notesToImport made (after the deck picker)
 //   o       what the preview knows about the cards: add (the Anki card id, or null, of each card that will be added), update (cards
 //           updated in place), same (already up to date), kept (held back because edited here), history (the progress switch is on),
-//           sounds (the sounds switch is on), missingSide (cards skipped for a missing side), duplicates
+//           sounds (the sounds switch is on), missingSide (cards skipped for a missing side), duplicates,
+//           fill (the Anki card of each matched card that gets the file's history, see matchedProgress), keptProgress (matched cards that keep
+//           their own progress although the file's history differs)
 // progress  added cards that start from their Anki history (not one that ends new after a Forget)
 // fresh     added cards that start new, counted only when the file has history to bring
+// progressAdded  matched cards with no progress here that get the file's history (not one that ends new after a Forget)
+// keptProgress   matched cards that have progress here, and keep it (the file's history for them differs)
+// suspended      added cards that were suspended in Anki (they come in suspended; buried ones come in buried for the day)
 // skipped   left out or brought in less than whole: a missing side, a plain picture card from an occlusion note that can't be read, a
 //           card type that doesn't come in, a card whose template draws an empty side (skippedBy has each part)
 export function importTally(result, o = {}) {
@@ -637,12 +642,36 @@ export function importTally(result, o = {}) {
   const has = result.progress?.cards > 0;
   const reviews = result.reviews || new Map();
   const progress = o.history === false || !has ? 0 : add.filter(id => id && reviews.get(id)?.length && !endsNew(reviews.get(id))).length;
+  const progressAdded = o.history === false || !has ? 0 : (o.fill || []).filter(id => id && reviews.get(id)?.length && !endsNew(reviews.get(id))).length;
+  const suspended = add.filter(id => id && result.holds?.get(id) === 'suspended').length;
   const skippedBy = { missingSide: o.missingSide || 0, occluded: (result.occluded || []).filter(Boolean).length, moreTypes: fieldReport(result).more, emptyCards: (result.emptyCards || []).length };
   const pics = new Set();
   for (const p of result.pictures || []) for (const name of [p?.front, p?.back]) if (name && result.missingPictures?.has(name)) pics.add(name);
-  return { add: add.length, update: o.update || 0, upToDate: o.same || 0, kept: o.kept || 0, progress, fresh: has ? add.length - progress : 0,
+  return { add: add.length, update: o.update || 0, upToDate: o.same || 0, kept: o.kept || 0, progress, fresh: has ? add.length - progress : 0, progressAdded, keptProgress: o.history === false || !has ? 0 : o.keptProgress || 0, suspended,
     skipped: Object.values(skippedBy).reduce((a, b) => a + b, 0), skippedBy, duplicates: o.duplicates || 0,
     missingSounds: o.sounds === false ? 0 : soundReport(result).missing, missingPictures: pics.size };
+}
+
+// Re-import: which matched (already saved) cards get the file's history. The rule: a matched card with no schedule and no review log
+// here gets its Anki history replayed exactly as a new card would; a matched card with any progress here is never touched.
+//   matches   [{ id: the saved card's id, ankiId: its Anki card }]
+//   progress  Set of saved card ids that have a schedule or a review log here
+//   reviews   the file's history by Anki card id (result.reviews)
+//   times     optional: Map saved id -> Set of the review times it has here; with it, `kept` lists the cards with progress here whose
+//             file history has a review this card does not have (they keep what they have)
+// Returns { fill: matches to replay, kept: matches that keep their own progress although the file differs }.
+export function matchedProgress(matches, { progress = new Set(), reviews = new Map(), times = null } = {}) {
+  const fill = [], kept = [];
+  for (const m of matches || []) {
+    const entries = m.ankiId && reviews.get(m.ankiId);
+    if (!entries?.some(countsAsReview)) continue;
+    if (!progress.has(m.id)) fill.push(m);
+    else if (times) {
+      const here = times.get(m.id);
+      if (entries.some(e => countsAsReview(e) && !here?.has(e.timestamp))) kept.push(m);
+    }
+  }
+  return { fill, kept };
 }
 
 // How many rows have review history, and how many reviews that is.
@@ -656,15 +685,22 @@ function progressOf(ankiIds, reviews) {
 }
 const isAnswer = e => e.ease >= 1 && e.ease <= 4;
 
-// What Anki's own FSRS code makes of the history rows (rslib: revlog/mod.rs and scheduler/fsrs/params.rs):
-//   cram     an answer in a filtered deck that doesn't touch the schedule (type 3, factor 0): ignored
-//   reset    "Forget" (type 4, factor 0): the card is new again, so the history before it no longer counts.
-//            A manual change that leaves the card with no gap at all (ivl 0) is a reset too: that is how earlier
-//            versions of this app read it, and some exports carry a factor on those rows.
-// Everything else with a button (1-4) is a real review. Changes made by hand ("Set due date") are skipped.
+// How the history rows (Anki's revlog table) are read. Anki writes five kinds of row, in its `type` column:
+//   0 learning   1 review   2 relearning   3 filtered deck (cram)   4 manual   5 rescheduled (newer Anki, e.g. FSRS "reschedule cards")
+// A real answer has a button (ease 1-4) and a type 0, 1, 2 or 3. Rows of type 4 and 5 are bookkeeping: they carry no button (ease 0).
+//   cram        an answer in a filtered deck that doesn't touch the schedule (type 3, factor 0): ignored
+//   Forget      type 4 with no ease and no factor (factor 0, gap 0): Anki cleared the card back to new, so the history before it no
+//               longer counts for the schedule (the older reviews stay in the log). Rows with no factor column at all (very old
+//               exports) are told apart by their gap: 0 = Forget.
+//   Set due     type 4 with a factor above 0 (the card keeps its ease and gets a new gap): "Set due date" moved the card by hand.
+//   Reschedule  type 5: Anki moved the card's due date by itself.
+//   Set due and Reschedule rows are skipped: they don't count as reviews and they don't wipe the history before them. The due
+//   date comes from the scheduler here (FSRS over the real answers), never from what the row says.
+// Every other row with a button is a real review.
 export const isCram = e => e.type === 3 && e.factor === 0;
-export const isReset = e => e.ease === 0 && e.type === 4 && (e.factor === 0 || e.ivl === 0);
-export const countsAsReview = e => isAnswer(e) && !isCram(e);
+export const isReset = e => e.ease === 0 && e.type === 4 && (e.factor === 0 || (e.factor == null && !e.ivl));
+export const isManual = e => e.type === 4 || e.type === 5;
+export const countsAsReview = e => isAnswer(e) && !isCram(e) && !isManual(e);
 
 // FSRS-6's default weights w8, w9, w10 (the same ts-fsrs 5.4.2 uses): how fast a Good answer grows the stability.
 const W8 = 1.8722, W9 = 0.1666, W10 = 0.796;

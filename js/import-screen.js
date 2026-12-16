@@ -3,7 +3,8 @@
 
 import * as db from './db.js';
 import { parseText, parseBlocks, parseRows, buildCards, hasKeptFields, basicFieldsCut, isComplete, findDuplicates, dupKey, clearDupKeys, sheetsCsvUrl, claudePrompt } from './import.js';
-import { optionsSummary, notesToImport, onlyDeck, deckList, replayHistory, subdeckPaths, soundReport, fieldReport, importTally } from './anki.js';
+import { optionsSummary, notesToImport, onlyDeck, deckList, replayHistory, subdeckPaths, soundReport, fieldReport, importTally, matchedProgress } from './anki.js';
+import { buryUntil } from './browse-logic.js';
 import { canReverse, reverseOf } from './reverse.js';
 import { indexByGuid, matchRows, rowSlot, slotOf, noteIdMap, applyUpdate, classifyRow, contentSig, MEDIA } from './anki-match.js';
 import { clozeCard, withClozeLines, hasClozeLines } from './cloze.js';
@@ -641,8 +642,8 @@ async function readAnki(file) {
   $('found').textContent = '';
   $('fileName').textContent = `${file.name} · reading…`;
   const { readAnkiFile } = await import('./anki-read.js');
-  const { notes, models, reviews, media, mediaBytes } = await readAnkiFile(file);
-  const all = notesToImport(notes, models, reviews, media);
+  const { notes, models, reviews, holds, media, mediaBytes } = await readAnkiFile(file);
+  const all = notesToImport(notes, models, reviews, media, holds);
   S.ankiMedia = media;                 // the file's pictures and sounds, unpacked when the cards are added
   S.ankiMediaBytes = mediaBytes || 0;  // about how much they take (for the size warning)
   await checkSoundSpace(all);
@@ -758,7 +759,17 @@ async function loadGuidIndex() {
   refreshFlags();
   let cards = [];
   try { cards = (await db.getAllCached('cards', { shared: true })).filter(c => c.ankiGuid); } catch (err) { console.error(err); }          // (unreadable: no updates, everything imports as new)
+  // Which of them have progress here, and (for the ones that do) when they were reviewed: a matched card with none takes the file's history.
+  let progress = new Set(), times = new Map();
+  if (cards.length && st.result.progress?.cards) {
+    try {
+      progress = await db.progressIds();
+      const inFile = new Set(st.result.guids.filter(Boolean));
+      times = await db.reviewTimes(cards.filter(c => progress.has(c.id) && inFile.has(c.ankiGuid)).map(c => c.id));
+    } catch (err) { console.error(err); progress = new Set(cards.map(c => c.id)); }          // (unreadable: every saved card counts as having progress, so none is touched)
+  }
   if (S !== st) return;
+  S.progressHere = progress; S.timesHere = times;
   S.guidCards = cards;
   S.index = undefined;
   refreshFlags();
@@ -924,9 +935,11 @@ function refreshFlags() {
   const rowKind = {};          // card index -> 'same' | 'safe' | 'edited' (what the update does with that row)
   let oldN = 0;
   const saved = new Set();          // 'i' (or 'i:rev' for its reverse card) of the rows' cards that are already saved and not added again
+  const matchList = [];          // [{ id: the saved card, ankiId }] of every match (for the Anki history a card with no progress here takes)
   matchRows(items, currentIndex()).forEach((card, k) => {
     if (!card) return;
     oldN++;
+    { const row = S.cards[owner[k][0]]; matchList.push({ id: card.id, ankiId: (owner[k][1] ? row.reversed?.ankiId : row.ankiId) || null }); }
     if (S.updateOld) saved.add(owner[k][1] ? owner[k][0] + ':rev' : owner[k][0]);
     const kind = classifyRow(card, live(S.cards[owner[k][0]]), owner[k][1]);
     kinds[kind]++;
@@ -1052,7 +1065,7 @@ function refreshFlags() {
   if (occluded && !anki) parts.push(`<span class="warn">${plural(occluded, 'image-occlusion note')} ${occluded === 1 ? 'comes' : 'come'} in as ${occluded === 1 ? 'a plain picture card' : 'plain picture cards'}: the heading on the front, the whole picture on the back (this kind of occlusion note can't be read).</span>`);
   if (S.result.format.id === 'anki' && !prog?.cards) parts.push('This file has no review history: to bring your progress, export from Anki with “Include scheduling information” ticked.');
   $('progRow').hidden = !prog?.cards;
-  if (prog?.cards) $('progInfo').textContent = `${plural(prog.reviews, 'review')} on ${plural(prog.cards, 'card')}: due dates and history are rebuilt with FSRS. Off = start them all as new.${oldN && S.updateOld ? ' Cards you already have keep their own progress.' : ''}`;
+  if (prog?.cards) $('progInfo').textContent = `${plural(prog.reviews, 'review')} on ${plural(prog.cards, 'card')}: due dates and history are rebuilt with FSRS. Off = start them all as new.${oldN && S.updateOld ? ' Cards you already have, with progress here, keep it.' : ''}`;
   // Re-import: cards that are already saved are updated in place (default) or come in again as new cards.
   $('updRow').hidden = !oldN;
   $('editRow').hidden = !oldN || !kinds.edited || !S.updateOld;
@@ -1101,9 +1114,10 @@ function refreshFlags() {
     if (!matched[i]) cardsAdded.push(c.ankiId || null);
     if (makesReverse(c) && !saved.has(i + ':rev')) cardsAdded.push(c.reversed?.ankiId ?? null);
   });
-  const t = anki ? importTally(S.result, { add: cardsAdded, update: updN, same: S.updateOld ? kinds.same : 0, kept: S.updateOld && !S.overwriteEdited ? kinds.edited : 0,
+  const mp = anki && S.updateOld && $('ankiProg').checked ? matchedProgress(matchList, { progress: S.progressHere, reviews: S.result.reviews, times: S.timesHere }) : { fill: [], kept: [] };
+  const t = anki ? importTally(S.result, { add: cardsAdded, fill: mp.fill.map(m => m.ankiId), keptProgress: mp.kept.length, update: updN, same: S.updateOld ? kinds.same : 0, kept: S.updateOld && !S.overwriteEdited ? kinds.edited : 0,
     history: $('ankiProg').checked, sounds: S.bringSounds, missingSide: missing, duplicates: dups }) : null;
-  const tallyHtml = !t ? '' : [['Add', t.add], ['Update', t.update], ['Up to date', t.upToDate], ['Kept as edited', t.kept], ['With Anki progress', t.progress], ['Start fresh', t.fresh],
+  const tallyHtml = !t ? '' : [['Add', t.add], ['Update', t.update], ['Up to date', t.upToDate], ['Kept as edited', t.kept], ['With Anki progress', t.progress], ['Start fresh', t.fresh], ['Progress added', t.progressAdded], ['Kept progress here', t.keptProgress], ['Suspended', t.suspended],
     ['Skipped', t.skipped, true], ['Duplicates', t.duplicates, true], ['Missing sounds', t.missingSounds, true], ['Missing pictures', t.missingPictures, true]]
     .filter(([, n]) => n > 0).map(([label, n, warn]) => `<li${warn ? ' class="warn"' : ''}>${label}<span aria-hidden="true"> · </span><b>${n}</b></li>`).join('');
   if ($('tally').dataset.src !== tallyHtml) { $('tally').innerHTML = tallyHtml; $('tally').dataset.src = tallyHtml; }
@@ -1120,9 +1134,9 @@ function refreshFlags() {
   const matchedN = S.updateOld ? oldN : 0, newN = total - matchedN;          // cards that are matched (not added), and cards that are added
   const reading = S.guidCards === undefined;          // the saved cards are still being read: matches are not known yet
   $('saveBtn').textContent = !complete ? 'No complete cards yet' : reading ? 'Checking your cards…'
-    : !newN ? (updN ? `Update ${plural(updN, 'card')}` : 'Already up to date')
+    : !newN ? (updN ? `Update ${plural(updN, 'card')}` : mp.fill.length ? `Add progress to ${plural(mp.fill.length, 'card')}` : 'Already up to date')
     : name ? `${updN ? `Update ${updN}, add` : 'Add'} ${plural(newN, 'card')} to “${shown}”` : `Name the deck to add ${plural(newN, 'card')}`;   // (the ask is in the button itself: a hint above it overlapped the page)
-  $('saveBtn').disabled = !complete || reading || (!newN && !updN);
+  $('saveBtn').disabled = !complete || reading || (!newN && !updN && !mp.fill.length);
 }
 
 // Leaving the screen while suggestions are being found stops the job (the worker would otherwise run on to its end).
@@ -1491,10 +1505,17 @@ async function save() {
           if (!found[i]) { kept.push(fresh); return; }
           candidates.push(...db.usedMediaIds([c]));          // the pictures and sounds this import saved for it (dropped below if nothing ends up using them)
           // (only a suggestion: applyUpdate keeps the saved card's own noteId when it has one)
-          plans.push({ id: found[i].id, fresh, noteId: fresh.noteId || found[i].noteId });
+          plans.push({ id: found[i].id, fresh, noteId: fresh.noteId || found[i].noteId, ankiId: ankiOf.get(c.id) || null, deckId: found[i].deckId });
         });
         cards = kept;
       }
+    }
+    // Cards that were suspended or buried in Anki come in the same way here (only the cards being added: a card you already have keeps its own state).
+    // Buried: until the next day starts, like "Bury until tomorrow" in the card list.
+    for (const c of cards) {
+      const hold = S.result.holds?.get(ankiOf.get(c.id));
+      if (hold === 'suspended') c.suspended = true;
+      else if (hold === 'buried') c.buriedUntil = buryUntil(now);
     }
     for (const c of cards) if (c.ankiGuid) c.ankiSig = contentSig(c);          // what the card held when imported: a later re-import can tell if it was edited since
     // A card too large to sync is left out, with the rest of its note (the other blanks, the reverse card), so nothing comes in half.
@@ -1519,8 +1540,20 @@ async function save() {
     }
     let withHistory = 0;
     const states = [], logs = [];
+    let fillIds = [];          // matched cards with no progress here: they take the file's history, as a new card would (db.addImport checks again as it saves)
     if (replay) {
       const decksNow = [...await db.getDecks(), ...newDecks];
+      // A matched card with any progress here (a schedule or a review) is never touched.
+      if (plans.length) {
+        const { fill } = matchedProgress(plans.map(p => ({ id: p.id, ankiId: p.ankiId })), { progress: await db.progressIds(), reviews: S.result.reviews });
+        const deckOf = new Map(plans.map(p => [p.id, p.deckId]));
+        for (const m of fill) {
+          const { state, logs: cardLogs } = replay({ id: m.id, deckId: deckOf.get(m.id) }, S.result.reviews.get(m.ankiId), decksNow);
+          if (state) states.push(state);
+          cardLogs.forEach(l => logs.push({ ...l, cardId: m.id }));
+          fillIds.push(m.id);
+        }
+      }
       cards.forEach(card => {
         const entries = ankiOf.get(card.id) && S.result.reviews.get(ankiOf.get(card.id));
         if (!entries) return;
@@ -1532,7 +1565,7 @@ async function save() {
     const cardsBefore = await db.count('cards');
     // The updated cards are saved with the new ones, the way a card edit is saved: db.addImport stamps each with updatedAt (so sync sends it).
     const outcomes = await db.addImport({
-      decks: newDecks, cards, reviewLog: logs, cardStates: states,
+      decks: newDecks, cards, reviewLog: logs, cardStates: states, onlyIfNoProgress: fillIds,
       updates: plans.map(p => ({ id: p.id, apply: cur => {
         const out = applyUpdate(cur, p, { now, overwriteEdited: S.overwriteEdited });
         // (an update too large to sync is left out: the card keeps what it has)
@@ -1540,6 +1573,9 @@ async function save() {
         return out;
       } }))
     });
+    const filled = fillIds.filter(id => !outcomes.skipped.has(id));
+    const filledSet = new Set(filled);
+    const filledWithState = states.filter(st => filledSet.has(st.cardId)).length;
     const count = kind => outcomes.filter(o => o.kind === kind).length;
     const updated = count('updated'), upToDate = count('same'), held = count('held'), gone = count('gone'), bigUpdates = count('big');
     // Pictures and sounds saved for an update that did not happen, or already held by the card, are not kept.
@@ -1558,6 +1594,7 @@ async function save() {
     const did = [];
     if (updated) did.push(`Updated ${plural(updated, 'card')} you already had (progress kept)`);
     if (upToDate) did.push(`${plural(upToDate, 'card')} ${upToDate === 1 ? 'was' : 'were'} already up to date`);
+    if (filledWithState) did.push(`Anki progress added to ${plural(filledWithState, 'card')} you already had`);
     if (cards.length) did.push(`${did.length ? 'added' : 'Added'} ${plural(cards.length, 'card')} to ${deckName}${made ? ` (${plural(made, 'new subdeck')})` : ''}`);
     const added = `${did.join(', ') || 'Nothing was changed'}${withHistory ? `, ${withHistory} with Anki progress` : ''}${soundsSkipped ? `. ${plural(soundsSkipped, 'sound')} couldn't be kept` : ''}`;
     const left = [...tooBigNotes(tooBig), tooLargeNote(tooLarge, 'out'), tooLargeNote(bigUpdates, 'unchanged'),
@@ -1565,15 +1602,20 @@ async function save() {
       gone && `${plural(gone, 'card')} ${gone === 1 ? 'was' : 'were'} deleted meanwhile and left out`].filter(Boolean);
     const said = left.length ? `${added}. ${left.join('. ')}` : added;
     // Undo takes out exactly what this import added (and puts back the cards it changed), then shows the deck list.
-    const undoable = cards.length || updated;
+    const undoable = cards.length || updated || filled.length;
     let opts = null;
     if (undoable) {
       const undo = outcomes.undo;
       db.holdMedia();          // the pictures of an updated card stay until the Undo toast is gone (see the clean-up in db.js)
       opts = undoOpts(async () => {
-        await db.undoImport(undo);
+        const out = await db.undoImport(undo);
+        // Added cards studied since the import are not lost: they go to Recently deleted with their reviews (restorable there).
+        if (out.trashed) { const { keepDeleted } = await import('./trash-lazy.js'); keepDeleted(out.trashed); }
         navReplace('#/decks');
-        toast('Import undone');
+        const also = [out.trashed && `${plural(out.trashed.cards.length, 'card')} you studied since ${out.trashed.cards.length === 1 ? 'is' : 'are'} in Recently deleted`,
+          out.edited && `${plural(out.edited, 'card')} you changed since ${out.edited === 1 ? 'was' : 'were'} left as ${out.edited === 1 ? 'it is' : 'they are'}`,
+          out.studied && `${plural(out.studied, 'card')} you studied since kept ${out.studied === 1 ? 'its' : 'their'} progress`].filter(Boolean);
+        toast(also.length ? `Import undone. ${also.join('. ')}` : 'Import undone', also.length ? { ms: 8000 } : undefined);
       });
     }
     if (bigNote) toast(`${said}. ${bigNote}`, { link: [{ href: '#/settings', label: 'Settings' }, ...(opts ? [opts.link] : [])], ms: 30000 });          // (not held: leaving this screen would close a held toast at once, and the Undo with it)

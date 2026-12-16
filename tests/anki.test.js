@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ankiMath, htmlToText, clozeNumbers, clozeCard, notesToImport, onlyDeck, deckList, replayHistory, seedFromAnki, isCram, isReset, imageNames, mediaList, subdeckPaths, isOcclusionNote, clozeFieldIndex, endsNew, importTally, ioLabels, soundNames, soundReport, optionsSummary } from '../js/anki.js';
+import { ankiMath, htmlToText, clozeNumbers, clozeCard, notesToImport, onlyDeck, deckList, replayHistory, seedFromAnki, isCram, isReset, imageNames, mediaList, subdeckPaths, isOcclusionNote, clozeFieldIndex, endsNew, importTally, matchedProgress, countsAsReview, isManual, ioLabels, soundNames, soundReport, optionsSummary } from '../js/anki.js';
 import { splitMath } from '../js/math.js';
 import { isAnswerLog, isDueReview, reviewsPerDay } from '../js/stats-calc.js';
 
@@ -167,7 +167,7 @@ test('Forget (type 4, factor 0) resets the card; "Set due date" does not', () =>
   assert.ok(!isReset({ ease: 0, type: 4, factor: 2500, ivl: 12 }));   // moved by hand
   assert.ok(!isReset({ ease: 0, type: 5, factor: 0, ivl: 0 }));       // rescheduled, not forgotten
   assert.ok(isReset({ ease: 0, type: 4, ivl: 0 }));                   // older rows without a factor: a gap of 0
-  assert.ok(isReset({ ease: 0, type: 4, factor: 2500, ivl: 0 }));     // some exports keep a factor on it
+  assert.ok(!isReset({ ease: 0, type: 4, factor: 2500, ivl: 0 }));    // a factor means "Set due date" (Anki's Forget has none): no longer a Forget
   const rows = [
     { timestamp: 1, ease: 3, ivl: -600, type: 0, factor: 0 }, { timestamp: 2, ease: 3, ivl: 5, type: 1, factor: 2500 },
     { timestamp: 3, ease: 0, ivl: 12, type: 4, factor: 2500 },        // set due date
@@ -770,4 +770,60 @@ test('importTally: skipped counts the cards a template leaves empty and the plai
   assert.deepEqual(r.emptyCards, ['D']);
   assert.equal(importTally(r).skippedBy.emptyCards, 1);
   assert.equal(importTally(onlyDeck(r, 'Other')).skippedBy.emptyCards, 0);
+});
+
+// ---------- Set due date and rescheduling (rule for the history rows) ----------
+test('revlog rows: only Forget (type 4, no ease, no factor) resets; Set due date (type 4, factor) and type 5 are skipped', () => {
+  const learn = { timestamp: 1, ease: 3, ivl: -600, type: 0, factor: 0 }, review = { timestamp: 2, ease: 3, ivl: 5, type: 1, factor: 2500 };
+  const setDue = { timestamp: 3, ease: 0, ivl: 20, type: 4, factor: 2500 };
+  const setDueLearning = { timestamp: 3, ease: 0, ivl: 0, type: 4, factor: 2500 };          // a gap of 0 with a factor is still Set due date
+  const rescheduled = { timestamp: 3, ease: 0, ivl: 30, type: 5, factor: 2500 };
+  const rescheduledNoFactor = { timestamp: 3, ease: 0, ivl: 0, type: 5, factor: 0 };
+  const forget = { timestamp: 3, ease: 0, ivl: 0, type: 4, factor: 0 };
+  for (const row of [setDue, setDueLearning, rescheduled, rescheduledNoFactor]) {
+    assert.ok(!isReset(row) && !countsAsReview(row) && isManual(row));
+    const { state, logs } = replayHistory([learn, review, row], fakeRate);
+    assert.equal(state.n, 2, 'the earlier reviews still set the schedule');                   // not wiped
+    assert.deepEqual(logs.map(l => l.timestamp), [1, 2]);                                       // and no log row for the manual row
+  }
+  assert.ok(isReset(forget) && !countsAsReview(forget));
+  assert.equal(replayHistory([learn, review, forget], fakeRate).state, null);                  // Forget: new again
+  // a manual row never counts as an answer, even if a file gives it a button
+  assert.ok(!countsAsReview({ ease: 3, type: 4, factor: 2500 }) && !countsAsReview({ ease: 3, type: 5, factor: 2500 }));
+  assert.ok(countsAsReview({ ease: 1, type: 2, factor: 2100 }) && !countsAsReview({ ease: 1, type: 3, factor: 0 }));
+  // the tally and "ends new" read them the same way: a Set due date after reviews does not make the card new
+  assert.equal(endsNew([learn, review, setDue]), false);
+  assert.equal(endsNew([learn, review, forget]), true);
+});
+
+// ---------- suspended, buried and filtered cards ----------
+test('notesToImport keeps the holds of the cards it uses, and the tally counts the suspended ones that are added', () => {
+  const holds = new Map([['c1', 'suspended'], ['c2', 'buried'], ['c3', 'suspended']]);
+  const notes = [{ mid: '1', fields: ['a', '1'], cards: { 0: 'c1' } }, { mid: '1', fields: ['b', '2'], cards: { 0: 'c2' } }, { mid: '1', fields: ['c', '3'], cards: { 0: 'cX' } }];
+  const r = notesToImport(notes, models, new Map(), null, holds);
+  assert.deepEqual([...r.holds], [['c1', 'suspended'], ['c2', 'buried']]);                      // c3 is not on any row
+  const t = importTally(r, { add: ['c1', 'c2', null] });
+  assert.equal(t.suspended, 1);                                                               // buried is not counted as suspended
+  assert.equal(importTally(r, { add: [] }).suspended, 0);
+  assert.equal(importTally(notesToImport(notes, models), { add: ['c1'] }).suspended, 0);       // a file with no holds
+});
+
+// ---------- re-import: Anki progress for matched cards ----------
+test('matchedProgress: a matched card with no progress here takes the file history; one with progress here is never touched', () => {
+  const rev = (...ts) => ts.map(t => ({ timestamp: t, ease: 3, ivl: 5, type: 1, factor: 2500 }));
+  const reviews = new Map([['a1', rev(1, 2)], ['a2', rev(1, 2)], ['a3', rev(1, 2)], ['a4', []], ['a5', [{ timestamp: 1, ease: 0, ivl: 0, type: 4, factor: 0 }]], ['a6', rev(1, 2)]]);
+  const matches = [{ id: 's1', ankiId: 'a1' }, { id: 's2', ankiId: 'a2' }, { id: 's3', ankiId: 'a3' }, { id: 's4', ankiId: 'a4' }, { id: 's5', ankiId: 'a5' }, { id: 's6', ankiId: null }, { id: 's7', ankiId: 'a6' }];
+  const progress = new Set(['s2', 's3']);
+  const times = new Map([['s2', new Set([1, 2])], ['s3', new Set([1])]]);          // s2 has the same reviews here; s3 lacks one
+  const r = matchedProgress(matches, { progress, reviews, times });
+  assert.deepEqual(r.fill.map(m => m.id), ['s1', 's7']);                           // no progress here and history in the file
+  assert.deepEqual(r.kept.map(m => m.id), ['s3']);                                 // progress here that differs from the file
+  assert.deepEqual(matchedProgress(matches, { progress, reviews }).kept, []);      // without the times, nothing is counted as differing
+  assert.deepEqual(matchedProgress(matches, { progress: new Set(matches.map(m => m.id)), reviews }).fill, []);   // all have progress: none touched
+  // the tally: only cards that do not end new count as "Progress added"
+  const result = { progress: { cards: 2, reviews: 4 }, reviews: new Map([['a1', rev(1, 2)], ['a5', [...rev(1), { timestamp: 2, ease: 0, ivl: 0, type: 4, factor: 0 }]]]) };
+  const t = importTally(result, { add: [], fill: ['a1', 'a5'], keptProgress: 3 });
+  assert.equal(t.progressAdded, 1);
+  assert.equal(t.keptProgress, 3);
+  assert.equal(importTally(result, { add: [], fill: ['a1'], keptProgress: 3, history: false }).progressAdded, 0);
 });
