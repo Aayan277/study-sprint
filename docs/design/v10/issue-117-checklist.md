@@ -64,6 +64,13 @@ Every item in [issue #117](https://github.com/Aayan277/study-sprint/issues/117),
 - [x] Play Lightning: no empty area beside Flash, and stronger selected states. (codex2)
 - [x] Edit deck footer stays reachable while the form scrolls. (audit2-fixes)
 
+## Batch 3D: Codex comments from 16 December (06:34, 17:33, 17:36)
+- [x] V10's two-part long-card rule: long by content (Q > 130, A > 210, a newline in Q, A > 3 lines) OR more than 3px of overflow, on visible text. Step cards count only the shown steps, not the Got it buttons. Codex's test cases are in e2e-review-modern-size. (76b1eff and its follow-up)
+- [x] Review on a caught-up deck shows the existing caught-up page (next due, Study ahead), not an empty "Session done". In Modern the deck page's Review button is ghost when caught up. Original keeps its look, and only the empty session is gone. Scheduling is unchanged. (e2e-review-caughtup)
+- [x] Import: a Preview heading plus a "No cards yet" outline until cards parse, then the preview replaces it in place. Compact header. Deck select and name field are both 48px. No import logic changes. (3737f20)
+- [x] Deck page: a compact Exam prep row when there's no date, and Organise as a 2×2 grid. (3737f20)
+- [x] Add card ×: at the far right on short desktops, with a bounds test at 640–1280 × 720 and 1280×760. (3737f20)
+
 ## Final pass (Opus, after merging everything; audit part 2 covers Decks, Import, the + menu and dialogs)
 - [x] Full browser suite once (2026-12-15, int d4ff0e1). Every failure classified: 8 also fail on main (adv, cloze, format, math, math2, practicetest, readcards, trash). The leftover timeouts are now passing. addprac, uipolish, launch-sweep and e2e-modern were fixed (they used Original's #optBtn, plus one hover rule and V10 Play's width). npm test: realdata "base rate" (accepted), plus 2 sync "days off" tests that fail only between 23:00 and midnight local time (the dayKeys helper uses 24h steps across the DST change; this is a test bug, they also fail on older commits). Earlier load timeouts still to clear: play, review-modern, sounds, statsedit, uipolish, e2e-modern, front-style.
 - [x] Batch 1A follow-ups: npm test, the Original review/finish pixel-diff, Finish actions visible at 1280×720, and the light/long/question review shots compared with V10.
