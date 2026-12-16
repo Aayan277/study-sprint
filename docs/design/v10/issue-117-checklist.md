@@ -37,12 +37,12 @@ Every item in [issue #117](https://github.com/Aayan277/study-sprint/issues/117),
 - [ ] 5. One dialog spacing scale and close control. 44px targets, 200% zoom and keyboard traversal checked.
 
 ## Batch 3A: new priority 1 (added to the issue later), Today study controls, and the Today audit items
-- [ ] P1. Remove the Options button from the Today header. Put a secondary Study options button beside Start studying in the hero. Keep launch, resume and deck selection.
-- [ ] P1. When caught up, keep the next-due info and show Custom study in place of Extra study, opening Custom study directly. Deck selection and answer mode stay reachable, so a user can switch back to All decks. Onboarding kept when there are no decks.
-- [ ] P1. Study options is a 440–480px dialog with content-driven height, a close button and a right-aligned Done. A searchable multi-select dropdown replaces the deck chips. All decks, multiple selection, due/new counts and saving are kept. A segmented Flip cards / Type answers control.
-- [ ] P1. Below a divider, a full-width Custom study › row opening the existing options. "Custom study" used consistently. Every option kept, with eligibility and disabled states. No scheduler changes.
-- [ ] P1. Tests: one deck, 20+ decks, long names, filtered decks with zero due, all caught up. Keyboard, Escape, focus return, labels, 44px. Narrow widths wrap. Before/after shots of the active and done states.
-- [ ] Audit: Today deck rows get a neutral play button (it was a regression) and the course goes under the name. The ring's streak chip no longer repeats the header pill.
+- [x] P1. Remove the Options button from the Today header. Put a secondary Study options button beside Start studying in the hero. Keep launch, resume and deck selection.
+- [x] P1. When caught up, keep the next-due info and show Custom study in place of Extra study, opening Custom study directly. Deck selection and answer mode stay reachable, so a user can switch back to All decks. Onboarding kept when there are no decks.
+- [x] P1. Study options is a 440–480px dialog with content-driven height, a close button and a right-aligned Done. A searchable multi-select dropdown replaces the deck chips. All decks, multiple selection, due/new counts and saving are kept. A segmented Flip cards / Type answers control.
+- [x] P1. Below a divider, a full-width Custom study › row opening the existing options. "Custom study" used consistently. Every option kept, with eligibility and disabled states. No scheduler changes.
+- [x] P1. Tests: one deck, 20+ decks, long names, filtered decks with zero due, all caught up. Keyboard, Escape, focus return, labels, 44px. Narrow widths wrap. Before/after shots of the active and done states.
+- [x] Audit: Today deck rows get a neutral play button (it was a regression) and the course goes under the name. The ring's streak chip no longer repeats the header pill.
 
 ## Batch 3B: fixes from the Opus audit, part 1
 - [ ] The welcome screen has the app nav drawn over it at 1440 and 1280.
