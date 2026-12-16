@@ -223,10 +223,10 @@ const A = { id: 'a', name: 'Alpha', course: 'ALP 1', n: 4, due: 2 };
   ok(await p.$eval('.mt-hero #allDecksBtn', e => e.textContent.trim() === 'Show all' && e.getAttribute('aria-label') === 'Show all decks') && (await box(p, '#allDecksBtn')).h >= 44, 'Show all is in the hero, labelled, 44px');
   ok(await visible(p, '#studyOptsBtn') && await visible(p, '#customLink'), 'Study options and Custom study stay reachable');
   ok(await p.$$eval('.mt-allscope', e => e.map(x => x.textContent.trim()).join()) === 'All decks' && await p.$eval('.mt-forecast .mt-allscope', e => true) && (await p.textContent('.mt-decks .mt-card-head')).match(/All decks/g).length === 1, 'the forecast is tagged "All decks"; the table header already names it once (its link)');
-  { const sa = await box(p, '#allDecksBtn'), cu = await p.$eval('#customLink', e => e.getBoundingClientRect().left), tx = await p.evaluate(() => { const b = document.querySelector('#allDecksBtn'), r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().left; });
-    ok(sa.h >= 44 && Math.abs(tx - cu) <= 2, `Show all text lines up with the buttons above (${Math.round(tx)} vs ${Math.round(cu)}), target ${Math.round(sa.h)}px tall`); }
+  { const sa = await box(p, '#allDecksBtn');
+    ok(sa.h >= 44, `Show all keeps a 44px target (${Math.round(sa.h)}px)`); }
   ok(await p.$eval('.mt-row:has([href="#/deck/a"]) .md-chip.due b', e => e.textContent) === '2', 'the table still counts the other deck (2 due)');
-  ok(await p.evaluate(() => { const g = e => getComputedStyle(document.querySelector(e)); return g('#customLink').backgroundColor === g('#studyOptsBtn').backgroundColor; }), 'filtered: Custom study has no extra emphasis');
+  ok(await p.evaluate(() => { const g = e => getComputedStyle(document.querySelector(e)); return document.querySelector('#customLink').classList.contains('primary') && !document.querySelector('#studyOptsBtn').classList.contains('primary') && document.querySelector('#studyOptsBtn').classList.contains('ghost') && g('#customLink').backgroundColor !== g('#studyOptsBtn').backgroundColor; }), 'filtered: Custom study is the primary button and Study options is ghost');
   await p.click('#allDecksBtn'); await p.waitForSelector('#startBtn');
   sc = await scopeOf(p);
   ok(sc.scope === '' && /2 cards to study/.test(sc.h) && (await setting(p, 'reviewDecks')).length === 0, 'Show all restores the counts (2 cards to study) and clears the filter');
@@ -237,7 +237,8 @@ const A = { id: 'a', name: 'Alpha', course: 'ALP 1', n: 4, due: 2 };
   await p.goto(URL + '#/today'); await p.waitForSelector('.mt-hero #startBtn');
   sc = await scopeOf(p);
   ok(sc.scope === 'Alpha' && /2 cards to study/.test(sc.h) && await visible(p, '#allDecksBtn'), 'one deck with work: the name beside Study queue, the count, Show all');
-  ok(await p.$eval('#startBtn', e => e.getBoundingClientRect().top) - await p.$eval('#allDecksBtn', e => e.getBoundingClientRect().top) < 90, 'Show all sits with the buttons');
+  ok(Math.abs(await p.$eval('.mt-hero .mt-scope', e => e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2) - await p.$eval('#allDecksBtn', e => e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)) < 6, 'Show all sits beside the deck chip');
+  ok((await box(p, '.mt-hero')).h <= 295, 'the filtered hero stays about as tall as the unfiltered one');
   await p.context().close();
   // several decks
   p = await fresh(1440, 900, 'modern', decks3, { chosen: ['b', 'c'] });

@@ -382,7 +382,15 @@ html[data-ui="modern"] .mdecks .md-ib{width:44px;height:44px}
 html[data-ui="modern"] .mdecks .md-play{width:44px;height:44px}
 html[data-ui="modern"] .mdecks .md-chip{min-height:36px}
 html[data-ui="modern"] .mdecks .md-chip::after{inset:-4px -3px}
-html[data-ui="modern"] .mdecks :is(.md-play,.md-ib)::after{display:none}
+html[data-ui="modern"] .mdecks .md-ib::after{display:none}
+/* Decks row play: V10 look, a 36px dim accent circle with an outlined triangle, drawn inside the full 44px button (so the hit area stays 44px) */
+html[data-ui="modern"] .mdecks .md-play{width:44px;height:44px;margin:0;background:none;box-shadow:none;position:relative}
+html[data-ui="modern"] .mdecks .md-play::after{display:block;content:"";position:absolute;inset:4px;border-radius:50%;z-index:0;background:color-mix(in srgb,var(--accent) 24%,var(--surface-2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-text) 28%,transparent);transition:background-color var(--t-fast)}
+html[data-ui="modern"] .mdecks .md-play .ico{position:relative;z-index:1}
+html[data-ui="modern"] .mdecks .md-play:not(.done){color:var(--accent-text)}
+html[data-ui="modern"] .mdecks .md-play:not(.done) .ico{fill:none}
+html[data-ui="modern"] .mdecks .md-play.done::after{background:var(--good-tint);box-shadow:inset 0 0 0 1px var(--good-line)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .mdecks .md-play:not(.done):hover{background:none;box-shadow:none}html[data-ui="modern"] .mdecks .md-play:not(.done):hover::after{background:color-mix(in srgb,var(--accent) 38%,var(--surface-2))}}
 html[data-ui="modern"] .md-cell.md-empty-c{grid-column:3 / 6;justify-self:start;place-items:start}
 /* an empty deck's actions keep the ⋯ in the same column as every other row: three 44px slots, the ⋯ in the first; without subdeck chevrons the table has one column fewer */
 @media (min-width:901px){
@@ -536,9 +544,8 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] .side-set{--m-nav-ico:url(../icons/v10/settings.svg)}
   /* Help and light/dark live in Settings */
   html[data-ui="modern"] :is(.side-help,#sideMode){display:none}
-  html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"]{color:var(--m-nav-active);background:var(--m-nav-active-bg);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
-  html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"] svg{color:var(--m-nav-active)}
-  html[data-ui="modern"] .tab[aria-current="true"]{color:var(--text)}
+  html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"],html[data-ui="modern"] .tab[aria-current="true"]{color:var(--m-nav-active);background:var(--m-nav-active-bg);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
+  html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"] svg,html[data-ui="modern"] .tab[aria-current="true"] svg{color:var(--m-nav-active)}
   @media (hover:hover) and (pointer:fine){
     html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-streak,.side-sync):hover:not([aria-current="page"]){background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
   }
@@ -1525,7 +1532,7 @@ html[data-ui="modern"] .mt-eyebrow-row{display:flex;align-items:center;flex-wrap
 html[data-ui="modern"] .mt-hero .mt-scope{min-width:0;max-width:100%;min-height:28px;display:inline-flex;align-items:center;padding:0 12px;border-radius:var(--r-pill);background:rgb(255 255 255 / .14);border:1px solid rgb(255 255 255 / .55);color:var(--m-hero-text);font-size:var(--m-fs-small);font-weight:var(--m-w-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html[data-ui="modern"] .mt-allscope{margin-right:auto;padding:2px 10px;border-radius:var(--r-pill);border:1px solid var(--control);color:var(--text-2);font-size:var(--m-fs-small);font-weight:var(--m-w-strong);white-space:nowrap}
 html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{min-height:var(--m-h-target);padding:0 18px;border-radius:var(--r-md);background:transparent;border:1px solid transparent;color:var(--m-hero-text);font-weight:var(--m-w-button);font-size:var(--m-fs-body);text-decoration:underline;text-underline-offset:3px;box-shadow:none}
-html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{margin-left:-18px}
+html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall{margin:-8px 0 -8px -18px}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] .today-hero.mt-hero .btn.ghost.mt-showall:hover{background:rgb(255 255 255 / .12)}}
 /* === V10-TODAY end === */
 
@@ -1767,6 +1774,14 @@ html[data-ui="modern"] dialog#sheet.sheet #ptForm .settings{gap:var(--s-4) var(-
 html[data-ui="modern"] dialog#sheet.sheet #ptForm .chips{row-gap:var(--s-2)}
 html[data-ui="modern"] dialog#sheet.sheet #ptForm :is(.pt-note,.pt-counts):empty{display:none}
 html[data-ui="modern"] dialog#sheet.sheet #ptForm .fold-toggle{margin:0}
+/* Short desktops: tighter gaps so the last control row clears the pinned footer on first view; the body still scrolls */
+@media (min-width:601px) and (max-height:760px){
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side) > .sheet-in:has(#ptForm){padding-top:8px;padding-bottom:8px}
+  html[data-ui="modern"] dialog#sheet.sheet #ptForm,html[data-ui="modern"] dialog#sheet.sheet #ptForm #ptCustomBody{gap:var(--s-3)}
+  html[data-ui="modern"] dialog#sheet.sheet #ptForm .settings{gap:var(--s-3) var(--s-4)}
+  html[data-ui="modern"] dialog#sheet.sheet #ptForm .chips{row-gap:6px}
+  html[data-ui="modern"] dialog#sheet.sheet #ptForm :is(.field,.settings > div) > span{margin-bottom:0}
+}
 
 /* Edit deck: "Study options for this deck" is a chevron row like More options, not the browser's white triangle */
 html[data-ui="modern"] dialog#sheet.sheet #deckForm > .card-info > summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);list-style:none;line-height:1.3;font-size:var(--m-fs-small);font-weight:var(--m-w-strong);color:var(--text-2)}
@@ -1788,6 +1803,13 @@ html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) :is(.field inp
 html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) .fmt-tools button{border-radius:var(--r-sm)}
 html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) .ceTabs,html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) .kind-tabs{margin-bottom:0}
 html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm){width:min(700px,calc(100% - 32px));max-width:700px}
+/* Short desktops: the deck picker sits on the title row, right of "Add a card", so More options is not pushed out of view. The dialog is the containing block, so the picker stays put while the body scrolls */
+@media (min-width:601px) and (max-height:760px){
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm #acDeck) .sheet-head{padding-bottom:12px}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck){position:absolute;top:20px;right:84px;width:min(330px,calc(100% - 340px));display:flex;align-items:center;gap:var(--s-3);margin:0}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck) > span{flex:none}
+  html[data-ui="modern"] dialog#sheet.sheet:not(.side):has(#acForm) #acForm > label.field:has(#acDeck) .select{flex:1 1 auto;min-width:0}
+}
 /* === V10-DIALOGS end === */
 
 /* === SETTINGS-OTHER start === */
