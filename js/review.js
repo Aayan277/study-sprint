@@ -79,7 +79,10 @@ export async function renderReview(el, deckId) {
       navReplace(launch.kind === 'prep' && launch.deckId ? `#/deck/${encodeURIComponent(launch.deckId)}` : '#/today');
       return;
     }
-    return start(el, data, c.cards, typing, launch.deckId, custom, scopeKey(launch.deckIds, launch.kind, launch.days, launch.cardIds, launch.subset), custom ? null : launch.subset);
+    // A plain Review of one deck with nothing due or new (waiting learning steps count as due, so they are not empty) is the caught-up
+    // page below, the same as the direct route, not a "Session done" screen with 0 cards.
+    if (launch.kind || !launch.deckId || c.total) return start(el, data, c.cards, typing, launch.deckId, custom, scopeKey(launch.deckIds, launch.kind, launch.days, launch.cardIds, launch.subset), custom ? null : launch.subset);
+    deckId = launch.deckId;
   }
   // No deck and nothing started: the home screen is Today.
   if (!deckId) { navReplace('#/today'); return; }
@@ -485,9 +488,17 @@ function fitPanes() {
     const tops = panes.map(p => p.scrollTop);      // taking .split off and on again must not lose where the reader was
     const both = !!back.querySelector(':scope > .flash-recap') && !!back.querySelector(':scope > .flash-ans');
     card.classList.remove('split');
-    // Measure the natural stacked layout. Only a real overflow of it, with a recap AND an answer and room for two columns, splits the card.
+    // Measure the natural stacked layout; a split needs a recap AND an answer and room for two columns.
     const room = WIDE.matches && card.clientWidth >= 640;
-    card.classList.toggle('split', both && room && back.scrollHeight > back.clientHeight + 1);
+    // V10's two-part rule: a long card splits by its content (visible text) OR when the stacked layout really overflows.
+    const flat = t => String(t).replace(/\r\n?/g, '\n').replace(/\n\s*\n+/g, '\n').trim();
+    const source = R.current.card;
+    const steps = !!back.querySelector('.steps-back');      // step cards: only the steps already shown count, not the hidden ones
+    const q = flat(answerText(source.front ?? ''));
+    const a = flat(steps ? back.querySelector('.flash-back')?.innerText ?? '' : answerText(source.back ?? ''));
+    const longByContent = q.length > 130 || a.length > 210 || q.includes('\n') || a.split('\n').length > 3;
+    const overflows = panes.some(p => p.scrollHeight > p.clientHeight + 3);
+    card.classList.toggle('split', both && room && (longByContent || overflows));
     panes.forEach((p, i) => { if (tops[i]) p.scrollTop = tops[i]; });
     // a pane that scrolls on its own can be reached with the keyboard
     const split = card.classList.contains('split');
