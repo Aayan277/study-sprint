@@ -56,16 +56,17 @@ export function toast(msg, { link = null, hold = false, ms = 0 } = {}) {
   const t = $('toast');
   if (toastLeave) { window.removeEventListener('hashchange', toastLeave); toastLeave = null; }      // an older held toast must not hide this one
   t.textContent = msg;
-  announceToast(link ? `${msg} ${link.label}` : msg);
-  if (link) {
+  const links = [].concat(link || []);          // one link, or several (a held toast can have Settings and Undo)
+  announceToast(links.length ? `${msg} ${links.map(l => l.label).join(' ')}` : msg);
+  for (const l of links) {
     const a = document.createElement('a');
-    a.href = link.href; a.textContent = link.label; a.className = 'toast-link';
-    if (link.onClick) a.addEventListener('click', e => { e.preventDefault(); clearTimeout(toastTimer); hideToast(); link.onClick(); });
+    a.href = l.href; a.textContent = l.label; a.className = 'toast-link';
+    if (l.onClick) a.addEventListener('click', e => { e.preventDefault(); clearTimeout(toastTimer); hideToast(); l.onClick(); });
     t.append(' ', a);
   }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, hold ? 600000 : ms || (link ? 7000 : 2600));
+  toastTimer = setTimeout(hideToast, hold ? 600000 : ms || (links.length ? 7000 : 2600));
   if (hold) { toastLeave = () => { hideToast(); toastLeave = null; }; window.addEventListener('hashchange', toastLeave, { once: true }); }
 }
 

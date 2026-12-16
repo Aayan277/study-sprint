@@ -199,8 +199,7 @@ for (const [file, name] of [['anki-reversed-new.apkg', 'Reversed new'], ['anki-r
   await load(file);
   const found = await page.textContent('#found');
   ok(found.includes('Found 7 cards'), `${file}: ${found.slice(0, 60)}`);
-  ok(found.includes('3 notes work in both directions, so each makes 2 cards.'), `${file}: the preview says 3 notes work in both directions`);
-  ok(found.includes('2 notes have more card types in Anki (like a listening card); only the first card of each comes in.'), `${file}: and 2 notes have a card type that does not come in`);
+  ok(!found.includes('work in both directions') && (await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).join('|').startsWith('Add · 10|') && (await page.locator('#tally li', { hasText: 'Skipped · 2' }).count()) === 1, `${file}: the tally says 10 cards (3 pairs make 2) and 2 card types that do not come in: ` + await page.textContent('#tally'));
   ok(await page.isVisible('#revRow') && (await page.textContent('#revRow')).includes('Make the reverse cards too') && await page.isChecked('#makeReverse'), `${file}: the "Make the reverse cards too" switch is on`);
   const badges = await page.locator('.prow .badge', { hasText: 'Both directions: makes 2 cards' }).count();
   ok(badges === 3, `${file}: three rows say "Both directions: makes 2 cards" (${badges})`);
@@ -224,7 +223,7 @@ for (const [file, name] of [['anki-reversed-new.apkg', 'Reversed new'], ['anki-r
 // the switch off: just the 7 notes' first cards
 await load('anki-reversed-new.apkg');
 await page.click('#revRow');
-ok((await page.textContent('#found')).includes('Reverse cards are left out (Make the reverse cards too is off).') && (await page.textContent('#saveBtn')).startsWith('Add 7 cards') && (await page.locator('.prow .badge', { hasText: 'Both directions' }).count()) === 0, 'switch off: Add 7 cards, and the rows stop saying they make 2');
+ok((await page.textContent('#ankiSumText')).includes('Leaves out reverse cards') && (await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).join('|').startsWith('Add · 7|') && (await page.textContent('#saveBtn')).startsWith('Add 7 cards') && (await page.locator('.prow .badge', { hasText: 'Both directions' }).count()) === 0, 'switch off: Add 7 cards, and the rows stop saying they make 2');
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'Reversed off'); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 });
 ok((await cardsIn('Reversed off')).length === 7 && (await cardsIn('Reversed off')).every(c => !c.noteId), 'switch off: 7 ordinary cards');
 
@@ -240,7 +239,7 @@ const apkg = await run(async () => {
 fs.mkdirSync(SP + '/exports', { recursive: true });
 fs.writeFileSync(SP + '/files/reversed-out.apkg', Buffer.from(apkg, 'base64'));
 await load('reversed-out.apkg');
-ok((await page.textContent('#found')).includes('Found 7 cards') && (await page.textContent('#found')).includes('3 notes work in both directions'), 'export, then import: 10 cards are 7 notes, 3 of them in both directions');
+ok((await page.textContent('#found')).includes('Found 7 cards') && (await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).join('|') === 'Add · 10', 'export, then import: 10 cards are 7 notes, 3 of them in both directions');
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'Round trip'); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 });
 let rt = await cardsIn('Round trip');
 ok(rt.length === 10 && rt.filter(c => c.reverse).length === 3 && rt.filter(c => c.reverse).every(r => rt.some(f => f.noteId === r.noteId && !f.reverse && f.front === r.back && f.back === r.front)), 'the pairs come back as pairs');

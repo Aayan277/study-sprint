@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ankiMath, htmlToText, clozeNumbers, clozeCard, notesToImport, onlyDeck, deckList, replayHistory, seedFromAnki, isCram, isReset, imageNames, mediaList, subdeckPaths, isOcclusionNote, ioLabels, soundNames, soundReport, optionsSummary } from '../js/anki.js';
+import { ankiMath, htmlToText, clozeNumbers, clozeCard, notesToImport, onlyDeck, deckList, replayHistory, seedFromAnki, isCram, isReset, imageNames, mediaList, subdeckPaths, isOcclusionNote, clozeFieldIndex, endsNew, importTally, ioLabels, soundNames, soundReport, optionsSummary } from '../js/anki.js';
 import { splitMath } from '../js/math.js';
 import { isAnswerLog, isDueReview, reviewsPerDay } from '../js/stats-calc.js';
 
@@ -525,7 +525,10 @@ test('note fields: a field with only a picture is dropped and counted; very long
   assert.deepEqual(r.extraSplits[0].fields.map(f => f.name), ['Sketchy', 'Pathoma']);
   assert.equal(r.extraSplits[0].fields[0].text.length, 20000);
   assert.ok(r.extraSplits[0].fields[0].text.endsWith('…'));
-  assert.deepEqual(fieldReport(r), { pictures: 1, cut: 1, more: 0 });
+  assert.deepEqual(fieldReport(r), { pictures: 0, cut: 1, more: 0 });          // (its picture comes along as the card's back picture)
+  assert.deepEqual(r.pictures[0], { front: null, back: 'fa.png' });
+  const two = notesToImport([ankingNote(['{{c1::a}} b', 'Extra', '<img src="fb.png">', '<img src="fa.png">', 'x', 'ok'])], anking);
+  assert.deepEqual(fieldReport(two), { pictures: 1, cut: 0, more: 0 });          // (the first picture comes along, the other field's is left out)
   // {{c1::…}} inside another field stays plain text
   const t = notesToImport([ankingNote(['{{c1::a}} b', '', '', 'A {{c1::fake}} cloze'])], anking);
   assert.equal(t.extraSplits[0].fields[0].text, 'A {{c1::fake}} cloze');
@@ -678,4 +681,93 @@ test('optionsSummary: the line above the Anki import switches', () => {
   assert.equal(optionsSummary(), '');
   assert.equal(optionsSummary({ pictures: false, update: null }), 'Leaves out pictures');
   assert.equal(optionsSummary({ sounds: undefined, history: undefined, update: null }), '');
+});
+
+// ---- the pre-save tally, cloze pictures and cloze field, missing pictures ----
+const mediaOf = names => ({ info: n => (names.includes(n) ? { size: 10, type: /\.mp3$/.test(n) ? 'audio/mpeg' : 'image/png' } : null) });
+
+test('cloze: the pictures of a cloze note are kept (front from the text, back from the other fields)', () => {
+  const r = notesToImport([{ mid: '2', id: 1, fields: ['The {{c1::heart}} <img src="h.png"> and {{c2::lung}}', 'Extra <img src="e1.png"><img src="e2.png">'], tags: [], deck: 'A' }], models);
+  assert.equal(r.rows.length, 2);
+  for (const p of r.pictures) assert.deepEqual(p, { front: 'h.png', back: 'e1.png' });
+  assert.equal(r.images, 1);
+  assert.equal(r.extraImages, 1);          // (the second picture on the back is left out)
+});
+
+test('cloze: the blanked field is the one {{cloze:X}} names, even when it is not the first', () => {
+  const model = { name: 'Cloze (extra first)', cloze: true, fields: ['Extra', 'Text'], templates: [{ ord: 0, qfmt: '{{cloze:Text}}', afmt: '{{cloze:Text}}<br>{{Extra}}' }] };
+  assert.equal(clozeFieldIndex(model), 1);
+  assert.equal(clozeFieldIndex({ cloze: true, fields: ['Text'], templates: [] }), 0);
+  assert.equal(clozeFieldIndex({ cloze: true, fields: ['A', 'B', 'C'], templates: [{ qfmt: '{{type:cloze:B}}{{cloze:C}}' }] }), 2);          // (a typing box counts last)
+  const r = notesToImport([{ mid: '9', id: 5, fields: ['Why <b>it</b> matters', 'A {{c1::cell}} has a {{c2::nucleus}} <img src="n.png">'], tags: ['t'], deck: 'Bio', guid: 'g', cards: { 0: 11, 1: 12 } }],
+    new Map([['9', model]]));
+  assert.equal(r.rows.length, 2);
+  assert.deepEqual(r.rows[0], ['A […] has a nucleus', 'cell']);
+  assert.equal(r.clozes[1].text, 'A {{c1::cell}} has a {{c2::nucleus}}');
+  assert.deepEqual(r.ankiIds, [11, 12]);
+  assert.deepEqual(r.pictures[0], { front: 'n.png', back: null });
+  assert.equal(r.noteExtras[0], 'Why **it** matters');          // the other field is the extra
+});
+
+test('missing pictures: a picture that is not in the file is named in the result and counted once', () => {
+  const notes = [
+    { mid: '1', id: 1, fields: ['<img src="have.png"> a', 'b <img src="gone.png">'], tags: [], deck: 'D' },
+    { mid: '1', id: 2, fields: ['c', 'd <img src="gone.png">'], tags: [], deck: 'D' },
+    { mid: '1', id: 3, fields: ['e', 'f <img src="also gone.png">'], tags: [], deck: 'E' }
+  ];
+  const r = notesToImport(notes, models, new Map(), mediaOf(['have.png']));
+  assert.deepEqual([...r.missingPictures].sort(), ['also gone.png', 'gone.png']);
+  assert.equal(importTally(r).missingPictures, 2);
+  assert.equal(importTally(onlyDeck(r, 'D')).missingPictures, 1);          // (follows the deck picker)
+  assert.equal(importTally(notesToImport(notes, models)).missingPictures, 0);          // (no package to look in: nothing is called missing)
+});
+
+test('endsNew: a card ends new when no review comes after its last Forget', () => {
+  const rev = (ease, type = 1, extra = {}) => ({ timestamp: 1, ease, ivl: 5, type, factor: 2500, ...extra });
+  const forget = { timestamp: 9, ease: 0, ivl: 0, type: 4, factor: 0 };
+  assert.equal(endsNew([]), true);
+  assert.equal(endsNew([rev(3), rev(3)]), false);
+  assert.equal(endsNew([rev(3), rev(3), forget]), true);
+  assert.equal(endsNew([rev(3), forget, rev(3, 0)]), false);          // studied again after the Forget
+  assert.equal(endsNew([rev(3, 3, { factor: 0 })]), true);          // a cram answer is not a review
+  assert.equal(endsNew([rev(0, 2, { ivl: 3 })]), true);          // a manual change is not a review
+});
+
+test('importTally: progress, fresh, skipped and missing counts', () => {
+  const rev = (ease, type = 1) => ({ timestamp: 1, ease, ivl: 5, type, factor: 2500 });
+  const forget = { timestamp: 9, ease: 0, ivl: 0, type: 4, factor: 0 };
+  const notes = [
+    { mid: '1', id: 1, fields: ['Mito', 'power'], tags: [], deck: 'D', cards: { 0: 101 } },
+    { mid: '1', id: 2, fields: ['Ribo', 'protein <img src="r.png">'], tags: [], deck: 'D', cards: { 0: 102 } },
+    { mid: '1', id: 3, fields: ['Nuc', 'dna [sound:n.mp3]'], tags: [], deck: 'D', cards: { 0: 103 } },
+    { mid: '1', id: 4, fields: ['Golgi', 'ship'], tags: [], deck: 'D', cards: { 0: 104 } }
+  ];
+  const reviews = new Map([[101, [rev(3), rev(3)]], [102, [rev(3), forget]], [103, [rev(2)]]]);
+  const r = notesToImport(notes, models, reviews, mediaOf([]));
+  const ids = r.ankiIds;
+  const t = importTally(r, { add: ids, history: true, missingSide: 2, duplicates: 1, sounds: true });
+  assert.deepEqual({ add: t.add, progress: t.progress, fresh: t.fresh }, { add: 4, progress: 2, fresh: 2 });          // 101 and 103 have progress; the Forget card and the unreviewed one start fresh
+  assert.equal(t.skipped, 2);
+  assert.equal(t.duplicates, 1);
+  assert.equal(t.missingSounds, 1);
+  assert.equal(t.missingPictures, 1);
+  // history off: nothing has progress, and "fresh" follows the file only when it has history to bring
+  const off = importTally(r, { add: ids, history: false });
+  assert.deepEqual({ progress: off.progress, fresh: off.fresh }, { progress: 0, fresh: 4 });
+  assert.equal(importTally(r, { add: ids, sounds: false }).missingSounds, 0);
+  // cards that are updated or already there are not added: only the added ones are sorted
+  const some = importTally(r, { add: [102, 104], update: 1, same: 1, kept: 1 });
+  assert.deepEqual({ add: some.add, progress: some.progress, fresh: some.fresh, update: some.update, upToDate: some.upToDate, kept: some.kept }, { add: 2, progress: 0, fresh: 2, update: 1, upToDate: 1, kept: 1 });
+  // a file with no history: nothing is "fresh" (that is every card, and "Add" says so)
+  const none = importTally(notesToImport(notes, models), { add: ids });
+  assert.deepEqual({ add: none.add, progress: none.progress, fresh: none.fresh }, { add: 4, progress: 0, fresh: 0 });
+});
+
+test('importTally: skipped counts the cards a template leaves empty and the plain picture cards', () => {
+  const tmodel = { name: 'Two', cloze: false, fields: ['A', 'B', 'C'], templates: [{ ord: 0, qfmt: '{{A}}', afmt: '{{B}} {{C}}' }, { ord: 1, qfmt: '{{C}}', afmt: '{{B}}' }] };
+  const r = notesToImport([{ mid: '7', id: 1, fields: ['q', 'a', ''], tags: [], deck: 'D', cards: { 0: 1, 1: 2 } }], new Map([['7', tmodel]]));
+  assert.equal(r.rows.length, 1);
+  assert.deepEqual(r.emptyCards, ['D']);
+  assert.equal(importTally(r).skippedBy.emptyCards, 1);
+  assert.equal(importTally(onlyDeck(r, 'Other')).skippedBy.emptyCards, 0);
 });

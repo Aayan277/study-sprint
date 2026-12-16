@@ -240,7 +240,7 @@ ok(pc.length === 4 && new Set(pc.map(c => c.noteId)).size === 2 && pc[0].noteTex
 await page.goto('http://localhost:8123/#/import'); await page.waitForSelector('#tab-file'); await page.click('#tab-file');
 await page.setInputFiles('#fileIn', SP + '/files/anki-new.apkg');
 await page.waitForFunction(() => document.querySelector('#found')?.textContent.includes('Anki'), null, { timeout: 30000 });
-ok((await page.textContent('#found')).includes('1 cloze note make'), 'Anki import: says the cloze note makes the cards');
+ok(!(await page.textContent('#found')).includes('cloze note make') && (await page.textContent('#tally')).includes('Add · '), 'Anki import: the tally has the card count (the cloze prose is gone)');
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'From Anki cloze'); await page.click('#saveBtn'); await page.waitForSelector('.crow');
 const ac = (await page.evaluate(async () => { const db = await import('./js/db.js'); const ds = await db.getDecks(); return (await db.getAll('cards')).filter(c => ds.find(d => d.id === c.deckId)?.name === 'From Anki cloze' || ds.find(d => d.id === c.deckId)?.parentId === ds.find(x => x.name === 'From Anki cloze')?.id); }));
 const ak = ac.filter(c => c.noteId && c.cloze).sort((a, b) => a.cloze - b.cloze);

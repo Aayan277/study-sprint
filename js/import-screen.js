@@ -3,7 +3,7 @@
 
 import * as db from './db.js';
 import { parseText, parseBlocks, parseRows, buildCards, hasKeptFields, basicFieldsCut, isComplete, findDuplicates, dupKey, clearDupKeys, sheetsCsvUrl, claudePrompt } from './import.js';
-import { optionsSummary, notesToImport, onlyDeck, deckList, replayHistory, subdeckPaths, soundReport, fieldReport } from './anki.js';
+import { optionsSummary, notesToImport, onlyDeck, deckList, replayHistory, subdeckPaths, soundReport, fieldReport, importTally } from './anki.js';
 import { canReverse, reverseOf } from './reverse.js';
 import { indexByGuid, matchRows, rowSlot, slotOf, noteIdMap, applyUpdate, classifyRow, contentSig, MEDIA } from './anki-match.js';
 import { clozeCard, withClozeLines, hasClozeLines } from './cloze.js';
@@ -169,6 +169,7 @@ export async function renderImport(el, arg) {
     <section id="preview" class="section" hidden aria-labelledby="pvTitle">
       <h2 id="pvTitle" tabindex="-1" style="margin-top:22px">Preview</h2>
       <p class="found" id="found" aria-live="polite"></p>
+      <ul class="tally" id="tally" role="list" aria-label="Import summary" hidden></ul>
       <p class="note err-note" id="sugNote" role="status" hidden></p>
       <div class="sug-bar" id="sugBar" hidden>
         <label class="field"><span>Show</span><select id="sugKind"></select></label>
@@ -922,9 +923,11 @@ function refreshFlags() {
   const RANK = { same: 0, safe: 1, edited: 2 };
   const rowKind = {};          // card index -> 'same' | 'safe' | 'edited' (what the update does with that row)
   let oldN = 0;
+  const saved = new Set();          // 'i' (or 'i:rev' for its reverse card) of the rows' cards that are already saved and not added again
   matchRows(items, currentIndex()).forEach((card, k) => {
     if (!card) return;
     oldN++;
+    if (S.updateOld) saved.add(owner[k][1] ? owner[k][0] + ':rev' : owner[k][0]);
     const kind = classifyRow(card, live(S.cards[owner[k][0]]), owner[k][1]);
     kinds[kind]++;
     const r = owner[k][0];          // a row's kind is the worst of its cards (a note's reverse card edited here holds the whole row back)
@@ -939,6 +942,8 @@ function refreshFlags() {
   const missing = used.length - complete;
   const dups = S.flags.filter(Boolean).length;
   const onDeck = sug ? S.deckKeys : null;
+  const anki = !sug && S.result.format.id === 'anki';          // (an Anki file says what it will do in the tally below, so its notes here are short)
+  const updN = S.updateOld ? kinds.safe + (S.overwriteEdited ? kinds.edited : 0) : 0;          // of the matched, the ones that will really change
 
   $('plist').querySelectorAll('.prow').forEach(row => {
     const i = +row.dataset.i, c = S.cards[i], flag = S.flags[i];
@@ -978,7 +983,7 @@ function refreshFlags() {
 
   const parts = sug ? [RS.summaryHtml({ cards: S.cards, stats: S.sugStats })] : [`Found <b>${plural(complete, 'card')}</b>, ${esc(S.result.format.label)}.`];
   if (S.result.headerSkipped) parts.push('The header row was skipped.');
-  if (S.result.images) {
+  if (S.result.images && !anki) {
     parts.push(`${plural(S.result.images, 'note')} ${S.result.images === 1 ? 'has' : 'have'} pictures, which come along too${S.result.extraImages ? ' (the first one on each side)' : ''}.`);
   }
   const prog = S.result.progress;
@@ -989,24 +994,25 @@ function refreshFlags() {
     $('ankiSounds').checked = S.bringSounds;
     $('soundInfo').textContent = `About ${sizeText(snd.bytes)}`;
   }
-  if (S.bringSounds && snd.notes) parts.push(`${plural(snd.notes, 'note')} ${snd.notes === 1 ? 'has' : 'have'} sounds, which come along too.`);
-  if (!S.bringSounds && snd.files.length) parts.push(`<span class="warn">Sounds are left out (Bring sounds is off).${S.freeNote ? ` ${esc(S.freeNote)}` : ''}</span>`);
-  if (S.bringSounds && snd.dropped) {
+  if (!anki && S.bringSounds && snd.notes) parts.push(`${plural(snd.notes, 'note')} ${snd.notes === 1 ? 'has' : 'have'} sounds, which come along too.`);
+  if (!S.bringSounds && snd.files.length && (!anki || S.freeNote)) parts.push(`<span class="warn">${anki ? '' : 'Sounds are left out (Bring sounds is off).'}${S.freeNote ? `${anki ? '' : ' '}${esc(S.freeNote)}` : ''}</span>`);          // (an Anki file's summary line already says sounds are left out; only the reason is a warning)
+  const soundsLeft = snd.dropped - (anki ? snd.missing : 0);          // (the tally counts the sounds that are not in the file)
+  if (S.bringSounds && soundsLeft) {
     const be = n => (n === 1 ? 'is' : 'are');
     const why = [
       snd.tooBig && `${snd.tooBig} ${be(snd.tooBig)} bigger than 1 MB`,
-      snd.missing && `${snd.missing} ${snd.missing === 1 ? "isn't" : "aren't"} in the file`,
+      !anki && snd.missing && `${snd.missing} ${snd.missing === 1 ? "isn't" : "aren't"} in the file`,
       snd.format && `${snd.format} ${be(snd.format)} a format the app can't keep`,
       snd.extra && `${snd.extra} ${be(snd.extra)} past the 4 allowed on a side`
     ].filter(Boolean);
-    parts.push(`<span class="warn">${plural(snd.dropped, 'sound')} ${snd.dropped === 1 ? "wasn't" : "weren't"} imported: ${why.join(', ')}.</span>`);
+    parts.push(`<span class="warn">${plural(soundsLeft, 'sound')} ${soundsLeft === 1 ? "wasn't" : "weren't"} imported: ${why.join(', ')}.</span>`);
   }
   // Cards that work in both directions (Anki "Basic (and reversed card)", or the CSV's Both directions column).
   const reversible = S.cards.filter(c => c.reversed).length;
   $('revRow').hidden = !reversible;
   if (reversible) {
     $('makeReverse').checked = S.makeReverse;
-    parts.push(S.makeReverse ? `${plural(pairN, 'note')} work${pairN === 1 ? 's' : ''} in both directions, so ${pairN === 1 ? 'it makes' : 'each makes'} 2 cards.`
+    if (!anki) parts.push(S.makeReverse ? `${plural(pairN, 'note')} work${pairN === 1 ? 's' : ''} in both directions, so ${pairN === 1 ? 'it makes' : 'each makes'} 2 cards.`
       : '<span class="warn">Reverse cards are left out (Make the reverse cards too is off).</span>');
   }
   // The other fields of Anki notes (item A) and the note types that have more cards than come in.
@@ -1015,23 +1021,23 @@ function refreshFlags() {
   if (S.hasFields) {
     $('keepFields').checked = S.keepFields;
     if (S.keepFields) {
-      parts.push('Other fields come along as folded sections.');
+      if (!anki) parts.push('Other fields come along as folded sections.');
       if (fields.pictures) parts.push(`<span class="warn">Pictures in other fields are left out (${fields.pictures}).</span>`);
       const cut = fields.cut + basicFieldsCut(S.result, S.frontCol, S.backCol);
       if (cut) parts.push(`<span class="warn">${plural(cut, 'very long field')} ${cut === 1 ? 'was' : 'were'} shortened or left out.</span>`);
     }
   }
-  if (fields.more) parts.push(`<span class="warn">${plural(fields.more, 'note')} ${fields.more === 1 ? 'has' : 'have'} more card types in Anki (like a listening card); only the first card of each comes in.</span>`);
+  if (fields.more && !anki) parts.push(`<span class="warn">${plural(fields.more, 'note')} ${fields.more === 1 ? 'has' : 'have'} more card types in Anki (like a listening card); only the first card of each comes in.</span>`);
   // Cards drawn from their note type's card template (anki.js): the Front / Back choice doesn't apply to them.
   const laidOut = S.cards.filter(c => c.templated).length;
-  if (laidOut) parts.push(laidOut === S.cards.length ? "Cards follow the deck's own card layout." : `${plural(laidOut, 'card')} follow${laidOut === 1 ? 's' : ''} the deck's own card layout; Front and Back above apply to the rest.`);
+  if (laidOut && !anki) parts.push(laidOut === S.cards.length ? "Cards follow the deck's own card layout." : `${plural(laidOut, 'card')} follow${laidOut === 1 ? 's' : ''} the deck's own card layout; Front and Back above apply to the rest.`);
   // Notes with several card types (a templated note type, anki.js siblings): how many notes the cards come from.
   const sibCards = sug ? [] : used.filter(c => c.siblings && isComplete(live(c)));
   const sibNotes = new Set(sibCards.map(c => c.siblings.noteKey)).size;
-  if (sibNotes) parts.push(`<b>${plural(sibNotes, 'note')} → ${plural(sibCards.length, 'card')}</b>: each card type of a note is a card of its own, with its own schedule and history, and Review shows one of a note's cards a day.`);
+  if (sibNotes && !anki) parts.push(`<b>${plural(sibNotes, 'note')} → ${plural(sibCards.length, 'card')}</b>: each card type of a note is a card of its own, with its own schedule and history, and Review shows one of a note's cards a day.`);
   // Cloze notes: how many notes the cards come from.
   const notesN = sug ? 0 : new Set(S.cards.filter(c => c.cloze).map(c => c.cloze.noteKey)).size;
-  if (notesN) parts.push(`${plural(notesN, 'cloze note')} make${notesN === 1 ? 's' : ''} these cards: one card for each blank, and Review shows one of them a day.`);
+  if (notesN && !anki) parts.push(`${plural(notesN, 'cloze note')} make${notesN === 1 ? 's' : ''} these cards: one card for each blank, and Review shows one of them a day.`);
   if (S.result.format.skipped) parts.push(`<span class="warn">${plural(S.result.format.skipped, 'line')} without a blank ${S.result.format.skipped === 1 ? 'was' : 'were'} left out.</span>`);
   // Cloze lines are included automatically; the link keeps them as plain cards (or brings the notes back).
   const hasBlanks = !sug && !!S.pasted && hasClozeLines(S.pasted) && S.result.format.id !== 'table';
@@ -1041,10 +1047,10 @@ function refreshFlags() {
   $('swapBtn').hidden = sug || (S.cards.length > 0 && S.cards.every(c => c.cloze || c.occlusion || c.templated));          // nothing to swap in cloze, occlusion or template-drawn cards, or in suggestions
   // Image-occlusion notes: how many notes the cards come from.
   const occNotes = new Set(S.cards.filter(c => c.occlusion).map(c => c.occlusion.noteKey)).size;
-  if (occNotes) parts.push(`${plural(occNotes, 'image-occlusion note')} make${occNotes === 1 ? 's' : ''} these cards: one card per box. Every box is hidden and you name the highlighted one; Review shows one a day.`);
+  if (occNotes && !anki) parts.push(`${plural(occNotes, 'image-occlusion note')} make${occNotes === 1 ? 's' : ''} these cards: one card per box. Every box is hidden and you name the highlighted one; Review shows one a day.`);
   const occluded = (S.result.occluded || []).filter(Boolean).length;
-  if (occluded) parts.push(`<span class="warn">${plural(occluded, 'image-occlusion note')} ${occluded === 1 ? 'comes' : 'come'} in as ${occluded === 1 ? 'a plain picture card' : 'plain picture cards'}: the heading on the front, the whole picture on the back (this kind of occlusion note can't be read).</span>`);
-  if (S.result.format.id === 'anki') parts.push(prog?.cards ? 'Tags come along too.' : 'They come in as new cards, with their tags. (This file has no review history: to bring your progress, export from Anki with “Include scheduling information” ticked.)');
+  if (occluded && !anki) parts.push(`<span class="warn">${plural(occluded, 'image-occlusion note')} ${occluded === 1 ? 'comes' : 'come'} in as ${occluded === 1 ? 'a plain picture card' : 'plain picture cards'}: the heading on the front, the whole picture on the back (this kind of occlusion note can't be read).</span>`);
+  if (S.result.format.id === 'anki' && !prog?.cards) parts.push('This file has no review history: to bring your progress, export from Anki with “Include scheduling information” ticked.');
   $('progRow').hidden = !prog?.cards;
   if (prog?.cards) $('progInfo').textContent = `${plural(prog.reviews, 'review')} on ${plural(prog.cards, 'card')}: due dates and history are rebuilt with FSRS. Off = start them all as new.${oldN && S.updateOld ? ' Cards you already have keep their own progress.' : ''}`;
   // Re-import: cards that are already saved are updated in place (default) or come in again as new cards.
@@ -1054,14 +1060,11 @@ function refreshFlags() {
     $('updTitle').textContent = kinds.safe ? `Update ${plural(kinds.safe, 'card')} you already have (keeps your progress)` : `You already have ${plural(oldN, 'card')} from this file`;
     $('updateOld').checked = S.updateOld;
     $('updInfo').textContent = `${kinds.safe ? 'Their text, pictures and sounds are replaced by what is in this file. ' : ''}Their deck, due dates and review history stay.${kinds.same ? ` ${kinds.same} already up to date.` : ''} Off = they come in again as new cards, so you get a second copy.`;
-    if (S.updateOld) parts.push(`${kinds.safe ? `${plural(kinds.safe, 'card')} you already have will be updated, not added again.` : `The ${plural(oldN, 'card')} you already have won't be added again.`}${kinds.same ? ` ${kinds.same} already up to date.` : ''}`);
   }
   if (!$('editRow').hidden) {
     $('editTitle').textContent = `Overwrite ${plural(kinds.edited, 'card')} you may have edited here too`;
     $('overwriteEdited').checked = S.overwriteEdited;
     $('editInfo').textContent = `${kinds.edited === 1 ? 'This card differs' : 'These differ'} from the file and ${kinds.edited === 1 ? "isn't" : "aren't"} known to be untouched since ${kinds.edited === 1 ? 'it was' : 'they were'} imported (you may have edited ${kinds.edited === 1 ? 'it' : 'them'}, or an older version of the app saved ${kinds.edited === 1 ? 'it' : 'them'}). Off = ${kinds.edited === 1 ? 'it stays' : 'they stay'} as ${kinds.edited === 1 ? 'it is' : 'they are'}; due dates and history are kept either way.`;
-    if (S.overwriteEdited) parts.push(`${plural(kinds.edited, 'edited card')} will be overwritten too.`);
-    else parts.push(`<span class="warn">${plural(kinds.edited, 'card')} differ${kinds.edited === 1 ? 's' : ''} from the file and will be left as ${kinds.edited === 1 ? 'it is' : 'they are'}.</span>`);
   }
   // A big deck: more than 200 MB of pictures and sounds, or more than 50,000 reviews of history (see quota.js).
   if (S.result.format.id === 'anki') for (const w of importWarnings({ mediaBytes: S.ankiMediaBytes, reviews: prog?.reviews || 0, soundBytes: S.bringSounds ? snd.bytes : 0 })) parts.push(`<span class="warn">${esc(w)}</span>`);
@@ -1088,9 +1091,23 @@ function refreshFlags() {
       update: oldN ? { on: S.updateOld, changed: kinds.safe + (S.overwriteEdited ? kinds.edited : 0), old: oldN } : null,
     });
   }
-  if (missing) parts.push(`<span class="warn">${plural(missing, 'row')} missing a side will be skipped.</span>`);
-  if (dups) parts.push(`<span class="warn">${plural(dups, 'possible duplicate')} flagged.</span>`);
+  if (missing && !anki) parts.push(`<span class="warn">${plural(missing, 'row')} missing a side will be skipped.</span>`);
+  if (dups && !anki) parts.push(`<span class="warn">${plural(dups, 'possible duplicate')} flagged.</span>`);
   // (written only when it changed, so a screen reader does not read it out again at every tick)
+  // The tally (Anki files): what saving will do, as short "label · number" items. Nothing at zero.
+  const cardsAdded = [];          // the Anki card of each card that will be added (a matched card is updated, not added)
+  if (anki) S.cards.forEach((c, i) => {
+    if (!inUse(c) || !isComplete(live(c))) return;
+    if (!matched[i]) cardsAdded.push(c.ankiId || null);
+    if (makesReverse(c) && !saved.has(i + ':rev')) cardsAdded.push(c.reversed?.ankiId ?? null);
+  });
+  const t = anki ? importTally(S.result, { add: cardsAdded, update: updN, same: S.updateOld ? kinds.same : 0, kept: S.updateOld && !S.overwriteEdited ? kinds.edited : 0,
+    history: $('ankiProg').checked, sounds: S.bringSounds, missingSide: missing, duplicates: dups }) : null;
+  const tallyHtml = !t ? '' : [['Add', t.add], ['Update', t.update], ['Up to date', t.upToDate], ['Kept as edited', t.kept], ['With Anki progress', t.progress], ['Start fresh', t.fresh],
+    ['Skipped', t.skipped, true], ['Duplicates', t.duplicates, true], ['Missing sounds', t.missingSounds, true], ['Missing pictures', t.missingPictures, true]]
+    .filter(([, n]) => n > 0).map(([label, n, warn]) => `<li${warn ? ' class="warn"' : ''}>${label}<span aria-hidden="true"> · </span><b>${n}</b></li>`).join('');
+  if ($('tally').dataset.src !== tallyHtml) { $('tally').innerHTML = tallyHtml; $('tally').dataset.src = tallyHtml; }
+  $('tally').hidden = !tallyHtml;
   const foundHtml = parts.join(' ');
   if ($('found').dataset.src !== foundHtml || !$('found').textContent) { $('found').innerHTML = foundHtml; $('found').dataset.src = foundHtml; }
   $('dupBtn').hidden = !dups || sug;
@@ -1101,7 +1118,6 @@ function refreshFlags() {
   const shown = name.length > 32 ? name.slice(0, 31) + '…' : name;
   const total = complete + pairN;          // a reverse card is a card too
   const matchedN = S.updateOld ? oldN : 0, newN = total - matchedN;          // cards that are matched (not added), and cards that are added
-  const updN = S.updateOld ? kinds.safe + (S.overwriteEdited ? kinds.edited : 0) : 0;          // of the matched, the ones that will really change
   const reading = S.guidCards === undefined;          // the saved cards are still being read: matches are not known yet
   $('saveBtn').textContent = !complete ? 'No complete cards yet' : reading ? 'Checking your cards…'
     : !newN ? (updN ? `Update ${plural(updN, 'card')}` : 'Already up to date')
@@ -1509,8 +1525,7 @@ async function save() {
         const entries = ankiOf.get(card.id) && S.result.reviews.get(ankiOf.get(card.id));
         if (!entries) return;
         const { state, logs: cardLogs } = replay(card, entries, decksNow);
-        if (state) states.push(state);
-        if (cardLogs.length) withHistory++;
+        if (state) { states.push(state); withHistory++; }          // (a card that ends new after a Forget keeps its history but has no progress)
         cardLogs.forEach(l => logs.push({ ...l, cardId: card.id }));
       });
     }
@@ -1549,18 +1564,21 @@ async function save() {
       held && `${plural(held, 'card')} you edited here ${held === 1 ? 'was' : 'were'} left as ${held === 1 ? 'it is' : 'they are'}`,
       gone && `${plural(gone, 'card')} ${gone === 1 ? 'was' : 'were'} deleted meanwhile and left out`].filter(Boolean);
     const said = left.length ? `${added}. ${left.join('. ')}` : added;
-    if (bigNote) toast(`${said}. ${bigNote}`, { link: { href: '#/settings', label: 'Settings' }, hold: true });
-    else if (cards.length || updated) {
-      // Undo takes out exactly what this import added (and puts back the cards it changed), then shows the deck list.
+    // Undo takes out exactly what this import added (and puts back the cards it changed), then shows the deck list.
+    const undoable = cards.length || updated;
+    let opts = null;
+    if (undoable) {
       const undo = outcomes.undo;
       db.holdMedia();          // the pictures of an updated card stay until the Undo toast is gone (see the clean-up in db.js)
-      const opts = undoOpts(async () => {
+      opts = undoOpts(async () => {
         await db.undoImport(undo);
         navReplace('#/decks');
         toast('Import undone');
       });
-      toast(said, left.length ? { ...opts, ms: 12000 } : opts);
-    } else toast(said, left.length ? { ms: 6000 } : undefined);
+    }
+    if (bigNote) toast(`${said}. ${bigNote}`, { link: [{ href: '#/settings', label: 'Settings' }, ...(opts ? [opts.link] : [])], ms: 30000 });          // (not held: leaving this screen would close a held toast at once, and the Undo with it)
+    else if (opts) toast(said, left.length ? { ...opts, ms: 12000 } : opts);
+    else toast(said, left.length ? { ms: 6000 } : undefined);
     // replace() so the back gesture from the deck doesn't land on this finished import.
     // Coming from the first-run start, the first review of the new cards is next.
     let first = null;
