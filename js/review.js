@@ -497,7 +497,8 @@ function fitPanes() {
     const q = flat(answerText(source.front ?? ''));
     const stepText = el => { if (!el) return ''; const btns = new Set([...el.querySelectorAll('button')].map(x => x.innerText.trim()).filter(Boolean)); return el.innerText.split('\n').filter(l => !btns.has(l.trim())).join('\n'); };      // (the "Got it" buttons are not answer text)
     const a = flat(steps ? stepText(back.querySelector('.flash-back')) : answerText(source.back ?? ''));
-    const longByContent = q.length > 130 || a.length > 210 || q.includes('\n') || a.split('\n').length > 3;
+    // Line breaks count only on cards with real length: short cards with helper lines (a reading, a word type) stay stacked.
+    const longByContent = q.length > 130 || a.length > 210 || (q.includes('\n') && q.length > 60) || (a.split('\n').length > 3 && a.length > 120);
     const overflows = panes.some(p => p.scrollHeight > p.clientHeight + 3);
     card.classList.toggle('split', both && room && (longByContent || overflows));
     panes.forEach((p, i) => { if (tops[i]) p.scrollTop = tops[i]; });
