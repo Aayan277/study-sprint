@@ -481,14 +481,26 @@ function fitPanes() {
   if (!card || !modern()) return;
   const back = card.querySelector('.rv-back');
   if (R?.flipped && back) {
+    const panes = [back, ...back.querySelectorAll(':scope > .flash-recap, :scope > .flash-ans')];
+    const tops = panes.map(p => p.scrollTop);      // taking .split off and on again must not lose where the reader was
+    const both = !!back.querySelector(':scope > .flash-recap') && !!back.querySelector(':scope > .flash-ans');
     card.classList.remove('split');
-    card.classList.toggle('split', WIDE.matches && back.scrollHeight > back.clientHeight + 1);
+    // Measure the natural stacked layout. Only a real overflow of it, with a recap AND an answer and room for two columns, splits the card.
+    const room = WIDE.matches && card.clientWidth >= 640;
+    card.classList.toggle('split', both && room && back.scrollHeight > back.clientHeight + 1);
+    panes.forEach((p, i) => { if (tops[i]) p.scrollTop = tops[i]; });
     // a pane that scrolls on its own can be reached with the keyboard
     const split = card.classList.contains('split');
     back.querySelectorAll(':scope > .flash-recap, :scope > .flash-ans').forEach(p => {
       const on = (a, v) => (split ? p.setAttribute(a, v) : p.removeAttribute(a));
       on('tabindex', '0'); on('role', 'region'); on('aria-label', p.matches('.flash-recap') ? 'Question' : 'Answer');
     });
+    // A layout animation still running (a transform adds scroll overflow that no ResizeObserver reports when it ends): measure again when it is over.
+    const running = card.getAnimations?.({ subtree: true }).filter(a => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity) || [];
+    if (running.length && !card._settleWait) {
+      card._settleWait = true;
+      Promise.allSettled(running.map(a => a.finished)).then(() => { card._settleWait = false; if (card.isConnected) fitPanes(); });
+    }
   } else card.classList.remove('split');
   updateMore();
 }
@@ -1068,22 +1080,22 @@ async function finish(el) {
           <div class="o-hard"><div class="v">${difficult}</div><div class="l">Difficult</div></div>
           <div class="o-bad"><div class="v">${forgotten}</div><div class="l">Forgotten</div></div>
         </div>
-        <div class="stats4">
+        <div class="stats4" role="group" aria-label="Totals">
           <div><div class="v">${acc}%</div><div class="l">Accuracy</div></div>
           <div><div class="v">${dueTomorrow}</div><div class="l">Due tomorrow</div></div>
+          <div><div class="v">${reviewed}</div><div class="l">${reviewed === 1 ? 'Answer' : 'Answers'}</div></div>
         </div>
-        ${reviewed > cardsDone ? `<p class="note">${plural(reviewed, 'answer')} on ${plural(cardsDone, 'card')}.</p>` : ''}
         <div class="res-actions">
           ${goOn ? `<button class="btn primary" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>` : ''}
           ${hard.length ? `<button class="btn ${goOn ? 'ghost' : 'primary'}" type="button" id="retryBtn">Retry difficult cards · ${hard.length}</button>` : ''}
           ${goOn || hard.length ? '' : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
+          <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a></p>
         </div>
-        <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a></p>
+        <section class="finish-next" aria-label="What's next">
+          ${streakHTML(streak, { chip: true })}
+        </section>
       </div>
       <div id="finishMore" class="finish-more" hidden></div>
-      <section class="finish-next" aria-label="What's next">
-        ${streakHTML(streak, { chip: true })}
-      </section>
     </section>` : `
     <div class="screen-head"><div><h1>${title}</h1></div></div>
     <div class="stats4">
