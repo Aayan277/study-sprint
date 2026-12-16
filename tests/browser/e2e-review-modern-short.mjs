@@ -43,5 +43,23 @@ async function open(ui, viewport = { width: 1440, height: 900 }, mobile = false,
     await p.context().close();
   }
 }
+// line breaks: they only split a card with real length (moved from e2e-review-modern-size, which is near the 5 minute limit)
+{
+  const p = await open('modern', { width: 1380, height: 973 });
+  const cases = [
+    ['食べる', 'たべる\nverb (ichidan)\nto eat\n例: ご飯を食べる', false, 'a short Japanese card with helper lines'],
+    ['Short question', Array.from({ length: 4 }, (_, i) => `Line ${i + 1}: a longer explanation of the point`).join('\n'), true, 'four answer lines with real length (over 120 characters)'],
+    ['A first line of a longer question stem\nand a second line that carries on', 'Answer', true, 'a multiline question over 60 characters'],
+  ];
+  await p.evaluate(async cases => { const db = await import('./js/db.js'); for (const [i, [front, back]] of cases.entries()) await db.addDeckWithCards({ id: 'lb' + i, name: 'lb' + i, color: '#46A758', created: 10 }, [{ id: 'lb' + i + 'c', deckId: 'lb' + i, front, back, tags: [], created: 1 }]); }, cases);
+  for (const [i, [, , want, msg]] of cases.entries()) {
+    await p.goto(APP + '#/review/lb' + i); await p.waitForSelector('#showBtn'); await p.waitForTimeout(120);
+    await p.keyboard.press('Space'); await p.waitForSelector('.rate');
+    await p.waitForFunction(() => !document.getElementById('flash').getAnimations({ subtree: true }).some(x => x.playState !== 'finished' && x.effect.getComputedTiming().endTime !== Infinity), null, { timeout: 4000 }); await p.waitForTimeout(300);
+    const got = await p.$eval('#flash', c => c.classList.contains('split'));
+    ok(got === want, `${msg} ${want ? 'splits' : 'stays stacked'} (split ${got})`);
+  }
+  await p.context().close();
+}
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 await browser.close();
