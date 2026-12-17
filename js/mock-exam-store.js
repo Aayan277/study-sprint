@@ -28,6 +28,10 @@ export function saveRun(run, state) {
   if (!persistent) { mem = { run, state }; try { localStorage.removeItem(RUN); localStorage.removeItem(STATE); } catch { /* blocked anyway */ } }
   return true;
 }
+// Check ownership during a batch save without parsing every question again.
+export function savedRunId() {
+  try { return mem?.run.id ?? JSON.parse(read(STATE))?.id; } catch { return null; }
+}
 export const saveState = state => { if (mem) { mem.state = state; return true; } return write(STATE, JSON.stringify(state)); };
 export function clearSaved() { mem = null; try { localStorage.removeItem(RUN); localStorage.removeItem(STATE); } catch { /* nothing to clear */ } }
 

@@ -3497,3 +3497,8 @@ main h2[tabindex="-1"]{outline:none}
 .tr-box .confirm .sheet-actions,#trBox .confirm .sheet-actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}
 .tr-prog{margin:0;font-size:var(--fs-sm);color:var(--text-2)}
 .tr-none{list-style:none}
+
+.t-nav .t-grid{position:relative;max-height:45vh;overflow:auto;padding:4px}
+.t-jumps{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.t-jumps .btn{flex:1 0 auto;min-height:44px}
+#ptSummary{margin-inline-start:auto}

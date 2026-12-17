@@ -1,14 +1,15 @@
 // The Practice test screen (#/test): taking a test, then the results. A calm mock exam: one question at a time, no feedback until you
 // submit, Previous / Next, "Flag for review", a question navigator, an optional time limit, and a test you can leave and pick up again.
 // The rules (building, grading, scores) are in mock-exam-logic.js; what is remembered is in mock-exam-store.js; the setup sheet is mock-exam-sheet.js.
-// Reuse: Play's question builder and wrong options (game.js), typed-answer checking (match.js), and "Count answers as reviews" goes
+// Reuse: Play's question builder (game.js), test options (test-options.js), typed-answer checking (match.js), and "Count answers as reviews" goes
 // through the same code as Play (practice-save.js, source 'test').
 
 import * as db from './db.js';
+import { dayStart } from './days.js';
 import {
   scoreRun, isAnswered, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
 } from './mock-exam-logic.js';
-import { loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
+import { savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
 import { loadAll, launchStudy } from './study-data.js';
 import { questionAnnouncement, spokenPrompt } from './game.js';
@@ -88,7 +89,7 @@ function startTaking() {
       ${timed ? '<span id="tClock" class="t-clock">Time left <b id="tClockV"></b></span>' : ''}
       <button class="link" id="tLeave" type="button">Leave</button>
     </div>
-    <div class="t-bar" id="tBar" role="progressbar" aria-label="Test progress" aria-valuemin="1" aria-valuemax="${total()}"><i id="tBarFill"></i></div>
+    <div class="t-bar" id="tBar" role="progressbar" aria-label="Test progress" aria-valuemin="0" aria-valuemax="${total()}"><i id="tBarFill"></i></div>
     <div class="end-ask t-ask" id="tAsk" role="alertdialog" aria-labelledby="tAskT" hidden></div>
     <h1 class="sr-only">Practice test: ${esc(deckLabel(run.deckId))}</h1>
     <div class="t-layout" id="tLayout">
@@ -112,13 +113,14 @@ function startTaking() {
       <aside class="t-nav" aria-label="Question navigator">
         <h2 class="t-nav-h">Questions</h2>
         <div class="t-grid" role="group" aria-label="Jump to a question"></div>
-        ${legendHTML()}
+        ${legendHTML()}${jumpHTML()}
       </aside>
     </div>
     <div class="sr-only" id="tAnnounce" aria-live="polite"></div>`;
+  wireJumps(el);
   $('tLeave').addEventListener('click', askLeave);
   $('tPrev').addEventListener('click', () => go(T.state.i - 1));
-  $('tNext').addEventListener('click', () => (T.state.i >= total() - 1 ? askSubmit() : go(T.state.i + 1)));
+  $('tNext').addEventListener('click', () => (T.state.i >= total() - 1 ? askSubmit(true) : go(T.state.i + 1)));
   $('tFlag').addEventListener('click', toggleFlag);
   $('tClear').addEventListener('click', clearAnswer);
   $('tSubmit').addEventListener('click', askSubmit);
@@ -127,10 +129,11 @@ function startTaking() {
   $('tAnswer').addEventListener('change', e => { if (e.target.matches('input[type=radio]')) setAnswer(T.state.i, q().kind === 'mc' ? +e.target.value : e.target.value === 'true'); });
   $('tAnswer').addEventListener('input', e => { if (e.target.id === 'tInput') setAnswer(T.state.i, e.target.value.trim() ? e.target.value : null); });
   $('tAnswer').addEventListener('submit', e => e.preventDefault());
-  $('tAnswer').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tInput') { e.preventDefault(); if (T.state.i < total() - 1) go(T.state.i + 1); } });
+  $('tAnswer').addEventListener('keydown', e => { if (!e.isComposing && e.key === 'Enter' && e.target.id === 'tInput') { e.preventDefault(); if (T.state.i < total() - 1) go(T.state.i + 1); } });
   lastSecond = -1;
-  if (timed) { tickClock(); T.timer = setInterval(tickClock, 250); } else T.timer = setInterval(housekeeping, 1000);
   showQuestion(T.state.i, { first: true });
+  T.timer = setInterval(timed ? tickClock : housekeeping, timed ? 250 : 1000);
+  if (timed) tickClock();
 }
 
 const legendHTML = () => `<ul class="t-legend" aria-label="Key">
@@ -158,7 +161,7 @@ function tickClock() {
 function housekeeping() {
   if (!T) return false;
   if (!T.el.isConnected) { if (!T.submitting && !T.state.done) persist(); stopTest(); return false; }
-  if (!T.submitting) persist();
+  if (!T.submitting && elapsedNow() - T.state.elapsed >= 950) persist();
   return true;
 }
 addEventListener('pagehide', () => { if (T && !T.submitting && !T.state.done && T.el.isConnected) persist(); });
@@ -210,9 +213,9 @@ function updateChrome() {
   const answered = run.questions.filter((x, k) => isAnswered(x, state.answers[k])).length;
   $('tProg').innerHTML = `Question <b>${i + 1}</b> of ${n}`;
   $('tDone').textContent = `${answered} answered`;
-  $('tBar').setAttribute('aria-valuenow', String(i + 1));
-  $('tBar').setAttribute('aria-valuetext', `Question ${i + 1} of ${n}`);
-  $('tBarFill').style.width = `${((i + 1) / n) * 100}%`;
+  $('tBar').setAttribute('aria-valuenow', String(answered));
+  $('tBar').setAttribute('aria-valuetext', `${answered} of ${n} answered`);
+  $('tBarFill').style.width = `${(answered / n) * 100}%`;
   $('tPrev').disabled = i === 0;
   $('tNext').textContent = i >= n - 1 ? 'Review and submit' : 'Next ›';
   if (i < n - 1) $('tNext').insertAdjacentHTML('beforeend', keyHint(' <kbd class="key-hint" aria-hidden="true">N</kbd>'));
@@ -223,6 +226,16 @@ function updateChrome() {
   $('tClear').hidden = !isAnswered(question, state.answers[i]) || question.kind === 'typing' || question.kind === 'cloze';
   // The navigator (in the page on wide screens, in a sheet on phones): only the cells that changed are touched.
   document.querySelectorAll('.t-grid').forEach(syncGrid);
+  const grid = document.querySelector('.t-nav .t-grid');
+  const current = grid?.children[i];
+  if (current && grid.clientHeight) {
+    const top = current.offsetTop, bottom = top + current.offsetHeight;
+    if (top < grid.scrollTop) grid.scrollTop = top;
+    else if (bottom > grid.scrollTop + grid.clientHeight) grid.scrollTop = bottom - grid.clientHeight;
+  }
+  document.querySelectorAll('[data-jump]').forEach(b => {
+    b.disabled = b.dataset.jump === 'flag' ? !state.flags.some(Boolean) : answered === n;
+  });
 }
 const deckLabel = id => deckPath(T.decks, id) || 'Deleted deck';
 
@@ -251,9 +264,10 @@ function gridHTML() {
 }
 
 function setAnswer(i, value) {
+  const wasAnswered = isAnswered(q(), T.state.answers[i]);
   T.state.answers[i] = value;
   persist();
-  updateChrome();
+  if (wasAnswered !== isAnswered(q(), value)) updateChrome();
 }
 function clearAnswer() {
   setAnswer(T.state.i, null);
@@ -275,16 +289,35 @@ function go(i) {
 }
 
 // The navigator as a sheet (phones; on a wide screen it sits beside the question).
+const jumpHTML = () => `<div class="t-jumps">
+  <button type="button" class="btn ghost small" data-jump="blank">Next blank</button>
+  <button type="button" class="btn ghost small" data-jump="flag">Next flagged</button></div>`;
+function wireJumps(root, modal = false) {
+  root.querySelector('.t-jumps').addEventListener('click', e => {
+    const kind = e.target.closest('[data-jump]')?.dataset.jump;
+    if (!kind) return;
+    for (let j = 1; j <= total(); j++) {
+      const k = (T.state.i + j) % total();
+      if (kind === 'flag' ? T.state.flags[k] : !isAnswered(T.run.questions[k], T.state.answers[k])) {
+        if (modal) closeSheet();
+        if (k === T.state.i) $('tPrompt').focus(); else go(k);
+        return;
+      }
+    }
+  });
+}
 function openNavSheet() {
   openSheet(`
     <h2 id="sheetTitle">Questions</h2>
     <p class="note" style="margin-top:0" id="tNavNote"></p>
     <div class="t-grid" role="group" aria-label="Jump to a question"></div>
-    ${legendHTML()}
+    ${legendHTML()}${jumpHTML()}
     <div class="sheet-actions"><button class="btn primary" type="button" id="tNavSubmit">Submit test</button></div>`);
   const sheet = $('sheet');
   const fill = () => { sheet.querySelector('.t-grid').innerHTML = gridHTML(); $('tNavNote').textContent = counts(); };
   fill();
+  wireJumps(sheet, true);
+  updateChrome();
   sheet.querySelector('.t-grid').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { closeSheet(); go(+b.dataset.q); } });
   $('tNavSubmit').addEventListener('click', () => { closeSheet(); askSubmit(); });
 }
@@ -337,17 +370,17 @@ function askLeave() {
   $('tAskYes').addEventListener('click', leave);
   $('tAskNo').focus({ preventScroll: true });
 }
-function askSubmit() {
+function askSubmit(review = false) {
   if (T.submitting) return;
   const { run, state } = T;
   const open = run.questions.map((x, k) => k).filter(k => !isAnswered(run.questions[k], state.answers[k]));
   const flagged = state.flags.map((f, k) => (f ? k : -1)).filter(k => k >= 0);
-  if (!open.length && !flagged.length) { submit({}); return; }
+  if (review !== true && !open.length && !flagged.length) { submit({}); return; }
   const list = ks => (ks.length > 8 ? `${ks.slice(0, 8).map(k => k + 1).join(', ')} and ${ks.length - 8} more` : ks.map(k => k + 1).join(', '));
   const lines = [open.length ? `${plural(open.length, 'question')} not answered (${list(open)}). They count as wrong.` : '', flagged.length ? `${flagged.length} flagged for review (${list(flagged)}).` : ''].filter(Boolean);
-  showAsk('submit', `<div class="t-ask-text"><p id="tAskT"><b>Submit your test?</b></p><p class="t-ask-d" id="tAskD">${lines.join(' ')}</p></div>
-    <div class="end-ask-b"><button class="btn primary small" id="tAskNo" type="button">${open.length ? 'Go to first unanswered' : 'Go to first flagged'}</button><button class="btn ghost small" id="tAskYes" type="button">Submit test</button></div>`);
-  const target = open.length ? open[0] : flagged[0];
+  showAsk('submit', `<div class="t-ask-text"><p id="tAskT"><b>Submit your test?</b></p><p class="t-ask-d" id="tAskD">${lines.join(' ') || counts()}</p></div>
+    <div class="end-ask-b"><button class="btn primary small" id="tAskNo" type="button">${open.length ? 'Go to first unanswered' : flagged.length ? 'Go to first flagged' : 'Keep reviewing'}</button><button class="btn ghost small" id="tAskYes" type="button">Submit test</button></div>`);
+  const target = open.length ? open[0] : (flagged[0] ?? T.state.i);
   $('tAskNo').addEventListener('click', () => { hideAsk(); if (target === T.state.i) keepTesting(); else go(target); });
   $('tAskYes').addEventListener('click', () => { hideAsk(); submit({}); });
   $('tAskYes').focus({ preventScroll: true });
@@ -427,7 +460,9 @@ async function submit({ auto = false }) {
   // Counted as reviews: which answers are saved yet (0/1 each), so a reload in the middle of saving carries on where it stopped.
   state.rec = run.cfg.counts ? run.questions.map(() => 0) : null;
   state.hist = false;
+  saveState(state);
   const history = await getHistory();
+  if (T?.run !== run) return;
   const before = (history[run.deckId] || []).at(-1);
   state.prev = before ? before.pct : null;
   saveState(state);
@@ -444,7 +479,7 @@ async function ensureHistory(run, state, score) {
   keepState(run, state);
 }
 // Write the state back, but only while it is still the saved test (another one may have started since).
-function keepState(run, state) { if (loadSaved()?.run.id === run.id) saveState(state); }
+function keepState(run, state) { if (savedRunId() === run.id) saveState(state); }
 const pendingAnswers = (run, state) => (state.rec ? run.questions.map((x, i) => i).filter(i => state.rec[i] === 0 && isAnswered(run.questions[i], state.answers[i])) : []);
 
 // "Count answers as reviews" on: each answered question goes through the same path as Play's counted answers (practice-save.js).
@@ -454,10 +489,12 @@ const pendingAnswers = (run, state) => (state.rec ? run.questions.map((x, i) => 
 // Returns { entries (what this run saved), failed (how many could not be saved) }.
 async function recordAnswers(run, state) {
   const score = scoreRun(run.questions, state.answers);
-  const data = await loadAll({ history: true, fullHistory: true });
+  const data = await loadAll();
   const env = { settings: data.settings, decks: data.decks, statesById: data.statesById, examCaps: data.exam.caps, playedToday: practicedToday(data.logs), newLeft: data.newLeft };
   const byId = new Map(data.allCards.map(c => [c.id, c]));
-  const written = new Set(data.logs.filter(l => l.source === 'test' && l.timestamp >= state.finished - 1000).map(l => l.cardId));
+  // A resumed save can cross the 4am study-day boundary. Only look back to this submission.
+  const logs = state.finished < dayStart() ? await db.getLogsSince(state.finished) : data.logs;
+  const written = new Set(logs.filter(l => l.source === 'test' && l.timestamp >= state.finished).map(l => l.cardId));
   const entries = [];
   let leeches = 0, failed = 0;
   for (const i of pendingAnswers(run, state)) {
@@ -541,6 +578,7 @@ async function drawResults({ fresh = false } = {}) {
     </div>
     <button class="fold-toggle res-more-toggle" type="button" id="tMoreBtn" aria-expanded="false" aria-controls="tMore"><span>More</span>${icon('chevron')}</button>
     <div id="tMore" class="more-opts res-more" hidden>
+      ${score.wrong && score.wrong < score.total ? `<button class="btn ghost" id="tRepeatMissed" type="button">Retest missed (${score.wrong})</button>` : ''}
       ${missed.length ? '<button class="btn ghost" id="tRetake" type="button">Retake these questions</button>' : ''}
       <button class="btn ghost" id="tNewSet" type="button">New set of questions</button>
       <button class="btn ghost" id="tSetup" type="button">Change setup</button>
@@ -554,22 +592,29 @@ async function drawResults({ fresh = false } = {}) {
       <div class="t-sec-h"><h2>Your answers</h2>
         <div class="chips" role="group" aria-label="Show">
           <button type="button" class="tchip" id="tAll" aria-pressed="true">All <small>${score.total}</small></button>
-          <button type="button" class="tchip" id="tWrong" aria-pressed="false">Wrong only <small>${score.wrong}</small></button>
+          <button type="button" class="tchip" id="tWrong" aria-pressed="false">Missed <small>${score.wrong}</small></button>
+          ${score.unanswered ? `<button type="button" class="tchip" id="tBlank" aria-pressed="false">Blank <small>${score.unanswered}</small></button>` : ''}
           ${flagged ? `<button type="button" class="tchip" id="tFlagged" aria-pressed="false">Flagged <small>${flagged}</small></button>` : ''}
         </div></div>
       <ol class="t-review" id="tReview">${qs.map((x, k) => reviewRow(x, k, score.per[k], state.flags[k])).join('')}</ol>
       <p class="muted" id="tNone" hidden>Nothing to show here.</p>
     </section>`;
   const filter = which => {
-    for (const [id, name] of [['tAll', 'all'], ['tWrong', 'wrong'], ['tFlagged', 'flagged']]) $(id)?.setAttribute('aria-pressed', String(name === which));
+    for (const [id, name] of [['tAll', 'all'], ['tWrong', 'wrong'], ['tBlank', 'blank'], ['tFlagged', 'flagged']]) $(id)?.setAttribute('aria-pressed', String(name === which));
     let shown = 0;
-    document.querySelectorAll('#tReview > li').forEach(li => { const keep = which === 'all' || (which === 'wrong' ? li.dataset.ok === '0' : li.dataset.flag === '1'); li.hidden = !keep; if (keep) shown++; });
+    document.querySelectorAll('#tReview > li').forEach(li => { const keep = which === 'all' || (which === 'wrong' ? li.dataset.ok === '0' : which === 'blank' ? li.dataset.blank === '1' : li.dataset.flag === '1'); li.hidden = !keep; if (keep) shown++; });
     $('tNone').hidden = shown > 0;
   };
   $('tAll').addEventListener('click', () => filter('all'));
+  $('tBlank')?.addEventListener('click', () => filter('blank'));
   $('tWrong').addEventListener('click', () => filter('wrong'));
   $('tFlagged')?.addEventListener('click', () => filter('flagged'));
   $('tDrill')?.addEventListener('click', () => { launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
+  $('tRepeatMissed')?.addEventListener('click', () => {
+    const retry = retakeRun({ ...run, questions: qs.filter((_, k) => !score.per[k].ok) });
+    saveRun(retry, newState(retry));
+    renderTest(el, retry.deckId);
+  });
   $('tRetake').addEventListener('click', () => { const r = retakeRun(run); saveRun(r, newState(r)); renderTest(el, r.deckId); });
   $('tNewSet').addEventListener('click', async () => { $('tNewSet').disabled = true; if (!(await (await import('./mock-exam-sheet.js')).beginTest(run.deckId, run.cfg, { stay: true }))) $('tNewSet').disabled = false; else renderTest(el, run.deckId); });
   // (Start builds the test and draws it here: the address does not change, so there is no route change to do it.)
@@ -594,15 +639,16 @@ async function drawResults({ fresh = false } = {}) {
 function reviewRow(x, k, res, flag) {
   const card = T.cards.get(x.cardId);
   const status = res.ok ? 'Correct' : res.answered ? 'Wrong' : 'Not answered';
-  return `<li class="t-item ${res.ok ? 'ok' : 'no'}" data-ok="${res.ok ? 1 : 0}" data-flag="${flag ? 1 : 0}">
+  return `<li class="t-item ${res.ok ? 'ok' : 'no'}" data-blank="${res.answered ? 0 : 1}" data-ok="${res.ok ? 1 : 0}" data-flag="${flag ? 1 : 0}">
     <div class="t-item-h"><span class="t-n mono">${k + 1}</span>
       <span class="t-badge ${res.ok ? 'ok' : 'no'}">${icon(res.ok ? 'check' : 'x')}<span>${status}</span></span>
       ${flag ? `<span class="t-flagmark">${icon('flag')}<span>Flagged</span></span>` : ''}
       <span class="t-kindtag">${KIND_LABEL[x.kind]}</span></div>
-    <div class="m">${mathHTML(x.prompt)}</div>
+    <div class="m">${x.occ ? '' : imgHTML(x.image)}${mathHTML(x.prompt)}${soundsHTML(x.sounds)}</div>
     ${x.occ && card ? `<div class="occ-mini">${occlusionHTML(card, 'back', { zoom: false })}</div>` : ''}
     ${x.kind === 'tf' ? `<div class="t-line"><span>Statement</span> <span>${mathHTML(x.shown)}</span></div>` : ''}
     ${res.answered ? `<div class="t-line ${res.ok ? 'ok' : 'no'}"><span>Your answer</span> <span>${x.kind !== 'mc' ? esc(res.given) : mathHTML(res.given, { inline: true })}</span></div>` : ''}
     ${res.ok ? '' : `<div class="t-line r"><span>Correct answer</span> <span>${mathHTML(correctText(x))}</span></div>`}
+    ${x.kind === 'tf' && x.answer !== x.shown ? `<div class="t-line"><span>Card answer</span> <span>${mathHTML(x.answer)}</span></div>` : ''}
   </li>`;
 }

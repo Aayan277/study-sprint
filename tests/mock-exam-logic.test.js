@@ -192,3 +192,26 @@ test('buildTest: backs that open with the same lead never give two options that 
     }
   }
 });
+
+test('one tagged question still uses the whole deck for alternatives and prefers matching units', () => {
+  const pool = ['10 kg', '40 kg', '50 kg', '20 kg', '55 cm', '42 m', 'blue'].map((back, i) =>
+    card(i, { back, tags: i ? [] : ['focus'] }));
+  const { questions } = buildTest(pool, { tags: ['focus'], kinds: ['mc'] }, { rnd: seeded() });
+  assert.equal(questions.length, 1);
+  assert.deepEqual(questions[0].options.sort(), ['10 kg', '20 kg', '40 kg', '50 kg']);
+});
+
+test('multiple choice excludes accepted alternatives, siblings and duplicates', () => {
+  const pool = ['猫', 'ねこ', '犬', '鳥', '魚', '鳥', '子猫'].map((back, i) =>
+    card(i, { back, tags: i ? [] : ['focus'], noteId: i === 6 ? '0' : String(i), acceptAnswers: i ? [] : ['ねこ'] }));
+  const { questions } = buildTest(pool, { tags: ['focus'], kinds: ['mc'] }, { rnd: seeded() });
+  assert.deepEqual(questions[0].options.sort(), ['猫', '犬', '鳥', '魚'].sort());
+});
+
+test('ambiguous written prompts cannot be asked as typed questions', () => {
+  const pool = cards(6);
+  pool[1].front = pool[0].front;
+  const { questions } = buildTest(pool, { kinds: ['typing'] }, { rnd: seeded() });
+  assert.equal(questions.length, 4);
+  assert.ok(questions.every(q => q.prompt !== pool[0].front));
+});

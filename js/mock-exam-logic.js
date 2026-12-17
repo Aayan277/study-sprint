@@ -3,9 +3,11 @@
 //   grading           answers are only checked at the end, as in a real exam
 //   results           score, score by tag and by subdeck, the list of questions, the cards to drill
 //   saved state       the test in progress (so a reload can resume it), the last choices per deck and the results history
-// Play is fun timed rounds; the test has no feedback until you submit. It reuses Play's question builder and wrong options (game.js).
+// Play is fun timed rounds; the test has no feedback until you submit. It reuses Play's question builder with its own answer index (test-options.js).
 
-import { questionFor, isCloze, isFrontOnly, canMultipleChoice, pickDistractors, playableCards, shuffle, defaultQuestionType } from './game.js';
+import { questionFor, shuffle } from './game.js';
+import { prepareTest, alternatives } from './test-options.js';
+export { prepareTest };
 import { checkTyped } from './match.js';
 import { answerTargets } from './format.js';
 import { withAccepted, acceptedOf } from './accept.js';
@@ -73,15 +75,6 @@ const carry = q => ({ prompt: q.prompt, answer: q.answer, ...(q.image ? { image:
 const tagsOf = card => [...new Set(tagWords(card.tags).map(normTag))].filter(t => t && t !== 'leech');
 const hasText = q => !!q && !!String(q.answer ?? '').trim();
 
-// Can this card be asked as this kind? (No wrong options are looked for yet: that happens when the question is made.)
-function canAsk(card, kind, ctx) {
-  if (kind === 'cloze') return isCloze(card) && hasText(questionFor(card, 'typing'));
-  if (kind === 'typing') return !isCloze(card) && hasText(questionFor(card, 'typing'));
-  const dir = ctx.dirs.find(d => hasText(questionFor(card, d)));
-  if (!dir) return false;
-  return kind === 'mc' || (!isFrontOnly(card) && !questionFor(card, dir).occ);        // true or false: plain cards only
-}
-
 // One question for the card, or null when it can't be made (not enough different wrong options).
 function makeQuestion(card, kind, ctx, rnd) {
   const base = { cardId: card.id, deckId: card.deckId, tags: tagsOf(card), kind };
@@ -91,10 +84,9 @@ function makeQuestion(card, kind, ctx, rnd) {
     const accept = q.answer === card.back ? acceptedOf(card) : [];
     return { ...base, qtype: 'typing', ...carry(q), ...(accept.length ? { accept } : {}) };
   }
-  const dir = ctx.dirs.find(d => hasText(questionFor(card, d)));
-  if (!dir) return null;
-  const q = questionFor(card, dir);
-  const wrong = pickDistractors(card, ctx.pools[dir], dir, { rnd, count: kind === 'tf' ? 1 : 3, withIds: true });
+  const choices = alternatives(ctx, card, kind === 'tf' ? 1 : 3, rnd);
+  if (!choices) return null;
+  const { dir, q, wrong } = choices;
   if (kind === 'tf') {
     if (!wrong.length) return null;
     const truth = rnd() < 0.5;
@@ -108,14 +100,13 @@ function makeQuestion(card, kind, ctx, rnd) {
 
 // Which cards the choices could ask, and how (before the count and the order): the setup sheet shows how many.
 //   Multiple choice and true or false need at least four different answers in the deck (Play's rule); typed and blank questions don't.
-export function askable(cards, cfg) {
+export function askable(cards, cfg, prepared) {
   cfg = cleanCfg(cfg);
-  const dir = defaultQuestionType(cards);
-  const dirs = [dir, dir === 'front' ? 'back' : 'front'].filter(d => canMultipleChoice(cards, d));
-  const ctx = { dirs, pools: Object.fromEntries(dirs.map(d => [d, playableCards(cards, d)])) };
-  const kinds = cfg.kinds.filter(k => (k !== 'mc' && k !== 'tf') || dirs.length);
-  const kindsOf = c => kinds.filter(k => canAsk(c, k, ctx));
-  return { cfg, ctx, kinds, kindsOf, able: narrowByTags(cards, cfg.tags).filter(c => kindsOf(c).length) };
+  const ctx = prepared?.cards === cards ? prepared : prepareTest(cards);
+  const kinds = cfg.kinds.filter(k => ctx.counts[k]);
+  const kindsOf = c => kinds.filter(k => ctx.kinds.get(c).includes(k));
+  const narrowed = narrowByTags(cards, cfg.tags);
+  return { cfg, ctx, kinds, kindsOf, narrowed, able: narrowed.filter(c => ctx.kinds.get(c).some(k => kinds.includes(k))) };
 }
 
 // Build a test.
@@ -123,8 +114,8 @@ export function askable(cards, cfg) {
 //   cfg       the choices (cleanCfg): count, kinds, order, tags
 //   recallOf, lapsesOf  for "Weakest first" (see weakOrder)
 // Returns { questions, available }: `available` = how many cards the choices could ask (before the count), for the setup sheet.
-export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () => 0, rnd = Math.random } = {}) {
-  const { cfg, ctx, kinds, kindsOf, able } = askable(cards, cfgIn);
+export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () => 0, rnd = Math.random, prepared } = {}) {
+  const { cfg, ctx, kinds, kindsOf, able } = askable(cards, cfgIn, prepared);
   const all = cfg.count === 'all';
   const want = Math.min(all ? MAX_QUESTIONS : cfg.count, able.length);
   // Which cards, and in what order.
@@ -132,21 +123,19 @@ export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () =
   if (cfg.order === 'weak') ordered = weakOrder(able, recallOf, lapsesOf, rnd);
   else ordered = shuffle(able.slice(), rnd);
   if (!all || able.length > MAX_QUESTIONS) ordered = onePerNote(ordered);
-  if (cfg.order === 'random') ordered = spreadSiblings(ordered, c => c.noteId);
+  // Space siblings in the chosen test, not the entire library (splice is quadratic).
+  if (cfg.order === 'random') ordered = spreadSiblings(ordered.slice(0, want), c => c.noteId).concat(ordered.slice(want));
   // Make the questions, spreading the kinds evenly. A card that can't make a question is skipped and the next one takes its place.
   const used = Object.fromEntries(kinds.map(k => [k, 0]));
   const questions = [];
-  const chosen = ordered.slice(0, want), reserve = ordered.slice(want);
-  const queue = [...chosen];
-  for (let i = 0; queue.length && questions.length < want; i++) {
-    const card = queue.shift();
+  for (const card of ordered) {
+    if (questions.length >= want) break;
     const options = kindsOf(card);
     // A cloze card is asked as a blank when that is wanted; otherwise the kind used least so far (a tie at random).
-    options.sort((a, b) => (b === 'cloze') - (a === 'cloze') || used[a] - used[b] || rnd() - 0.5);
+    shuffle(options, rnd).sort((a, b) => (b === 'cloze') - (a === 'cloze') || used[a] - used[b]);
     let q = null;
     for (const k of options) { q = makeQuestion(card, k, ctx, rnd); if (q) { used[k]++; break; } }
     if (q) questions.push(q);
-    else if (reserve.length) queue.push(reserve.shift());
   }
   return { questions, available: able.length };
 }

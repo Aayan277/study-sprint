@@ -235,7 +235,7 @@ export async function renderPlay(el) {
       </div>`;
 
     el.innerHTML = `
-      <div class="screen-head"><div><h1>Play</h1></div></div>
+      <div class="screen-head"><div><h1>Play</h1></div>${cards.length ? '<button class="btn ghost small" id="playTestBtn" type="button">Practice test</button>' : ''}</div>
 
       ${!cards.length ? emptyStartHTML()
         : modern ? `${formatFs}
@@ -254,6 +254,7 @@ ${startRow}
       $('customBody').hidden = !customOpen;
       saveFold('play-custom', customOpen);
     });
+    $('playTestBtn').addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(prefs.deckId));
     $('pDeck').addEventListener('change', e => { prefs.deckId = e.target.value; deckChosen = true; save(); draw(); });
     el.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('change', () => {
       if (r.name === 'fmt') prefs.fmt = r.value;

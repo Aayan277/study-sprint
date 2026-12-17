@@ -2,14 +2,15 @@
 // Opened from the deck page, Today's exam card (a "mock exam" in exam week) and the exam line. The test itself is mock-exam.js; the rules are
 // mock-exam-logic.js. The last choices are remembered per deck, and the last few results show here so progress is visible.
 
-import { loadAll } from './study-data.js';
-import { subtreeIds, deckChoices, deckPath, effectiveDeck } from './deck-tree.js';
+import * as db from './db.js';
+import { isHidden } from './card-checks.js';
+import { chainMap, subtreeIds, deckChoices, deckPath, effectiveDeck } from './deck-tree.js';
 import { loneIds, unpaired } from './reverse.js';
 import { plainText } from './format.js';
 import { recallAt, examInfo, countdown } from './exam.js';
 import { personalW20 } from './sched-settings.js';
 import {
-  COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, narrowByTags, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
+  COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, prepareTest, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
 } from './mock-exam-logic.js';
 import * as store from './mock-exam-store.js';
 import { saveRun, inProgress, clearSaved, savePrefs } from './mock-exam-store.js';
@@ -22,21 +23,32 @@ import { helpLink } from './help.js';
 // gone asked as an ordinary card.
 const playCopy = c => ({ ...c, front: plainText(c.front), back: plainText(c.back) });
 async function load() {
-  const data = await loadAll();
-  const lone = loneIds(data.allCards);
-  return { data, cards: data.cards.map(c => playCopy(lone.has(c.id) ? unpaired(c) : c)) };
+  // Setup needs no review logs, quotas or review queue. Shared card records stay read-only.
+  const [settings, decks, allCards] = await Promise.all([
+    db.getSettings(), db.getDecks(), db.getAllCached('cards', { shared: true })
+  ]);
+  const now = Date.now();
+  decks.sort((a, b) => a.created - b.created);
+  return { data: { settings, decks }, cards: allCards.filter(c => !isHidden(c, now)), lone: loneIds(allCards) };
 }
-const poolFor = (data, cards, deckId) => { const inside = subtreeIds(data.decks, deckId); return cards.filter(c => inside.has(c.deckId)); };
+function poolFor({ data, cards, lone }, deckId) {
+  const inside = subtreeIds(data.decks, deckId);
+  return cards.filter(c => inside.has(c.deckId)).map(c => playCopy(lone.has(c.id) ? unpaired(c) : c));
+}
 
 // Build a test for the deck and start it: saved (so a reload resumes it) and then shown at #/test/<deck>.
 // Returns false (with a message) when no question fits the choices.
-export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = null } = {}) {
-  const { data, cards } = loaded || await load();
+export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = null, prepared } = {}) {
+  loaded ||= await load();
+  const { data } = loaded;
   // "Count answers as reviews" is one setting for Play and tests (Settings → Study); a test follows it, not its own saved copy.
   const cfg = cleanCfg({ ...cfgIn, counts: playCountsAsReviews(data.settings) });
   const now = Date.now(), w20 = personalW20(data.settings);
-  const stateOf = c => data.statesById.get(c.id);
-  const { questions } = buildTest(poolFor(data, cards, deckId), cfg, {
+  const states = cfg.order === 'weak' ? await db.getAllCached('cardStates') : [];
+  const statesById = new Map(states.map(st => [st.cardId, st]));
+  const stateOf = c => statesById.get(c.id);
+  const { questions } = buildTest(prepared?.cards || poolFor(loaded, deckId), cfg, {
+    prepared,
     recallOf: c => { const st = stateOf(c); return st && st.state !== 0 ? recallAt(st, now, w20) : null; },
     lapsesOf: c => stateOf(c)?.lapses || 0
   });
@@ -57,17 +69,21 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   if (!choices.length) { toast('Add a deck first'); return; }
   const prefs = cleanPrefs(data.settings.testPrefs);
   const history = cleanHistory(data.settings.testHistory);
-  let id = choices.some(d => d.id === deckId) ? deckId : (choices.find(d => poolFor(data, cards, d.id).length) || choices[0]).id;
+  const chains = chainMap(data.decks), sizes = new Map();
+  for (const c of cards) for (const key of chains.get(c.deckId) || []) sizes.set(key, (sizes.get(key) || 0) + 1);
+  let prepared;
+  let id = choices.some(d => d.id === deckId) ? deckId : (choices.find(d => sizes.get(d.id) || 0) || choices[0]).id;
   let cfg = cleanCfg(prefs[id]);
   let pool = [], tags = [], perKind = {};
   let customOpen = foldOpen('test-custom');       // what the person chose (saved); a setup that is not the default also shows the fold, without saving that
 
   const prepare = () => {
-    pool = poolFor(data, cards, id);
+    pool = poolFor(loaded, id);
+    prepared = prepareTest(pool);
     tags = tagChoices(pool);
     cfg.tags = cfg.tags.filter(t => tags.some(x => x.tag === t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
-    perKind = Object.fromEntries(Object.keys(KINDS).map(k => [k, askable(pool, { ...cfg, kinds: [k], tags: [] }).able.length]));
+    perKind = prepared.counts;
     // (A kind this deck cannot make stays in the saved choices, shown off, so it comes back when cards that fit are added.)
     if (!cfg.kinds.some(k => perKind[k])) cfg.kinds = [...new Set([...cfg.kinds, ...Object.keys(KINDS).filter(k => perKind[k])])];
   };
@@ -90,13 +106,13 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
           <p><b>A test is in progress</b> (${esc(deckPath(data.decks, saved.run.deckId))}, question ${saved.state.i + 1} of ${saved.run.questions.length}). Starting a new one replaces it.</p>
           <div class="pt-resume-b"><button class="btn primary small" type="button" id="ptResume">Resume</button><button class="btn ghost small" type="button" id="ptDiscard">Discard</button></div></div>` : ''}
         <label class="field"><span>Deck</span>
-          <select id="ptDeck" class="select">${choices.map(d => `<option value="${esc(d.id)}" ${d.id === id ? 'selected' : ''}>${esc(d.label)} (${poolFor(data, cards, d.id).length})</option>`).join('')}</select></label>
+          <select id="ptDeck" class="select">${choices.map(d => `<option value="${esc(d.id)}" ${d.id === id ? 'selected' : ''}>${esc(d.label)} (${sizes.get(d.id) || 0})</option>`).join('')}</select></label>
         <fieldset><legend>Questions</legend>
           <div class="chips">${COUNTS.map(n => radio('count', n, n === 'all' ? 'All' : n, cfg.count === n)).join('')}</div></fieldset>
         <button class="fold-toggle" type="button" id="ptCustomBtn" aria-expanded="${shown}" aria-controls="ptCustomBody">
-          <span>Customise</span>${icon('chevron')}</button>
+          <span>Customise</span><small id="ptSummary"></small>${icon('chevron')}</button>
         <div id="ptCustomBody" ${shown ? '' : 'hidden'}>
-        ${tags.length > 1 ? `<fieldset><legend>Only these tags</legend>
+        ${tags.length > 0 && (tags.length > 1 || tags[0].n < pool.length || cfg.tags.length) ? `<fieldset><legend>Only these tags</legend>
           <div class="chips" role="group" aria-label="Narrow by tag">${tags.map(t => `<button type="button" class="tchip" data-tag="${esc(t.tag)}" aria-pressed="${cfg.tags.includes(t.tag)}">${esc(t.label)} <small>${t.n}</small></button>`).join('')}</div></fieldset>` : ''}
         <fieldset><legend>Question types</legend>
           <div class="chips">${Object.entries(KINDS).map(([k, label]) => `<label class="chip"><input type="checkbox" name="kind" value="${k}" ${cfg.kinds.includes(k) && perKind[k] ? 'checked' : ''} ${perKind[k] ? '' : 'disabled'}><span>${label}</span></label>`).join('')}</div>
@@ -120,15 +136,17 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
 
   // What the choices add up to: the note and the Start button.
   const refresh = () => {
-    const narrowed = narrowByTags(pool, cfg.tags);
-    const { able } = askable(narrowed, { ...cfg, tags: [] });
+    const { able, narrowed } = askable(pool, cfg, prepared);
     const n = cfg.count === 'all' ? Math.min(able.length, MAX_QUESTIONS) : Math.min(cfg.count, able.length);
     $('ptNote').textContent = able.length
       ? (narrowed.length > able.length ? `${narrowed.length - able.length} cards can't be asked with these question types.` : '')
       : 'No cards fit these choices. Try another deck, other tags or more question types.';
     $('ptStart').disabled = !able.length;
-    const off = ['mc', 'tf'].some(k => !perKind[k]);
-    $('ptKindNote').textContent = off ? 'Needs 4 different answers' : '';
+    $('ptStart').textContent = n ? `Start test · Up to ${n}` : 'Start test';
+    const modes = cfg.kinds.filter(k => perKind[k]);
+    $('ptSummary').textContent = [modes.length === 1 ? KINDS[modes[0]] : modes.length ? 'Mixed' : '', cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
+    const off = !perKind.mc && !perKind.tf;
+    $('ptKindNote').textContent = off ? 'Multiple choice and true or false need four distinct answers.' : '';
     $('ptKindNote').hidden = !off;
   };
 
@@ -171,7 +189,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       read();
       $('ptStart').disabled = true;
       prefs[id] = cfg;
-      const started = await beginTest(id, cfg, { stay: !!onStart, data: loaded });
+      const started = await beginTest(id, cfg, { stay: !!onStart, data: loaded, prepared });
       if (!started) { $('ptStart').disabled = false; return; }
       closeSheet();
       onStart?.(id);
