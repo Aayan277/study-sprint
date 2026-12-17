@@ -16,7 +16,7 @@ FSRS itself (grades, stability, due dates) is unchanged.
 - Deck tab → Edit deck → **Daily limits** section, near the top:
   - **New cards/day**, default **20**.
   - **Maximum reviews/day**, default **200** (owner decision 2026-12-17), with a "recommended" hint of about 10× the new limit, as Anki does. It shows as a number beside the field, not as a caption.
-  - Each limit has three tabs: **Preset** (the default for all decks), **This deck**, and **Today only** (resets tomorrow).
+  - Each limit has two tabs: **Preset** (the default for all decks) and **This deck**. There is no Today only tab (owner, 2026-12-17). Custom study covers that, per deck (see below).
 - **No overall cap.** Settings no longer holds new/review limits. The old "New cards per day" there becomes the Preset value that new decks start from.
 - **Subdecks:** a parent's limit caps itself plus its children, as in Anki. Each child also obeys its own limit. `countUpChains` already does this.
 - **Optional, like Anki:**
@@ -66,7 +66,7 @@ FSRS itself (grades, stability, due dates) is unchanged.
 - Unit tests in queue.test.js:
   - per-deck limits with no total
   - parent/child caps
-  - Today only
+  - per-deck extra new cards from Custom study
   - migration from the old total
   - each order option
   - order never changes any card state (a property test against FSRS outputs)
@@ -74,5 +74,5 @@ FSRS itself (grades, stability, due dates) is unchanged.
 
 ## Owner decisions still open
 1. Decided: 200 reviews/day by default.
-2. "Today only" (asked; the owner wants an explanation first): a one-day change to a deck's limit that goes back to normal tomorrow. Custom study's "extra new cards today" already covers the main use.
+2. Decided: no Today only tab. Custom study's "extra new cards today" becomes per deck. Today it is one number (`settings.extraNew`, `queue.js extraNewToday`) that raises every deck's limit. It becomes `{ day, byDeck: { deckId: n } }` for the decks picked in Custom study. The old single value is still read as "all decks" for that day.
 3. Decided: copy Anki. Review sort is in each deck's Display Order and is used everywhere. Custom study has its own order list.
