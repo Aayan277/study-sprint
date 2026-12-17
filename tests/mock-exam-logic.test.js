@@ -16,11 +16,12 @@ test('cleanCfg keeps good choices and repairs bad ones', () => {
   const c = cleanCfg({ count: 9999, kinds: ['mc', 'nope'], limit: -3, order: 'x', counts: 'yes', tags: ['Bio', 5] });
   assert.deepEqual(c, { count: 20, kinds: ['mc'], limit: 0, order: 'random', counts: false, tags: ['bio'] });
   assert.equal(cleanCfg({ counts: true, order: 'weak', count: 'all', limit: 30 }).counts, true);
-  assert.deepEqual(cleanCfg(null).kinds, ['mc', 'typing', 'cloze', 'tf']);
+  assert.deepEqual(cleanCfg(null).kinds, ['typing', 'cloze']);
+  assert.deepEqual(cleanCfg({ kinds: ['unknown'] }).kinds, ['typing', 'cloze']);
 });
 
 test('buildTest: the number of questions, no card twice, a mix of kinds', () => {
-  const { questions, available } = buildTest(cards(30), { count: 10 }, { rnd: seeded() });
+  const { questions, available } = buildTest(cards(30), { count: 10, kinds: ['mc', 'typing', 'cloze', 'tf'] }, { rnd: seeded() });
   assert.equal(questions.length, 10);
   assert.equal(available, 30);
   assert.equal(new Set(questions.map(q => q.cardId)).size, 10);
@@ -303,4 +304,14 @@ test('retry shuffles options together with their source IDs and preserves the or
     assert.equal(gradeAnswer(q, i), q.optIds[i] === q.cardId);
   });
   assert.equal(JSON.stringify(qs), before);
+});
+
+test('default practice tests use free recall even when the deck supports every question type', () => {
+  const deck = [...cards(8), card(9, { noteId: 'blank', cloze: 1, front: 'The capital of Japan is […].', back: 'Tokyo' })];
+  const { questions } = buildTest(deck, undefined, { rnd: seeded() });
+  assert.equal(questions.length, 9);
+  assert.equal(questions.filter(q => q.kind === 'typing').length, 8);
+  assert.equal(questions.filter(q => q.kind === 'cloze').length, 1);
+  assert.ok(questions.every(q => !q.options && !q.shown));
+  assert.deepEqual(cleanPrefs({ d: { kinds: ['mc'] } }).d.kinds, ['mc']);
 });

@@ -1184,7 +1184,7 @@ main[data-route="test"] fieldset{margin-bottom:var(--s-4)}
 .t-bar-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(42px,1.5fr) auto 16px;align-items:center;gap:var(--s-2);width:100%;text-align:start;color:inherit;font:inherit;background:transparent;border:0;border-radius:var(--r-md);min-height:44px;padding:6px 8px;cursor:pointer}
 .t-bar-row > svg,.t-scope svg{width:16px;height:16px;color:var(--text-2);flex:none}
 .t-bar-row[aria-pressed=true]{background:var(--accent-tint);color:var(--accent-text)}
-@media(hover:hover){.t-bar-row:hover{background:var(--surface-2)}}
+@media (hover:hover) and (pointer:fine){.t-bar-row:hover{background:var(--surface-2)}}
 .t-search{width:100%;margin-bottom:12px;flex:none}
 .t-search input{min-height:44px}
 .t-scope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}

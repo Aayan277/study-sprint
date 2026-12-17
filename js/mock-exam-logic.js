@@ -20,7 +20,7 @@ export const MAX_QUESTIONS = 200;                   // "All" stops here: a bigge
 export const LIMITS = [0, 10, 20, 30, 45, 60];                     // minutes; 0 = no time limit
 export const KINDS = { mc: 'Multiple choice', typing: 'Typed answer', cloze: 'Fill in the blank', tf: 'True or false' };
 export const ORDERS = { random: 'Random', weak: 'Weakest first' };
-export const DEFAULT_CFG = { count: 20, kinds: Object.keys(KINDS), limit: 0, order: 'random', counts: false, tags: [] };
+export const DEFAULT_CFG = { count: 20, kinds: ['typing', 'cloze'], limit: 0, order: 'random', counts: false, tags: [] };
 
 // Choices from a saved setting or a backup, made safe. (A damaged value falls back to the default for that choice.)
 export function cleanCfg(raw) {

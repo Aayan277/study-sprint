@@ -18,6 +18,10 @@ try {
     const theme = { ui: 'modern', skin: 'violet', mode: 'dark', oled: false };
     localStorage.setItem('study-sprint-theme', JSON.stringify(theme));
     await db.setSetting('theme', theme);
+    localStorage.setItem('study-sprint-fold-test-custom', '0');
+    await db.addDeckWithCards({ id: 'long', name: 'Long cards', color: '#5C9DFF', created: Date.now() },
+      Array.from({ length: 6 }, (_, i) => ({ id: 'long' + i, deckId: 'long', created: i,
+        front: 'A lengthy question '.repeat(16) + i, back: 'Answer ' + i + ' with more words'.repeat(16) })));
     const words = ['cat', 'dog', 'bird', 'fish', 'rabbit', 'fox'];
     const jp = ['猫', '犬', '鳥', '魚', 'うさぎ', '狐'];
     await db.addDeckWithCards({ id: 'jp', name: 'Japanese animals', color: '#5C9DFF', created: Date.now() },
@@ -26,7 +30,16 @@ try {
   await page.reload();
   await page.goto('http://localhost:8123/#/play');
   await page.click('html[data-ui=modern] #playTestBtn');
+  await page.selectOption('#ptDeck', 'long');
+  assert.equal(await page.getAttribute('#ptCustomBtn', 'aria-expanded'), 'true');
+  assert.ok(await page.isDisabled('#ptStart'));
+  assert.equal(await page.locator('input[name=kind]:checked').count(), 0);
+  assert.match(await page.textContent('#ptNote'), /No written questions/);
+  await page.click('label:has(input[name=kind][value=mc])');
+  assert.ok(await page.isEnabled('#ptStart'));
+  console.log('PASS A deck with long text on both sides asks before using multiple choice');
   await page.selectOption('#ptDeck', 'jp');
+  assert.equal(await page.getAttribute('#ptCustomBtn', 'aria-expanded'), 'false');
   assert.equal(await page.textContent('#ptStart'), 'Start test · 6 questions');
   await page.click('label:has(input[name=count][value="5"])');
   assert.equal(await page.textContent('#ptStart'), 'Start test · 5 questions');
@@ -36,7 +49,9 @@ try {
   await shot('setup-phone');
   await page.setViewportSize({ width: 1280, height: 760 });
   if (await page.getAttribute('#ptCustomBtn', 'aria-expanded') === 'false') await page.click('#ptCustomBtn');
-  for (const kind of ['typing', 'tf']) await page.click('label:has(input[name=kind][value=' + kind + '])');
+  assert.equal(await page.locator('[name=kind]:checked').count(), 1);
+  assert.ok(await page.isChecked('[name=kind][value=typing]'));
+  for (const kind of ['mc', 'typing']) await page.click('label:has(input[name=kind][value=' + kind + '])');
   await page.click('[data-tag=focus]');
   assert.equal(await page.textContent('#ptStart'), 'Start test · 1 question');
   assert.ok(await page.isEnabled('#ptStart'));

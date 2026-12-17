@@ -84,8 +84,9 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     cfg.tags = cfg.tags.filter(t => prepared.groups.has(t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
     perKind = prepared.counts;
-    // (A kind this deck cannot make stays in the saved choices, shown off, so it comes back when cards that fit are added.)
-    if (!cfg.kinds.some(k => perKind[k])) cfg.kinds = [...new Set([...cfg.kinds, ...Object.keys(KINDS).filter(k => perKind[k])])];
+    // An unavailable saved format can fall back to written recall. Choosing
+    // a format with generated alternatives always requires an explicit opt-in.
+    if (!cfg.kinds.some(k => perKind[k])) cfg.kinds = [...DEFAULT_CFG.kinds];
   };
 
   // Only render a page of matches. Keep the selection in cfg so searching
@@ -116,8 +117,8 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const recent = recentResults(history, id, 4);
     const exam = examInfo(effectiveDeck(data.decks, id));
     // Choices inside Customise that differ from the default: the fold shows by itself, so a changed filter is never hidden.
-    const nonDefault = cfg.tags.length > 0 || cfg.limit !== DEFAULT_CFG.limit || cfg.order !== DEFAULT_CFG.order || Object.keys(KINDS).some(k => perKind[k] && !cfg.kinds.includes(k));
-    const shown = customOpen || nonDefault;
+    const nonDefault = cfg.tags.length > 0 || cfg.limit !== DEFAULT_CFG.limit || cfg.order !== DEFAULT_CFG.order || Object.keys(KINDS).some(k => perKind[k] && cfg.kinds.includes(k) !== DEFAULT_CFG.kinds.includes(k));
+    const shown = customOpen || nonDefault || !cfg.kinds.some(k => perKind[k]);
     const radio = (name, value, label, checked, extra = '') =>
       `<label class="chip"><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''} ${extra}><span>${label}</span></label>`;
     openSheet(`
@@ -172,15 +173,19 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       clear.hidden = !cfg.tags.length;
       clear.textContent = 'Clear selected tags (' + cfg.tags.length + ')';
     }
+    const modes = cfg.kinds.filter(k => perKind[k]);
     const skipped = narrowed.length - able.length;
     $('ptNote').textContent = able.length
       ? (skipped ? `${plural(skipped, 'card')} excluded by the selected question types.` : '')
-      : 'No cards fit these choices. Try another deck, other tags or more question types.';
+      : !modes.length && (perKind.mc || perKind.tf)
+        ? 'No written questions available. Choose a question type or another deck.'
+        : 'No cards fit these choices. Try another deck, other tags or more question types.';
     $('ptStart').disabled = !able.length;
     $('ptStart').textContent = n ? `Start test · ${plural(n, 'question')}` : 'Start test';
-    const modes = cfg.kinds.filter(k => perKind[k]);
-    $('ptSummary').textContent = [modes.length === 1 ? KINDS[modes[0]] : modes.length ? 'Mixed' : '', cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
-    const off = !perKind.mc && !perKind.tf;
+    const mode = !modes.length ? 'Choose a type' : modes.length === 1 ? KINDS[modes[0]]
+      : modes.includes('mc') || modes.includes('tf') ? 'Mixed' : 'Written';
+    $('ptSummary').textContent = [mode, cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
+    const off = !perKind.mc && !perKind.tf && !!modes.length;
     $('ptKindNote').textContent = off ? 'No suitable answer choices. Try a deck with four or more distinct answers.' : '';
     $('ptKindNote').hidden = !off;
   };
@@ -234,6 +239,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     $('ptDiscard')?.addEventListener('click', () => { clearSaved(); draw(); });
     $('ptForm').addEventListener('submit', async e => {
       e.preventDefault();
+      if ($('ptStart').disabled) return;
       read();
       $('ptStart').disabled = true;
       prefs[id] = cfg;
