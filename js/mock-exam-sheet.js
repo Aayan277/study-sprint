@@ -135,7 +135,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
           <span>Customise</span><small id="ptSummary"></small>${icon('chevron')}</button>
         <div id="ptCustomBody" ${shown ? '' : 'hidden'}>
         ${tags.length > 0 && (tags.length > 1 || tags[0].n < pool.length || cfg.tags.length) ? `<fieldset><legend>Only these tags</legend>
-          ${tags.length > 8 ? '<input class="input" type="search" id="ptFindTag" aria-label="Search tags" placeholder="Search tags" autocomplete="off">' : ''}
+          ${tags.length > 8 ? `<label class="deck-search t-search">${icon('search')}<input type="search" id="ptFindTag" aria-label="Search tags" placeholder="Search tags" autocomplete="off"></label>` : ''}
           <button type="button" class="link" id="ptClearTags" hidden></button>
           <div id="ptTags" class="chips" role="group" aria-label="Narrow by tag"></div></fieldset>` : ''}
         <fieldset><legend>Question types</legend>

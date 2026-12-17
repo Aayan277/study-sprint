@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildTest, askable, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
+  buildTest, askable, reviewIndices, retryQuestions, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
   newRun, newState, parseRun, timeLeft, retakeRun, addResult, recentResults, cleanHistory, cleanPrefs, clock, UNTAGGED, HISTORY_MAX, RUN_MAX_AGE
 } from '../js/mock-exam-logic.js';
 
@@ -249,4 +249,58 @@ test('nested tag search counts each card once and combines folders in deck order
   const choices = tagChoices(pool, Infinity, ctx.groups, true);
   assert.deepEqual(choices.find(t => t.tag === 'bio::cells'), { tag: 'bio::cells', label: 'bio › cells', n: 2 });
   assert.deepEqual(askable(pool, { tags: ['chem', 'BIO::cells'] }, ctx).able, pool.slice(0, 2));
+});
+
+test('rare untagged prompts find related options across a large mixed deck', () => {
+  const pool = Array.from({ length: 1500 }, (_, i) => card(i, { tags: [], front: 'Element ' + i, back: 'Metal' + i }));
+  const cities = ['Rome', 'Lima', 'Oslo', 'Bern'];
+  cities.forEach((back, i) => pool[i * 301] = card(i * 301, {
+    front: 'Capital of ' + ['Italy', 'Peru', 'Norway', 'Switzerland'][i], back, tags: i ? [] : ['target']
+  }));
+  for (const seed of [1, 17, 49]) {
+    const [q] = buildTest(pool, { kinds: ['mc'], tags: ['target'] }, { rnd: seeded(seed) }).questions;
+    assert.deepEqual(q.options.sort(), [...cities].sort());
+  }
+});
+
+test('negative values stay distinct and equivalent decimals do not compete', () => {
+  const pool = ['2.50 kg', '2.5kg', '-2.5 kg', '−2.50kg', '3 kg', '5 kg', '2.50 m', '2.50 g'].map((back, i) =>
+    card(i, { back, tags: i ? [] : ['target'] }));
+  const [q] = buildTest(pool, { kinds: ['mc'], tags: ['target'] }, { rnd: seeded() }).questions;
+  assert.equal(q.options.length, 4);
+  assert.ok(!q.options.includes('2.5kg'));
+  assert.ok(q.options.every(v => v.endsWith('kg')));
+  assert.equal(q.options.filter(v => /^[-−]/.test(v)).length, 1);
+});
+
+test('mixed scripts use options from the same writing system where possible', () => {
+  const pool = ['개', '고양이', '새', '물고기', 'dog', 'cat', 'bird', 'fish'].map((back, i) => card(i, { back }));
+  const qs = buildTest(pool, { kinds: ['mc'], count: 'all' }, { rnd: seeded() }).questions;
+  assert.equal(qs.length, pool.length);
+  for (const q of qs.filter(x => /[가-힣]/.test(x.answer))) assert.ok(q.options.every(v => /[가-힣]/.test(v)));
+});
+
+test('review groups intersect missed, blank and flagged answers in original order', () => {
+  const qs = [{ deckId: 'x', tags: ['red', 'blue'] }, { deckId: 'x', tags: [] }, { deckId: 'y', tags: ['red'] }];
+  const per = [{ ok: true, answered: true }, { ok: false, answered: false }, { ok: false, answered: true }];
+  const flags = [true, false, true];
+  const red = { type: 'tag', key: 'red' };
+  assert.deepEqual(reviewIndices(qs, per, flags, red), [0, 2]);
+  assert.deepEqual(reviewIndices(qs, per, flags, red, 'wrong'), [2]);
+  assert.deepEqual(reviewIndices(qs, per, flags, red, 'blank'), []);
+  assert.deepEqual(reviewIndices(qs, per, flags, { type: 'tag', key: UNTAGGED }), [1]);
+  assert.deepEqual(reviewIndices(qs, per, flags, { type: 'deck', key: 'x' }, 'flagged'), [0]);
+});
+
+test('retry shuffles options together with their source IDs and preserves the original', () => {
+  const qs = buildTest(cards(9), { kinds: ['mc'] }, { rnd: seeded() }).questions;
+  const before = JSON.stringify(qs);
+  const retry = retryQuestions(qs, [2, 6], () => 0);
+  assert.deepEqual(retry.map(q => q.cardId), [qs[2].cardId, qs[6].cardId]);
+  assert.notDeepEqual(retry[0].options, qs[2].options);
+  for (const q of retry) q.options.forEach((v, i) => {
+    assert.equal(cards(9).find(c => c.id === q.optIds[i]).back, v);
+    assert.equal(gradeAnswer(q, i), q.optIds[i] === q.cardId);
+  });
+  assert.equal(JSON.stringify(qs), before);
 });

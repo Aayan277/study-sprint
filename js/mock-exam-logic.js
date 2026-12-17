@@ -195,6 +195,33 @@ export const byDeck = (questions, per) => groupScores(questions, per, q => [q.de
 // A tag for people: the last two parts of a folder tag ("step1::biochem::enzymes" is "biochem › enzymes").
 export const tagLabel = tag => (tag === UNTAGGED ? tag : pieces(tag).slice(-2).join(' › '));
 
+// The same filter supplies both the visible answer rows and a focused retry.
+// Match the exact groups used for the score bars (including untagged questions).
+export function reviewIndices(qs, per, flags, group, which = 'all') {
+  const indices = [];
+  qs.forEach((q, i) => {
+    if (group?.type === 'deck' && group.key !== q.deckId) return;
+    if (group?.type === 'tag' && !(q.tags.length ? q.tags : [UNTAGGED]).includes(group.key)) return;
+    if (which === 'wrong' && per[i].ok) return;
+    if (which === 'blank' && per[i].answered) return;
+    if (which === 'flagged' && !flags[i]) return;
+    indices.push(i);
+  });
+  return indices;
+}
+
+// A focused retry shuffles the choices, keeping log attribution attached to
+// the right card. Full retakes and reloads continue to reproduce the test.
+export function retryQuestions(questions, indices, rnd = Math.random) {
+  return indices.map(i => {
+    const q = questions[i];
+    if (q.kind !== 'mc') return q;
+    const order = shuffle(q.options.map((_, j) => j), rnd);
+    return { ...q, options: order.map(j => q.options[j]),
+      ...(q.optIds ? { optIds: order.map(j => q.optIds[j]) } : {}) };
+  });
+}
+
 // The cards that were missed (wrong or left blank), in test order, for "Drill missed".
 export const missedIds = (questions, per) => [...new Set(questions.filter((q, i) => !per[i].ok).map(q => q.cardId))];
 

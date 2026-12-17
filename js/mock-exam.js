@@ -5,17 +5,18 @@
 // through the same code as Play (practice-save.js, source 'test').
 
 import * as db from './db.js';
+import { foldText } from './match.js';
 import { dayStart } from './days.js';
 import {
-  scoreRun, isAnswered, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
+  scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
 } from './mock-exam-logic.js';
 import { savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
 import { loadAll, launchStudy } from './study-data.js';
-import { questionAnnouncement, spokenPrompt } from './game.js';
+import { questionFor, questionAnnouncement, spokenPrompt } from './game.js';
 import { singleKeysOn, keyHint } from './shortcuts.js';
 import { deckPath } from './deck-tree.js';
-import { mathHTML, answerText, shownOption } from './format.js';
+import { plainText, mathHTML, answerText, shownOption } from './format.js';
 import { cardFiles } from './lazy-media.js';
 import { imgHTML, warmCards } from './media.js';
 import { soundsHTML, stopSound } from './audio.js';
@@ -40,6 +41,7 @@ export async function renderTest(el, deckId) {
   if (!el.isConnected) return;
   // Only retain cards that can appear on this test. The shared cache is read-only.
   const ids = new Set(saved.run.questions.map(q => q.cardId));
+  for (const q of saved.run.questions) if (Array.isArray(q.optIds)) for (const id of q.optIds) ids.add(id);
   const cards = new Map();
   for (const c of cardList) if (ids.has(c.id)) cards.set(c.id, c);
   T = { el, owner: Math.random().toString(36).slice(2), frozen: false, run: saved.run, state: saved.state, decks, cards, asking: null, submitting: false, lastNav: '', said: new Set() };
@@ -538,10 +540,14 @@ async function recordAnswers(run, state) {
 // Save what is left and say how it went in the results' status line.
 async function saveAnswers(run, state) {
   const slot = () => { const e = $('tSched'); return e?.isConnected && T?.run.id === run.id ? e : null; };
+  // Starting another test replaces this run's recovery checkpoint.
+  const actions = slot() ? T.el.querySelectorAll('.t-result-actions button, #tMore button, #tRetrySet') : [];
+  for (const b of actions) b.disabled = true;
   if (slot()) slot().innerHTML = '<p class="sched-note">Saving your answers to the schedule…</p>';
   const left = pendingAnswers(run, state).length;
   let res;
   try { res = await recordAnswers(run, state); } catch (err) { console.error('Could not save answers', err); res = { entries: [], failed: left }; }
+  for (const b of actions) b.disabled = false;
   const e = slot();
   if (!e) return;
   if (res.failed) {
@@ -566,13 +572,23 @@ async function drawResults({ fresh = false } = {}) {
   const timeLine = state.auto ? "Time's up: submitted" : limitMs ? `${clock(state.elapsed)} of ${clock(limitMs)} used.` : '';
   const trend = state.prev == null ? '' : score.pct === state.prev ? `Same as last (${state.prev}%)` : `${score.pct > state.prev ? '+' : '\u2212'}${Math.abs(score.pct - state.prev)} since last (${state.prev}%)`;
   const root = deckPath(decks, run.deckId);
-  const rel = id => { const p = deckPath(decks, id); return id === run.deckId ? `${decks.find(d => d.id === id)?.name || 'Deleted deck'} (this deck)` : !p ? 'Deleted deck' : root && p.startsWith(root + ' › ') ? p.slice(root.length + 3) : p; };
-  const bars = (list, label) => `<ul class="t-bars">${list.map(g => `<li class="t-bar-row"><span class="t-bar-l">${esc(label(g.key))}</span>
+  const rel = id => { const p = deckPath(decks, id); return id === run.deckId ? (decks.find(d => d.id === id)?.name || 'Deleted deck') : !p ? 'Deleted deck' : root && p.startsWith(root + ' › ') ? p.slice(root.length + 3) : p; };
+  // Keep score labels unambiguous when two folders end in the same topic.
+  const shortTags = new Map();
+  for (const { key } of tags) shortTags.set(tagLabel(key), (shortTags.get(tagLabel(key)) || 0) + 1);
+  const topicName = key => shortTags.get(tagLabel(key)) > 1 ? key.replaceAll('::', ' › ') : tagLabel(key);
+  const bars = (list, label, type = 'tag') => `<ul class="t-bars">${list.map(g => `<li><button type="button" class="t-bar-row" data-group="${type}" data-key="${esc(g.key)}" aria-controls="tReview" aria-pressed="false"><span class="t-bar-l">${esc(label(g.key))}</span>
       <span class="t-bar-t" aria-hidden="true"><i class="${g.pct >= 80 ? 'hi' : g.pct >= 50 ? 'mid' : 'lo'}" style="width:${g.pct}%"></i></span>
-      <span class="t-bar-v mono">${g.pct}% <small>${g.correct}/${g.total}</small></span></li>`).join('')}</ul>`;
-  const SHOWN_TAGS = 8;
+      <span class="t-bar-v mono">${g.pct}% <small>${g.correct}/${g.total}</small></span>${icon('chevron')}</button></li>`).join('')}</ul>`;
+  // Keep the first answers within reach even for decks with one tag per card.
+  const SHOWN_TAGS = 4;
+  const breakdown = (list, label, type, title) => `<section class="t-sec"><h2>${title}</h2>
+    ${bars(list.slice(0, SHOWN_TAGS), label, type)}
+    ${list.length > SHOWN_TAGS ? `<details class="t-more" data-rest="${type}"><summary>Show all ${list.length} ${type === 'tag' ? 'tags' : 'subdecks'}</summary></details>` : ''}
+  </section>`;
   el.innerHTML = `
     <div class="screen-head"><div><h1 id="tResTitle" tabindex="-1">Your result · ${esc(deckName)}</h1></div></div>
+    <div class="t-summary">
     <div class="res-head t-score">
       ${ring(score.pct / 100, 112, 10, `<b>${score.pct}%</b>`, 't-ring')}
       <div style="min-width:0">
@@ -587,12 +603,15 @@ async function drawResults({ fresh = false } = {}) {
       <div><div class="v">${score.unanswered}</div><div class="l">Not answered</div></div>
       <div><div class="v">${flagged}</div><div class="l">Flagged</div></div>
     </div>
+    </div>
+    <div class="t-result-actions">
     <div class="res-actions">
       ${missed.length ? `<button class="btn primary" id="tDrill" type="button">Drill missed (${missed.length})</button>` : ''}
       ${missed.length ? '' : '<button class="btn primary" id="tRetake" type="button">Retake these questions</button>'}
       <button class="btn ghost" id="tDone2" type="button">Done</button>
     </div>
     <button class="fold-toggle res-more-toggle" type="button" id="tMoreBtn" aria-expanded="false" aria-controls="tMore"><span>More</span>${icon('chevron')}</button>
+    </div>
     <div id="tMore" class="more-opts res-more" hidden>
       ${score.wrong && score.wrong < score.total ? `<button class="btn ghost" id="tRepeatMissed" type="button">Retest missed (${score.wrong})</button>` : ''}
       ${missed.length ? '<button class="btn ghost" id="tRetake" type="button">Retake these questions</button>' : ''}
@@ -600,37 +619,92 @@ async function drawResults({ fresh = false } = {}) {
       <button class="btn ghost" id="tSetup" type="button">Change setup</button>
     </div>
     <div id="tSched" aria-live="polite">${run.cfg.counts ? '<p class="sched-note">Saving your answers to the schedule…</p>' : ''}</div>
-    ${tags.length ? `<section class="t-sec"><h2>Score by tag</h2>${bars(tags.slice(0, SHOWN_TAGS), tagLabel)}
-      ${tags.length > SHOWN_TAGS ? `<details class="t-more"><summary>Show all ${tags.length} tags</summary>${bars(tags.slice(SHOWN_TAGS), tagLabel)}</details>` : ''}
-</section>` : ''}
-    ${subdecks.length > 1 ? `<section class="t-sec"><h2>Score by subdeck</h2>${bars(subdecks, rel)}</section>` : ''}
-    <section class="t-sec">
-      <div class="t-sec-h"><h2>Your answers</h2>
+    <div class="t-breakdown">
+      ${tags.length ? breakdown(tags, topicName, 'tag', 'Score by tag') : ''}
+      ${subdecks.length > 1 ? breakdown(subdecks, rel, 'deck', 'Score by subdeck') : ''}
+    </div>
+    <section class="t-sec t-answers">
+      <div class="t-sec-h"><h2 id="tReviewTitle" tabindex="-1">Your answers</h2>
         <div class="chips" role="group" aria-label="Show">
           <button type="button" class="tchip" id="tAll" aria-pressed="true">All <small>${score.total}</small></button>
           <button type="button" class="tchip" id="tWrong" aria-pressed="false">Missed <small>${score.wrong}</small></button>
           ${score.unanswered ? `<button type="button" class="tchip" id="tBlank" aria-pressed="false">Blank <small>${score.unanswered}</small></button>` : ''}
           ${flagged ? `<button type="button" class="tchip" id="tFlagged" aria-pressed="false">Flagged <small>${flagged}</small></button>` : ''}
         </div></div>
+      ${qs.length >= 10 ? `<label class="deck-search t-search">${icon('search')}<input type="search" id="tFindAnswer" placeholder="Search this test" aria-label="Search questions and answers" autocomplete="off"></label>` : ''}
+      <div class="t-scope" id="tScope" hidden>
+        <button class="tchip" type="button" id="tGroupClear" hidden><span></span>${icon('x')}</button>
+        <button class="btn ghost small" type="button" id="tRetrySet">Retest selection</button>
+      </div>
+      <p class="sr-only" id="tShowing" role="status"></p>
       <ol class="t-review" id="tReview">${qs.map((x, k) => reviewRow(x, k, score.per[k], state.flags[k])).join('')}</ol>
       <p class="muted" id="tNone" hidden>Nothing to show here.</p>
     </section>`;
+  // Large imports can have hundreds of unique tags. Build the rest only on demand.
+  for (const details of el.querySelectorAll('[data-rest]')) {
+    details.addEventListener('toggle', () => {
+      if (!details.open || details.querySelector('ul')) return;
+      const isTag = details.dataset.rest === 'tag';
+      details.insertAdjacentHTML('beforeend', bars((isTag ? tags : subdecks).slice(SHOWN_TAGS), isTag ? topicName : rel, details.dataset.rest));
+    });
+  }
+  let group = null, visible = [], current = 'all', searchText;
+  const find = $('tFindAnswer');
+  const filters = [['tAll', 'all'], ['tWrong', 'wrong'], ['tBlank', 'blank'], ['tFlagged', 'flagged']];
   const filter = which => {
-    for (const [id, name] of [['tAll', 'all'], ['tWrong', 'wrong'], ['tBlank', 'blank'], ['tFlagged', 'flagged']]) $(id)?.setAttribute('aria-pressed', String(name === which));
-    let shown = 0;
-    document.querySelectorAll('#tReview > li').forEach(li => { const keep = which === 'all' || (which === 'wrong' ? li.dataset.ok === '0' : which === 'blank' ? li.dataset.blank === '1' : li.dataset.flag === '1'); li.hidden = !keep; if (keep) shown++; });
-    $('tNone').hidden = shown > 0;
+    current = which;
+    const search = foldText(find?.value || '');
+    if (search && !searchText) searchText = qs.map((q, i) =>
+      foldText([q.prompt, q.answer, q.shown, score.per[i].given].filter(Boolean).join(' ')));
+    for (const [id, name] of filters) {
+      const btn = $(id);
+      if (!btn) continue;
+      const indices = reviewIndices(qs, score.per, state.flags, group, name)
+        .filter(i => !search || searchText[i].includes(search));
+      btn.setAttribute('aria-pressed', String(name === which));
+      btn.querySelector('small').textContent = indices.length;
+      if (name === which) visible = indices;
+    }
+    const show = new Set(visible);
+    Array.from($('tReview').children).forEach((row, i) => { row.hidden = !show.has(i); });
+    $('tShowing').textContent = plural(visible.length, 'question') + ' shown';
+    $('tNone').hidden = visible.length > 0;
+    $('tScope').hidden = !group && !search && which === 'all';
+    $('tRetrySet').hidden = !visible.length;
+    $('tRetrySet').textContent = 'Retest selection (' + visible.length + ')';
+    $('tGroupClear').hidden = !group;
+    if (group) {
+      const name = group.type === 'tag' ? group.key.replaceAll('::', ' › ') : rel(group.key);
+      $('tGroupClear').querySelector('span').textContent = name;
+      $('tGroupClear').setAttribute('aria-label', 'Clear filter ' + name);
+    }
   };
-  $('tAll').addEventListener('click', () => filter('all'));
-  $('tBlank')?.addEventListener('click', () => filter('blank'));
-  $('tWrong').addEventListener('click', () => filter('wrong'));
-  $('tFlagged')?.addEventListener('click', () => filter('flagged'));
-  $('tDrill')?.addEventListener('click', () => { launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
-  $('tRepeatMissed')?.addEventListener('click', () => {
-    const retry = retakeRun({ ...run, questions: qs.filter((_, k) => !score.per[k].ok) });
+  for (const [id, which] of filters) $(id)?.addEventListener('click', () => filter(which));
+  find?.addEventListener('input', () => filter(current));
+  const breakdownEl = el.querySelector('.t-breakdown');
+  const selectGroup = btn => {
+    group = btn ? { type: btn.dataset.group, key: btn.dataset.key } : null;
+    if (find) find.value = '';
+    breakdownEl.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+    btn?.setAttribute('aria-pressed', 'true');
+    filter('all');
+    $('tReviewTitle').focus({ preventScroll: true });
+    $('tReviewTitle').scrollIntoView({ block: 'start' });
+  };
+  breakdownEl.addEventListener('click', e => {
+    const bar = e.target.closest('.t-bar-row[data-group]');
+    if (bar) selectGroup(bar.getAttribute('aria-pressed') === 'true' ? null : bar);
+  });
+  $('tGroupClear').addEventListener('click', () => selectGroup(null));
+  const retrySet = indices => {
+    if (!indices.length) return;
+    const retry = retakeRun({ ...run, questions: retryQuestions(qs, indices) });
     saveRun(retry, newState(retry));
     renderTest(el, retry.deckId);
-  });
+  };
+  $('tRetrySet').addEventListener('click', () => retrySet(visible));
+  $('tDrill')?.addEventListener('click', () => { launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
+  $('tRepeatMissed')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, null, 'wrong')));
   $('tRetake').addEventListener('click', () => { const r = retakeRun(run); saveRun(r, newState(r)); renderTest(el, r.deckId); });
   $('tNewSet').addEventListener('click', async () => { $('tNewSet').disabled = true; if (!(await (await import('./mock-exam-sheet.js')).beginTest(run.deckId, run.cfg, { stay: true }))) $('tNewSet').disabled = false; else renderTest(el, run.deckId); });
   // (Start builds the test and draws it here: the address does not change, so there is no route change to do it.)
@@ -652,6 +726,19 @@ async function drawResults({ fresh = false } = {}) {
   if (run.cfg.counts) { if (pendingAnswers(run, state).length) await saveAnswers(run, state); else $('tSched').innerHTML = '<p class="sched-note">Saved to your schedule.</p>'; }
 }
 
+// Show the source prompt only if the card still matches the answer seen in
+// the test. A deck can be edited or deleted between taking and reviewing it.
+function comparison(x, k, res) {
+  if (x.kind !== 'mc' || !res.answered || res.ok || !x.optIds) return '';
+  const other = T.cards.get(x.optIds[T.state.answers[k]]);
+  if (!other) return '';
+  const q = questionFor({ ...other, front: plainText(other.front), back: plainText(other.back) }, x.qtype);
+  if (!q?.prompt || q.occ || q.image || q.sounds?.length || q.answer !== res.given || q.prompt === x.prompt) return '';
+  return `<details class="t-compare"><summary>Compare cards</summary>
+    <div class="t-line"><span>Other question</span><span>${mathHTML(q.prompt)}</span></div>
+    <div class="t-line"><span>Its answer</span><span>${mathHTML(q.answer)}</span></div></details>`;
+}
+
 function reviewRow(x, k, res, flag) {
   const card = T.cards.get(x.cardId);
   const status = res.ok ? 'Correct' : res.answered ? 'Wrong' : 'Not answered';
@@ -665,6 +752,7 @@ function reviewRow(x, k, res, flag) {
     ${x.kind === 'tf' ? `<div class="t-line"><span>Statement</span> <span>${mathHTML(x.shown)}</span></div>` : ''}
     ${res.answered ? `<div class="t-line ${res.ok ? 'ok' : 'no'}"><span>Your answer</span> <span>${x.kind !== 'mc' ? esc(res.given) : mathHTML(res.given, { inline: true })}</span></div>` : ''}
     ${res.ok ? '' : `<div class="t-line r"><span>Correct answer</span> <span>${mathHTML(correctText(x))}</span></div>`}
+    ${comparison(x, k, res)}
     ${x.kind === 'tf' && x.answer !== x.shown ? `<div class="t-line"><span>Card answer</span> <span>${mathHTML(x.answer)}</span></div>` : ''}
   </li>`;
 }

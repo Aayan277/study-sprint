@@ -1181,7 +1181,20 @@ main[data-route="test"] fieldset{margin-bottom:var(--s-4)}
 .t-sec-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap;margin-bottom:var(--s-3)}
 .t-sec-h h2{margin:0}
 .t-bars{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.t-bar-row{display:grid;grid-template-columns:minmax(70px,1fr) minmax(70px,2fr) auto;align-items:center;gap:var(--s-3)}
+.t-bar-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(42px,1.5fr) auto 16px;align-items:center;gap:var(--s-2);width:100%;text-align:start;color:inherit;font:inherit;background:transparent;border:0;border-radius:var(--r-md);min-height:44px;padding:6px 8px;cursor:pointer}
+.t-bar-row > svg,.t-scope svg{width:16px;height:16px;color:var(--text-2);flex:none}
+.t-bar-row[aria-pressed=true]{background:var(--accent-tint);color:var(--accent-text)}
+@media(hover:hover){.t-bar-row:hover{background:var(--surface-2)}}
+.t-search{width:100%;margin-bottom:12px;flex:none}
+.t-search input{min-height:44px}
+.t-scope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.t-scope[hidden],.t-scope [hidden]{display:none}
+.t-scope .tchip{max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.t-scope .btn{margin-inline-start:auto;min-height:44px}
+#tReviewTitle{scroll-margin-top:calc(var(--top-h,72px) + 16px)}
+.t-compare{margin-top:8px;border-top:1px solid var(--line)}
+.t-compare summary{cursor:pointer;padding:12px 0;min-height:44px;color:var(--accent-text);font-weight:600;font-size:var(--fs-sm)}
+.t-compare .t-line:last-child{margin-bottom:8px}
 .t-bar-l{min-width:0;overflow-wrap:anywhere;font-size:var(--fs-base)}
 .t-bar-t{height:10px;border-radius:var(--r-pill);background:var(--surface-3);overflow:hidden}
 .t-bar-t i{display:block;height:100%;border-radius:var(--r-pill)}
@@ -3502,6 +3515,6 @@ main h2[tabindex="-1"]{outline:none}
 .t-jumps{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .t-jumps .btn{flex:1 0 auto;min-height:44px}
 #ptSummary{margin-inline-start:auto}
-#ptFindTag{width:100%;margin-bottom:8px}
+#ptForm .t-search{margin-bottom:8px}
 #ptTags{max-height:clamp(140px,24vh,260px);overflow:auto;padding:4px}
 #ptTags .tchip{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:start}
