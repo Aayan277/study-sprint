@@ -15,7 +15,7 @@ FSRS itself (grades, stability, due dates) is unchanged.
 ## 1. Daily limits per deck (like Anki's Daily Limits)
 - Deck tab → Edit deck → **Daily limits** section, near the top:
   - **New cards/day**, default **20**.
-  - **Maximum reviews/day**, default **200**, with a "recommended" hint of about 10× the new limit, as Anki does. It shows as a number beside the field, not as a caption.
+  - **Maximum reviews/day**, default **200** (owner decision 2026-12-17), with a "recommended" hint of about 10× the new limit, as Anki does. It shows as a number beside the field, not as a caption.
   - Each limit has three tabs: **Preset** (the default for all decks), **This deck**, and **Today only** (resets tomorrow).
 - **No overall cap.** Settings no longer holds new/review limits. The old "New cards per day" there becomes the Preset value that new decks start from.
 - **Subdecks:** a parent's limit caps itself plus its children, as in Anki. Each child also obeys its own limit. `countUpChains` already does this.
@@ -39,7 +39,24 @@ FSRS itself (grades, stability, due dates) is unchanged.
 - **New card sort order**: Order gathered (default), Card type then order gathered, or Random.
 - **New/review order**: Mix with reviews (default), Show after reviews, or Show before reviews.
 - **Interday learning/review order**: mix, before or after. This replaces Settings → Learning cards, which is kept as its Preset.
-- **Review sort order**: Due date then random (default), Random, Overdue first, or Relative overdueness. The last helps cramming.
+- **Review sort order**, the same as Anki. It is part of the deck's Display Order, used for every normal study session (not only Custom study):
+  - Due date, then random (default)
+  - Due date, then deck
+  - Deck, then due date
+  - Ascending intervals
+  - Descending intervals
+  - Ascending difficulty
+  - Descending difficulty
+  - Retrievability ascending: the cards you're most likely to have forgotten come first. This is Anki's FSRS name for "Relative overdueness", and the best choice when catching up a backlog.
+  - Random
+  - Order added
+  - Reverse order added
+- **Custom study** keeps its own order choice, as Anki's filtered decks do: Random, Oldest seen first, Most lapses, Retrievability ascending, and Order due.
+- **FSRS safety:**
+  - The order never changes a grade, an interval or a due date.
+  - It only matters on a day you don't finish every due card. Then it decides which cards wait until tomorrow.
+  - The defaults keep Anki's FSRS-friendly choice: due date first.
+  - Each option's Help entry carries Anki's own warnings: random and interval orders can leave overdue cards waiting on a backlog day; use Retrievability ascending to catch up.
 - Order only changes which card you see next. It never changes grades, intervals or due dates, so FSRS stays exact. This is the same guarantee `shuffleQueue` documents today.
 - Cramming: an exam-week Custom study or Practice session can pick Random. Review-ahead keeps "Due date then random" so the soonest cards come first.
 - Siblings of a note stay apart (`spreadSiblings`).
@@ -56,6 +73,6 @@ FSRS itself (grades, stability, due dates) is unchanged.
 - Browser tests: Edit deck limits UI in both styles; Start with 3 decks at different limits; a phone check.
 
 ## Owner decisions still open
-1. Default reviews/day: 200 (Anki's default), or 9999 (effectively none)?
-2. Keep "Today only"? It is extra UI.
-3. Should Review sort's cram options (Random, Relative overdueness) be offered everywhere, or only in Custom study?
+1. Decided: 200 reviews/day by default.
+2. "Today only" (asked; the owner wants an explanation first): a one-day change to a deck's limit that goes back to normal tomorrow. Custom study's "extra new cards today" already covers the main use.
+3. Decided: copy Anki. Review sort is in each deck's Display Order and is used everywhere. Custom study has its own order list.
