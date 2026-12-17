@@ -15,7 +15,7 @@ import { spreadSiblings } from './queue.js';
 import { tagTree, cardsUnder, tagWords, normTag, pieces } from './tag-tree.js';
 
 // ---------- the choices ----------
-export const COUNTS = [10, 20, 30, 50, 'all'];
+export const COUNTS = [5, 10, 20, 30, 50, 'all'];
 export const MAX_QUESTIONS = 200;                   // "All" stops here: a bigger test is slow to draw and to save, and nobody sits it in one go
 export const LIMITS = [0, 10, 20, 30, 45, 60];                     // minutes; 0 = no time limit
 export const KINDS = { mc: 'Multiple choice', typing: 'Typed answer', cloze: 'Fill in the blank', tf: 'True or false' };

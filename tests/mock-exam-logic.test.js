@@ -215,3 +215,29 @@ test('ambiguous written prompts cannot be asked as typed questions', () => {
   assert.equal(questions.length, 4);
   assert.ok(questions.every(q => q.prompt !== pool[0].front));
 });
+
+test('setup never promises sibling-only questions that cannot be built', () => {
+  const siblings = cards(9).map(c => ({ ...c, noteId: 'same' }));
+  for (const kinds of [['mc'], ['tf']]) {
+    assert.equal(askable(siblings, { kinds }).able.length, 0);
+    assert.equal(buildTest(siblings, { kinds }).questions.length, 0);
+  }
+  assert.equal(askable(siblings, { kinds: ['typing'] }).able.length, 9);
+  const mixed = [...siblings, card(99)];
+  assert.equal(askable(mixed, { kinds: ['mc'] }).able.length, 1);
+  assert.equal(askable(mixed, { kinds: ['tf'] }).able.length, 10);
+});
+
+test('do not reverse a prompt that another card accepts as an alias', () => {
+  const pool = cards(8).map((c, i) => ({ ...c, back: 'A definition deliberately longer than forty characters ' + i }));
+  pool[0].acceptAnswers = [pool[1].back];
+  const q = buildTest(pool, { kinds: ['mc'] }, { rnd: seeded() }).questions.find(x => x.cardId === pool[1].id);
+  assert.equal(q.prompt, pool[1].front);
+  assert.ok(!q.options.includes(pool[0].back));
+});
+
+test('a small test offers options from the same tag folder across subdecks', () => {
+  const pool = cards(18).map((c, i) => ({ ...c, deckId: String(i), tags: [i < 4 ? 'Biology::unit' + i : 'History'] }));
+  const q = buildTest(pool, { kinds: ['mc'], count: 'all' }, { rnd: seeded() }).questions.find(x => x.cardId === 'c0');
+  assert.deepEqual(q.optIds.sort(), ['c0', 'c1', 'c2', 'c3']);
+});

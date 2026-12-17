@@ -2060,13 +2060,18 @@ html[data-ui="modern"] body.welcome :is(.top,.tabs){display:none}
 
 
 /* Practice tests */
-html[data-ui="modern"] #ptSummary{margin-inline-start:auto;font-weight:500;color:var(--muted)}
+html[data-ui="modern"] #ptForm .chips:has(input[name=count]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+html[data-ui="modern"] #ptForm .chip:has(input[name=count]) span{width:100%;justify-content:center;padding-inline:4px}
+html[data-ui="modern"] #ptForm .pt-over span{border-color:var(--line);color:var(--text-2)}
+@media(max-width:420px){
+  html[data-ui="modern"] #ptForm .chips:has(input[name=count]){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 html[data-ui="modern"] .t-card{min-height:clamp(130px,22vh,240px);height:auto;padding:24px;overflow-wrap:anywhere}
 html[data-ui="modern"] .t-options .t-opt{min-height:54px;border-radius:12px;overflow-wrap:anywhere}
 html[data-ui="modern"] .t-nav .t-grid{max-height:42vh}
 html[data-ui="modern"] .t-item{content-visibility:auto;contain-intrinsic-size:auto 180px;overflow-wrap:anywhere}
 html[data-ui="modern"] #ptCustomBtn{display:flex;align-items:center;gap:10px}
-html[data-ui="modern"] #ptSummary{font-size:13px;color:var(--text-2)}
+html[data-ui="modern"] #ptSummary{margin-inline-start:auto;font-weight:500;font-size:13px;color:var(--text-2)}
 html[data-ui="modern"] #ptForm .chips:has(input[name=kind]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 html[data-ui="modern"] #ptForm .chip:has(input[name=kind]) span{width:100%;justify-content:center;padding-inline:6px;text-align:center}
 @media(max-width:600px){

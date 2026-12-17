@@ -137,16 +137,21 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   // What the choices add up to: the note and the Start button.
   const refresh = () => {
     const { able, narrowed } = askable(pool, cfg, prepared);
+    // A preset is a preference. Reflect the actual test size on small decks.
+    for (const input of $('ptForm').querySelectorAll('input[name=count]')) {
+      input.closest('label').classList.toggle('pt-over', input.value !== 'all' && +input.value > able.length && !input.checked);
+    }
     const n = cfg.count === 'all' ? Math.min(able.length, MAX_QUESTIONS) : Math.min(cfg.count, able.length);
+    const skipped = narrowed.length - able.length;
     $('ptNote').textContent = able.length
-      ? (narrowed.length > able.length ? `${narrowed.length - able.length} cards can't be asked with these question types.` : '')
+      ? (skipped ? `${plural(skipped, 'card')} excluded by the selected question types.` : '')
       : 'No cards fit these choices. Try another deck, other tags or more question types.';
     $('ptStart').disabled = !able.length;
-    $('ptStart').textContent = n ? `Start test · Up to ${n}` : 'Start test';
+    $('ptStart').textContent = n ? `Start test · ${plural(n, 'question')}` : 'Start test';
     const modes = cfg.kinds.filter(k => perKind[k]);
     $('ptSummary').textContent = [modes.length === 1 ? KINDS[modes[0]] : modes.length ? 'Mixed' : '', cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
     const off = !perKind.mc && !perKind.tf;
-    $('ptKindNote').textContent = off ? 'Multiple choice and true or false need four distinct answers.' : '';
+    $('ptKindNote').textContent = off ? 'No suitable answer choices. Try a deck with four or more distinct answers.' : '';
     $('ptKindNote').hidden = !off;
   };
 

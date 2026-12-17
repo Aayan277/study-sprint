@@ -3,6 +3,7 @@
 import { questionFor, isFrontOnly, isCloze, defaultQuestionType } from './game.js';
 import { shownOption } from './format.js';
 import { acceptedOf } from './accept.js';
+import { normTag, tagWords, pieces } from './tag-tree.js';
 import { dupKey } from './import.js';
 
 const key = s => dupKey(s) || s.trim().toLowerCase();
@@ -27,7 +28,11 @@ function bucket(map, k, value) {
 }
 
 function direction(cards, dir) {
-  const rows = new Map(), prompts = new Map(), distinct = new Set();
+  const rows = new Map(), prompts = new Map(), examples = new Map();
+  function register(prompt, answer) {
+    if (!prompts.has(prompt)) prompts.set(prompt, answer);
+    else if (prompts.get(prompt) !== answer) prompts.set(prompt, null);
+  }
   for (const c of cards) {
     const q = questionFor(c, dir);
     if (!q?.answer?.trim() || !(q.prompt?.trim() || q.image || q.occ || q.sounds?.length)) continue;
@@ -36,12 +41,47 @@ function direction(cards, dir) {
     const answer = key(label);
     // Identical text can ask different things when an image or sound is present.
     const prompt = q.occ || q.image || q.sounds?.length ? c : key(q.prompt);
-    if (!prompts.has(prompt)) prompts.set(prompt, answer);
-    else if (prompts.get(prompt) !== answer) prompts.set(prompt, null);
-    distinct.add(answer);
-    rows.set(c, { c, q, label, answer, prompt });
+    register(prompt, answer);
+    // In reverse, an accepted alternative translation can be another card's prompt.
+    const aliases = acceptedOf(c);
+    if (typeof prompt === 'string' && q.prompt === c.back) {
+      for (const alias of aliases) register(key(alias), answer);
+    }
+    const row = { c, q, label, answer, prompt,
+      aliases: q.answer === c.back ? aliases.map(a => key(shownOption(a, dir))) : [] };
+    rows.set(c, row);
+    if (!examples.has(answer)) examples.set(answer, row);
   }
-  return { rows, prompts, distinct, dir };
+  // Sample across the whole deck, including notes at the end of sorted imports.
+  const spread = list => list.length <= 256 ? list :
+    Array.from({ length: 256 }, (_, i) => list[Math.round(i * (list.length - 1) / 255)]);
+  return { rows, prompts, distinct: examples.size, candidates: spread([...examples.values()]),
+    repeats: rows.size > examples.size ? spread([...rows.values()]) : [], dir };
+}
+
+function allowed(r, o) {
+  if (o.prompt === r.prompt || (r.c.noteId && o.c.noteId === r.c.noteId && !r.q.occ)) return false;
+  if (o.answer === r.answer || o.answer === r.promptText || r.aliases.includes(o.answer)) return false;
+  return !o.aliases.some(a => a === r.answer || a === r.promptText || r.aliases.includes(a));
+}
+
+// Keep a couple of legal alternatives for each usable direction. Setup and the
+// random sampler can then agree even when most answers are duplicates or siblings.
+function checkOptions(d, c) {
+  const r = d.rows.get(c);
+  if (!r || d.distinct < 4 || d.prompts.get(r.prompt) === null) return 0;
+  r.promptText = typeof r.prompt === 'string' ? r.prompt : key(r.q.prompt);
+  const found = r.fallback = [];
+  for (const o of d.candidates) {
+    if (allowed(r, o)) found.push(o);
+    if (found.length === 2) return 2;
+  }
+  // Another occurrence of the same answer may be independent of this note.
+  for (const o of d.repeats) {
+    if (allowed(r, o) && found[0]?.answer !== o.answer) found.push(o);
+    if (found.length === 2) break;
+  }
+  return found.length;
 }
 
 export function prepareTest(cards) {
@@ -55,31 +95,36 @@ export function prepareTest(cards) {
       const side = dirs.find(d => d.rows.get(c)?.q.prompt === typed.prompt);
       if (side && side.prompts.get(side.rows.get(c).prompt) !== null) available.push(isCloze(c) ? 'cloze' : 'typing');
     }
-    if (dirs.some(d => validDirection(d, c))) {
-      available.push('mc');
-      if (!isFrontOnly(c)) available.push('tf');
+    let choices = 0;
+    for (const d of dirs) {
+      choices = Math.max(choices, checkOptions(d, c));
+      if (choices === 2) break;
     }
+    if (choices === 2) available.push('mc');
+    if (choices && !isFrontOnly(c)) available.push('tf');
     kinds.set(c, available);
     for (const k of available) counts[k]++;
   }
   return { cards, dirs, kinds, counts };
 }
 
-const validDirection = (d, c) => d.distinct.size >= 4 && d.rows.has(c) && d.prompts.get(d.rows.get(c).prompt) !== null;
-
 // Delay indexing until a multiple choice or true/false question is actually requested.
 function index(d) {
-  const byDeck = new Map(), byShape = new Map(), byTag = new Map(), all = [], examples = new Map();
+  const byDeck = new Map(), byShape = new Map(), byTag = new Map(), all = [];
   for (const r of d.rows.values()) {
     r.shape = shape(r.label);
-    r.tags = new Set(r.c.tags || []);
+    r.tags = new Set();
+    for (const t of tagWords(r.c.tags).map(normTag)) {
+      if (!t || t === 'leech') continue;
+      r.tags.add(t);
+      r.tags.add(pieces(t)[0]);
+    }
     bucket(byDeck, r.c.deckId, r);
     bucket(byShape, r.shape, r);
     for (const t of r.tags) bucket(byTag, t, r);
     all.push(r);
-    if (!examples.has(r.answer)) examples.set(r.answer, r);
   }
-  return { byDeck, byShape, byTag, all, examples };
+  return { byDeck, byShape, byTag, all };
 }
 
 // Bounded samples from multiple buckets keep rare units and subjects in contention
@@ -92,19 +137,17 @@ function sample(list, n, rnd, out) {
 
 export function alternatives(ctx, card, count, rnd) {
   for (const d of ctx.dirs) {
-    if (!validDirection(d, card)) continue;
-    const { byDeck, byShape, byTag, all, examples } = d.index ||= index(d);
-    const r = d.rows.get(card), pool = new Set();
+    const r = d.rows.get(card);
+    if (!(r?.fallback?.length >= Math.min(2, count))) continue;
+    const { byDeck, byShape, byTag, all } = d.index ||= index(d);
+    const pool = new Set();
     sample(byShape.get(r.shape), 60, rnd, pool);
     sample(byDeck.get(card.deckId), 48, rnd, pool);
     for (const t of [...r.tags].slice(0, 4)) sample(byTag.get(t), 24, rnd, pool);
     sample(all, 40, rnd, pool);
-    const blocked = new Set([r.answer, key(r.q.prompt)]);
-    if (r.q.answer === card.back) for (const alias of acceptedOf(card)) blocked.add(key(shownOption(alias, d.dir)));
     const best = new Map();
     const consider = o => {
-      if (blocked.has(o.answer) || o.prompt === r.prompt || (card.noteId && o.c.noteId === card.noteId && !r.q.occ)) return;
-      if (o.q.answer === o.c.back && acceptedOf(o.c).some(a => blocked.has(key(shownOption(a, d.dir))))) return;
+      if (!allowed(r, o)) return;
       const ratio = Math.min(r.label.length, o.label.length) / Math.max(r.label.length, o.label.length);
       const score = (r.shape === o.shape ? (r.shape.startsWith('number:') ? 18 : 4) : 0)
         + (card.deckId === o.c.deckId ? 2 : 0) + 3 * overlap(r.tags, o.tags)
@@ -114,15 +157,7 @@ export function alternatives(ctx, card, count, rnd) {
       if (!best.has(o.answer) || score > best.get(o.answer).score) best.set(o.answer, { label: o.q.answer, id: o.c.id, score });
     };
     for (const o of pool) consider(o);
-    if (best.size < count && pool.size < all.length) {
-      // Try rare answers even in a mostly identical deck. Bound the fallback for
-      // very large sibling groups where no legal option may exist.
-      let tried = 0;
-      for (const o of examples.values()) {
-        if (!pool.has(o)) consider(o);
-        if (best.size >= count || ++tried >= 256) break;
-      }
-    }
+    if (best.size < count) for (const o of r.fallback) if (!pool.has(o)) consider(o);
     if (best.size >= Math.min(2, count)) return { dir: d.dir, q: r.q, wrong: [...best.values()].sort((a, b) => b.score - a.score).slice(0, count) };
   }
   return null;
