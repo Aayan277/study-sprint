@@ -6,13 +6,13 @@
 // Play is fun timed rounds; the test has no feedback until you submit. It reuses Play's question builder with its own answer index (test-options.js).
 
 import { questionFor, shuffle } from './game.js';
-import { prepareTest, alternatives } from './test-options.js';
+import { prepareTest, alternatives, testTags } from './test-options.js';
 export { prepareTest };
 import { checkTyped } from './match.js';
 import { answerTargets } from './format.js';
 import { withAccepted, acceptedOf } from './accept.js';
 import { spreadSiblings } from './queue.js';
-import { tagTree, cardsUnder, tagWords, normTag, pieces } from './tag-tree.js';
+import { SEP, tagWords, normTag, pieces } from './tag-tree.js';
 
 // ---------- the choices ----------
 export const COUNTS = [5, 10, 20, 30, 50, 'all'];
@@ -37,17 +37,22 @@ export function cleanCfg(raw) {
   };
 }
 
-// The tags to offer as a narrowing: the top-level tags (or folders of "::" tags) of the cards, biggest first.
-export function tagChoices(cards, max = 24) {
-  return tagTree(cards).map(n => ({ tag: n.path, label: n.name, n: n.count })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)).slice(0, max);
+// Show root tags first. Setup can also request all nested folders for search.
+export function tagChoices(cards, max = 24, groups = testTags(cards), nested = false) {
+  const choices = [];
+  for (const [tag, list] of groups) {
+    if (nested || !tag.includes(SEP)) choices.push({ tag, label: tag.replaceAll(SEP, ' › '), n: list.length });
+  }
+  return choices.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)).slice(0, max);
 }
 
-// The cards that have one of the tags (or a tag below it). No tags chosen: all of them.
-export function narrowByTags(cards, tags) {
+export function narrowByTags(cards, tags, groups) {
   if (!tags?.length) return cards;
+  groups ||= testTags(cards);
+  if (tags.length === 1) return groups.get(normTag(tags[0])) || [];
   const keep = new Set();
-  for (const t of tags) for (const c of cardsUnder(cards, t)) keep.add(c.id);
-  return cards.filter(c => keep.has(c.id));
+  for (const t of tags) for (const c of groups.get(normTag(t)) || []) keep.add(c);
+  return cards.filter(c => keep.has(c));
 }
 
 // ---------- weakest first ----------
@@ -105,7 +110,7 @@ export function askable(cards, cfg, prepared) {
   const ctx = prepared?.cards === cards ? prepared : prepareTest(cards);
   const kinds = cfg.kinds.filter(k => ctx.counts[k]);
   const kindsOf = c => kinds.filter(k => ctx.kinds.get(c).includes(k));
-  const narrowed = narrowByTags(cards, cfg.tags);
+  const narrowed = narrowByTags(cards, cfg.tags, ctx.groups);
   return { cfg, ctx, kinds, kindsOf, narrowed, able: narrowed.filter(c => ctx.kinds.get(c).some(k => kinds.includes(k))) };
 }
 

@@ -3502,3 +3502,6 @@ main h2[tabindex="-1"]{outline:none}
 .t-jumps{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .t-jumps .btn{flex:1 0 auto;min-height:44px}
 #ptSummary{margin-inline-start:auto}
+#ptFindTag{width:100%;margin-bottom:8px}
+#ptTags{max-height:clamp(140px,24vh,260px);overflow:auto;padding:4px}
+#ptTags .tchip{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:start}

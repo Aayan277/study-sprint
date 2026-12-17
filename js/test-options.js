@@ -3,7 +3,7 @@
 import { questionFor, isFrontOnly, isCloze, defaultQuestionType } from './game.js';
 import { shownOption } from './format.js';
 import { acceptedOf } from './accept.js';
-import { normTag, tagWords, pieces } from './tag-tree.js';
+import { normTag, tagWords, SEP } from './tag-tree.js';
 import { dupKey } from './import.js';
 
 const key = s => dupKey(s) || s.trim().toLowerCase();
@@ -84,6 +84,25 @@ function checkOptions(d, c) {
   return found.length;
 }
 
+// Keep deck order and count each card once per folder. A card can belong to
+// several children of the same folder, including on imported Anki decks.
+export function testTags(cards) {
+  const groups = new Map();
+  for (const card of cards) {
+    for (const word of tagWords(card.tags)) {
+      const path = normTag(word);
+      for (let end = path.indexOf(SEP); ; end = path.indexOf(SEP, end + SEP.length)) {
+        const tag = end < 0 ? path : path.slice(0, end);
+        const list = groups.get(tag);
+        if (!list) groups.set(tag, [card]);
+        else if (list.at(-1) !== card) list.push(card);
+        if (end < 0) break;
+      }
+    }
+  }
+  return groups;
+}
+
 export function prepareTest(cards) {
   const first = defaultQuestionType(cards);
   const dirs = [first, first === 'front' ? 'back' : 'front'].map(d => direction(cards, d));
@@ -105,7 +124,7 @@ export function prepareTest(cards) {
     kinds.set(c, available);
     for (const k of available) counts[k]++;
   }
-  return { cards, dirs, kinds, counts };
+  return { cards, dirs, kinds, counts, groups: testTags(cards) };
 }
 
 // Delay indexing until a multiple choice or true/false question is actually requested.
@@ -117,7 +136,8 @@ function index(d) {
     for (const t of tagWords(r.c.tags).map(normTag)) {
       if (!t || t === 'leech') continue;
       r.tags.add(t);
-      r.tags.add(pieces(t)[0]);
+      const first = t.indexOf(SEP);
+      if (first >= 0) r.tags.add(t.slice(0, first));
     }
     bucket(byDeck, r.c.deckId, r);
     bucket(byShape, r.shape, r);

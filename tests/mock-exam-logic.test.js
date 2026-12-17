@@ -241,3 +241,12 @@ test('a small test offers options from the same tag folder across subdecks', () 
   const q = buildTest(pool, { kinds: ['mc'], count: 'all' }, { rnd: seeded() }).questions.find(x => x.cardId === 'c0');
   assert.deepEqual(q.optIds.sort(), ['c0', 'c1', 'c2', 'c3']);
 });
+
+test('nested tag search counts each card once and combines folders in deck order', () => {
+  const pool = [card(1, { tags: ['Bio::Cells::DNA', 'BIO::Cells::RNA'] }),
+    card(2, { tags: ['bio::cells', 'chem'] }), card(3, { tags: ['bio::plants'] })];
+  const { ctx } = askable(pool, {});
+  const choices = tagChoices(pool, Infinity, ctx.groups, true);
+  assert.deepEqual(choices.find(t => t.tag === 'bio::cells'), { tag: 'bio::cells', label: 'bio › cells', n: 2 });
+  assert.deepEqual(askable(pool, { tags: ['chem', 'BIO::cells'] }, ctx).able, pool.slice(0, 2));
+});

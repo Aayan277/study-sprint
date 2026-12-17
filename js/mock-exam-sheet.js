@@ -80,12 +80,34 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   const prepare = () => {
     pool = poolFor(loaded, id);
     prepared = prepareTest(pool);
-    tags = tagChoices(pool);
-    cfg.tags = cfg.tags.filter(t => tags.some(x => x.tag === t));
+    tags = tagChoices(pool, Infinity, prepared.groups, true);
+    cfg.tags = cfg.tags.filter(t => prepared.groups.has(t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
     perKind = prepared.counts;
     // (A kind this deck cannot make stays in the saved choices, shown off, so it comes back when cards that fit are added.)
     if (!cfg.kinds.some(k => perKind[k])) cfg.kinds = [...new Set([...cfg.kinds, ...Object.keys(KINDS).filter(k => perKind[k])])];
+  };
+
+  // Only render a page of matches. Keep the selection in cfg so searching
+  // another folder never silently removes a previous selection.
+  const showTags = (limit = 12) => {
+    const group = $('ptTags');
+    if (!group) return;
+    const query = $('ptFindTag')?.value.trim().toLowerCase() || '';
+    const selected = new Set(cfg.tags);
+    const matches = [], picked = [];
+    for (const t of tags) {
+      if (selected.has(t.tag)) picked.push(t);
+      else if (!query || t.tag.includes(query) || t.label.includes(query)) matches.push(t);
+    }
+    const chip = t => `<button type="button" class="tchip" data-tag="${esc(t.tag)}" aria-pressed="${selected.has(t.tag)}">${esc(t.label)} <small>${t.n}</small></button>`;
+    group.innerHTML = [...picked, ...matches.slice(0, limit)].map(chip).join('') +
+      (matches.length > limit ? '<button type="button" class="btn ghost small" id="ptMoreTags">Show more</button>' : '') +
+      (query && !matches.length && !picked.some(t => t.tag.includes(query)) ? '<span role="status">No matching tags</span>' : '');
+    $('ptMoreTags')?.addEventListener('click', () => {
+      showTags(limit + 24);
+      group.querySelectorAll('[data-tag]')[picked.length + limit]?.focus();
+    });
   };
 
   const draw = () => {
@@ -113,7 +135,9 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
           <span>Customise</span><small id="ptSummary"></small>${icon('chevron')}</button>
         <div id="ptCustomBody" ${shown ? '' : 'hidden'}>
         ${tags.length > 0 && (tags.length > 1 || tags[0].n < pool.length || cfg.tags.length) ? `<fieldset><legend>Only these tags</legend>
-          <div class="chips" role="group" aria-label="Narrow by tag">${tags.map(t => `<button type="button" class="tchip" data-tag="${esc(t.tag)}" aria-pressed="${cfg.tags.includes(t.tag)}">${esc(t.label)} <small>${t.n}</small></button>`).join('')}</div></fieldset>` : ''}
+          ${tags.length > 8 ? '<input class="input" type="search" id="ptFindTag" aria-label="Search tags" placeholder="Search tags" autocomplete="off">' : ''}
+          <button type="button" class="link" id="ptClearTags" hidden></button>
+          <div id="ptTags" class="chips" role="group" aria-label="Narrow by tag"></div></fieldset>` : ''}
         <fieldset><legend>Question types</legend>
           <div class="chips">${Object.entries(KINDS).map(([k, label]) => `<label class="chip"><input type="checkbox" name="kind" value="${k}" ${cfg.kinds.includes(k) && perKind[k] ? 'checked' : ''} ${perKind[k] ? '' : 'disabled'}><span>${label}</span></label>`).join('')}</div>
           <p class="note" id="ptKindNote"></p></fieldset>
@@ -130,6 +154,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
         ${recent.length ? `<section class="pt-hist" aria-label="Recent results"><h3>Recent results</h3><ul>${recent.map(r => `<li><span>${new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span><b class="mono">${r.pct}%</b><span class="mono">${r.correct}/${r.total}</span>${r.secs ? `<span class="mono">${clock(r.secs * 1000)}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
         <div class="sheet-actions"><button class="btn ghost" type="button" id="ptCancel">Cancel</button><button class="btn primary" type="submit" id="ptStart">Start test</button></div>
       </form>`);
+    showTags();
     refresh();
     wire();
   };
@@ -142,6 +167,11 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       input.closest('label').classList.toggle('pt-over', input.value !== 'all' && +input.value > able.length && !input.checked);
     }
     const n = cfg.count === 'all' ? Math.min(able.length, MAX_QUESTIONS) : Math.min(cfg.count, able.length);
+    const clear = $('ptClearTags');
+    if (clear) {
+      clear.hidden = !cfg.tags.length;
+      clear.textContent = 'Clear selected tags (' + cfg.tags.length + ')';
+    }
     const skipped = narrowed.length - able.length;
     $('ptNote').textContent = able.length
       ? (skipped ? `${plural(skipped, 'card')} excluded by the selected question types.` : '')
@@ -162,7 +192,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const get = name => f.querySelector(`input[name=${name}]:checked`)?.value;
     cfg = cleanCfg({
       count: get('count') === 'all' ? 'all' : +get('count'), kinds: kinds.length ? kinds : cfg.kinds, limit: +get('limit'), order: get('order'),
-      counts: cfg.counts, tags: [...f.querySelectorAll('[data-tag][aria-pressed=true]')].map(b => b.dataset.tag)
+      counts: cfg.counts, tags: cfg.tags
     });
     if (!checked.length) f.querySelectorAll('input[name=kind]').forEach(i => { i.checked = cfg.kinds.includes(i.value) && !i.disabled; });       // at least one stays on
   };
@@ -174,10 +204,23 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       read();
       refresh();
     });
+    $('ptClearTags')?.addEventListener('click', () => {
+      cfg.tags = [];
+      if ($('ptFindTag')) $('ptFindTag').value = '';
+      showTags();
+      refresh();
+      ($('ptFindTag') || $('ptTags').querySelector('button'))?.focus();
+    });
+    $('ptFindTag')?.addEventListener('input', () => showTags());
+    $('ptFindTag')?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) e.preventDefault(); });
     $('ptForm').addEventListener('click', e => {
       const b = e.target.closest('[data-tag]');
       if (!b) return;
-      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      const tag = b.dataset.tag;
+      const on = cfg.tags.includes(tag);
+      if (!on && cfg.tags.length >= 50) { toast('Choose up to 50 tags'); return; }
+      cfg.tags = on ? cfg.tags.filter(t => t !== tag) : [...cfg.tags, tag];
+      b.setAttribute('aria-pressed', String(!on));
       read(); refresh();
     });
     $('ptCustomBtn').addEventListener('click', () => {

@@ -16,6 +16,7 @@ import { questionAnnouncement, spokenPrompt } from './game.js';
 import { singleKeysOn, keyHint } from './shortcuts.js';
 import { deckPath } from './deck-tree.js';
 import { mathHTML, answerText, shownOption } from './format.js';
+import { cardFiles } from './lazy-media.js';
 import { imgHTML, warmCards } from './media.js';
 import { soundsHTML, stopSound } from './audio.js';
 import { occlusionHTML } from './occlusion.js';
@@ -35,9 +36,13 @@ export async function renderTest(el, deckId) {
   stopTest();
   const saved = loadSaved();
   if (!saved) { await noTest(el, deckId); return; }
-  const [decks, cardList] = await Promise.all([db.getDecks(), db.getAllCached('cards')]);
+  const [decks, cardList] = await Promise.all([db.getDecks(), db.getAllCached('cards', { shared: true })]);
   if (!el.isConnected) return;
-  T = { el, owner: Math.random().toString(36).slice(2), frozen: false, run: saved.run, state: saved.state, decks, cards: new Map(cardList.map(c => [c.id, c])), asking: null, submitting: false, lastNav: '', said: new Set() };
+  // Only retain cards that can appear on this test. The shared cache is read-only.
+  const ids = new Set(saved.run.questions.map(q => q.cardId));
+  const cards = new Map();
+  for (const c of cardList) if (ids.has(c.id)) cards.set(c.id, c);
+  T = { el, owner: Math.random().toString(36).slice(2), frozen: false, run: saved.run, state: saved.state, decks, cards, asking: null, submitting: false, lastNav: '', said: new Set() };
   if (T.state.done) { await drawResults(); return; }
   startTaking();
 }
@@ -182,7 +187,11 @@ function showQuestion(i, { first = false } = {}) {
   p.innerHTML = (question.occ && card ? occlusionHTML(card, 'front', { zoom: false }) : imgHTML(question.image)) + mathHTML(question.prompt) + soundsHTML(question.sounds);
   if (question.prompt.includes('[…]') || question.occ) p.setAttribute('aria-label', spokenPrompt(question)); else p.removeAttribute('aria-label');
   drawAnswer(question, T.state.answers[i]);
-  warmCards(T.run.questions.slice(i + 1, i + 4).map(x => T.cards.get(x.cardId)).filter(Boolean));
+  const ahead = T.run.questions.slice(i + 1, i + 4).map(x => T.cards.get(x.cardId)).filter(Boolean);
+  if (ahead.some(c => {
+    const files = cardFiles(c);
+    return files.pictures.length || files.sounds.length;
+  })) warmCards(ahead);
   updateChrome();
   if ($('tCard').getBoundingClientRect().top < 0) scrollTo(0, 0);
   // Focus goes to the question (a screen reader reads it from there); a typed question puts it in the box.
@@ -474,9 +483,16 @@ async function submit({ auto = false }) {
 // The result goes into the deck's history once (a reload right after submitting finds it not saved yet and does it).
 async function ensureHistory(run, state, score) {
   if (state.hist) return;
-  state.hist = true;
-  await saveResult(run.deckId, { run: run.id, at: state.finished, pct: score.pct, correct: score.correct, total: score.total, secs: Math.round(state.elapsed / 1000) }).catch(err => { state.hist = false; console.error('Could not save the result', err); });
-  keepState(run, state);
+  // Saving individual answers can checkpoint this state while the history write
+  // is pending. A reload must still retry an uncommitted result.
+  try {
+    await saveResult(run.deckId, { run: run.id, at: state.finished, pct: score.pct, correct: score.correct, total: score.total, secs: Math.round(state.elapsed / 1000) });
+    state.hist = true;
+    keepState(run, state);
+  } catch (err) {
+    console.error('Could not save the result', err);
+    if (T?.run === run) toast('Could not save the result to recent tests.');
+  }
 }
 // Write the state back, but only while it is still the saved test (another one may have started since).
 function keepState(run, state) { if (savedRunId() === run.id) saveState(state); }
