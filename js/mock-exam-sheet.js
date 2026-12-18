@@ -10,7 +10,7 @@ import { plainText } from './format.js';
 import { recallAt, examInfo, countdown } from './exam.js';
 import { personalW20 } from './sched-settings.js';
 import {
-  COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, prepareTest, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
+  recentMisses, COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, prepareTest, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
 } from './mock-exam-logic.js';
 import * as store from './mock-exam-store.js';
 import { saveRun, inProgress, clearSaved, savePrefs } from './mock-exam-store.js';
@@ -48,7 +48,7 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   const statesById = new Map(states.map(st => [st.cardId, st]));
   const stateOf = c => statesById.get(c.id);
   const { questions } = buildTest(prepared?.cards || poolFor(loaded, deckId), cfg, {
-    prepared,
+    prepared, recent: recentMisses(store.loadSaved(), deckId),
     recallOf: c => { const st = stateOf(c); return st && st.state !== 0 ? recallAt(st, now, w20) : null; },
     lapsesOf: c => stateOf(c)?.lapses || 0
   });
@@ -71,13 +71,14 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   const history = cleanHistory(data.settings.testHistory);
   const chains = chainMap(data.decks), sizes = new Map();
   for (const c of cards) for (const key of chains.get(c.deckId) || []) sizes.set(key, (sizes.get(key) || 0) + 1);
-  let prepared;
+  let prepared, lastFilter, lastPool;
   let id = choices.some(d => d.id === deckId) ? deckId : (choices.find(d => sizes.get(d.id) || 0) || choices[0]).id;
   let cfg = cleanCfg(prefs[id]);
   let pool = [], tags = [], perKind = {};
   let customOpen = foldOpen('test-custom');       // what the person chose (saved); a setup that is not the default also shows the fold, without saving that
 
   const prepare = () => {
+    lastFilter = null;
     pool = poolFor(loaded, id);
     prepared = prepareTest(pool);
     tags = tagChoices(pool, Infinity, prepared.groups, true);
@@ -131,7 +132,8 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
         <label class="field"><span>Deck</span>
           <select id="ptDeck" class="select">${choices.map(d => `<option value="${esc(d.id)}" ${d.id === id ? 'selected' : ''}>${esc(d.label)} (${sizes.get(d.id) || 0})</option>`).join('')}</select></label>
         <fieldset><legend>Questions</legend>
-          <div class="chips">${COUNTS.map(n => radio('count', n, n === 'all' ? 'All' : n, cfg.count === n)).join('')}</div></fieldset>
+          <div class="chips">${COUNTS.map(n => radio('count', n, n === 'all' ? 'All' : n, cfg.count === n)).join('')}
+            <input type="number" id="ptCount" class="pt-number num-box" min="1" max="${MAX_QUESTIONS}" placeholder="Custom" aria-label="Custom question count" value="${COUNTS.includes(cfg.count) ? '' : cfg.count}"></div></fieldset>
         <button class="fold-toggle" type="button" id="ptCustomBtn" aria-expanded="${shown}" aria-controls="ptCustomBody">
           <span>Customise</span><small id="ptSummary"></small>${icon('chevron')}</button>
         <div id="ptCustomBody" ${shown ? '' : 'hidden'}>
@@ -145,7 +147,8 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
         <div class="settings">
           <fieldset><legend>Time limit</legend>
             <div class="chips">${LIMITS.map(m => radio('limit', m, m ? `${m} min` : 'Off', cfg.limit === m)).join('')}
-              ${cfg.limit && !LIMITS.includes(cfg.limit) ? radio('limit', cfg.limit, `${cfg.limit} min`, true) : ''}</div></fieldset>
+              <input type="number" id="ptMinutes" class="pt-number num-box" min="1" max="600" placeholder="Minutes" aria-label="Custom minutes" value="${LIMITS.includes(cfg.limit) ? '' : cfg.limit}"></div>
+            <label class="pt-clock" id="ptClockRow"><input id="ptClock" type="checkbox" ${cfg.continuous ? 'checked' : ''}> Keep timer running if I leave</label></fieldset>
           <fieldset><legend>Order</legend>
             <div class="chips">${Object.entries(ORDERS).map(([k, label]) => radio('order', k, label, cfg.order === k)).join('')}</div></fieldset>
         </div>
@@ -162,12 +165,20 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
 
   // What the choices add up to: the note and the Start button.
   const refresh = () => {
-    const { able, narrowed } = askable(pool, cfg, prepared);
+    // Counting eligible cards only depends on the selected formats and tags.
+    const key = JSON.stringify([cfg.kinds, cfg.tags]);
+    if (key !== lastFilter) {
+      lastPool = askable(pool, cfg, prepared);
+      lastFilter = key;
+    }
+    const { able, narrowed } = lastPool;
     // A preset is a preference. Reflect the actual test size on small decks.
     for (const input of $('ptForm').querySelectorAll('input[name=count]')) {
       input.closest('label').classList.toggle('pt-over', input.value !== 'all' && +input.value > able.length && !input.checked);
     }
-    const n = cfg.count === 'all' ? Math.min(able.length, MAX_QUESTIONS) : Math.min(cfg.count, able.length);
+    const n = cfg.count === 'all' ? Math.min(able.length, MAX_QUESTIONS) : Math.min(cfg.count, able.length, MAX_QUESTIONS);
+    $('ptClockRow').hidden = !cfg.limit;
+    if (!cfg.limit) $('ptClock').checked = false;
     const clear = $('ptClearTags');
     if (clear) {
       clear.hidden = !cfg.tags.length;
@@ -177,15 +188,17 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const skipped = narrowed.length - able.length;
     $('ptNote').textContent = able.length
       ? (skipped ? `${plural(skipped, 'card')} excluded by the selected question types.` : '')
-      : !modes.length && (perKind.mc || perKind.tf)
-        ? 'No written questions available. Choose a question type or another deck.'
+      : !modes.length && (perKind.self || perKind.mc || perKind.tf)
+        ? 'No written questions available. Choose Self-marked or another available type.'
         : 'No cards fit these choices. Try another deck, other tags or more question types.';
-    $('ptStart').disabled = !able.length;
+    $('ptStart').disabled = !able.length || !$('ptCount').validity.valid || !$('ptMinutes').validity.valid;
+    if (!$('ptCount').validity.valid) $('ptNote').textContent = `Choose 1 to ${MAX_QUESTIONS} questions.`;
+    else if (!$('ptMinutes').validity.valid) $('ptNote').textContent = 'Choose 1 to 600 whole minutes.';
     $('ptStart').textContent = n ? `Start test · ${plural(n, 'question')}` : 'Start test';
     const mode = !modes.length ? 'Choose a type' : modes.length === 1 ? KINDS[modes[0]]
-      : modes.includes('mc') || modes.includes('tf') ? 'Mixed' : 'Written';
+      : modes.includes('self') || modes.includes('mc') || modes.includes('tf') ? 'Mixed' : 'Written';
     $('ptSummary').textContent = [mode, cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
-    const off = !perKind.mc && !perKind.tf && !!modes.length;
+    const off = !perKind.mc && !perKind.tf && !!modes.length && !modes.includes('self');
     $('ptKindNote').textContent = off ? 'No suitable answer choices. Try a deck with four or more distinct answers.' : '';
     $('ptKindNote').hidden = !off;
   };
@@ -194,16 +207,28 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const f = $('ptForm');
     const checked = [...f.querySelectorAll('input[name=kind]:checked')].map(i => i.value);
     const kinds = checked.length ? [...checked, ...cfg.kinds.filter(k => !perKind[k])] : [];
-    const get = name => f.querySelector(`input[name=${name}]:checked`)?.value;
+    const get = name => {
+      const custom = { count: 'ptCount', limit: 'ptMinutes' }[name];
+      return (custom && $(custom).value) || f.querySelector(`input[name=${name}]:checked`)?.value;
+    };
     cfg = cleanCfg({
       count: get('count') === 'all' ? 'all' : +get('count'), kinds: kinds.length ? kinds : cfg.kinds, limit: +get('limit'), order: get('order'),
-      counts: cfg.counts, tags: cfg.tags
+      continuous: $('ptClock').checked, counts: cfg.counts, tags: cfg.tags
     });
     if (!checked.length) f.querySelectorAll('input[name=kind]').forEach(i => { i.checked = cfg.kinds.includes(i.value) && !i.disabled; });       // at least one stays on
   };
 
   const wire = () => {
     $('ptDeck').addEventListener('change', e => { id = e.target.value; cfg = cleanCfg(prefs[id]); draw(); $('ptDeck').focus(); });
+    for (const [name, field] of [['count', $('ptCount')], ['limit', $('ptMinutes')]]) {
+      const radios = [...$('ptForm').querySelectorAll(`input[name=${name}]`)];
+      field.addEventListener('input', () => {
+        radios.forEach(r => { r.checked = !field.value && +r.value === DEFAULT_CFG[name]; });
+        read();
+        refresh();
+      });
+      radios.forEach(r => r.addEventListener('change', () => { field.value = ''; }));
+    }
     $('ptForm').addEventListener('change', e => {
       if (e.target.id === 'ptDeck') return;
       read();
@@ -239,7 +264,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     $('ptDiscard')?.addEventListener('click', () => { clearSaved(); draw(); });
     $('ptForm').addEventListener('submit', async e => {
       e.preventDefault();
-      if ($('ptStart').disabled) return;
+      if ($('ptStart').disabled || !$('ptForm').reportValidity()) return;
       read();
       $('ptStart').disabled = true;
       prefs[id] = cfg;

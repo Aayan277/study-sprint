@@ -16,7 +16,7 @@ import { SEP, tagWords, normTag, pieces } from './tag-tree.js';
 export const COUNTS = [5, 10, 20, 30, 50, 'all'];
 export const MAX_QUESTIONS = 200;                   // "All" stops here: a bigger test is slow to draw and to save, and nobody sits it in one go
 export const LIMITS = [0, 10, 20, 30, 45, 60];                     // minutes; 0 = no time limit
-export const KINDS = { mc: 'Multiple choice', typing: 'Typed answer', cloze: 'Fill in the blank', tf: 'True or false' };
+export const KINDS = { mc: 'Multiple choice', typing: 'Typed answer', cloze: 'Fill in the blank', tf: 'True or false', self: 'Self-marked' };
 export const ORDERS = { random: 'Random', weak: 'Weakest first' };
 export const DEFAULT_CFG = { count: 20, kinds: ['typing', 'cloze'], limit: 0, order: 'random', counts: false, tags: [] };
 
@@ -28,6 +28,7 @@ export function cleanCfg(raw) {
   return {
     count: c.count === 'all' || (Number.isInteger(c.count) && c.count >= 1 && c.count <= 500) ? c.count : DEFAULT_CFG.count,
     kinds: kinds.length ? kinds : [...DEFAULT_CFG.kinds],
+    ...(c.continuous === true && limit > 0 && limit <= 600 ? { continuous: true } : {}),
     limit: Number.isFinite(limit) && limit > 0 && limit <= 600 ? limit : 0,
     order: c.order === 'weak' ? 'weak' : 'random',
     counts: c.counts === true,                       // "Count answers as reviews": off unless exactly true
@@ -56,9 +57,9 @@ export function narrowByTags(cards, tags, groups) {
 // ---------- weakest first ----------
 // How weak a card is: its chance of being remembered now (lower is weaker; recallOf(card) gives it, or null for a card that was never
 // studied), then more lapses, then at random. A card never studied has no memory to test, so it goes after the ones you have studied.
-export function weakOrder(cards, recallOf, lapsesOf = () => 0, rnd = Math.random) {
+export function weakOrder(cards, recallOf, lapsesOf = () => 0, rnd = Math.random, recent = new Map()) {
   const key = cards.map(c => { const r = recallOf(c); return { c, r: Number.isFinite(r) ? r : null, lapses: lapsesOf(c) || 0, tie: rnd() }; });
-  key.sort((a, b) => (a.r === null) - (b.r === null) || (a.r ?? 0) - (b.r ?? 0) || b.lapses - a.lapses || a.tie - b.tie);
+  key.sort((a, b) => (recent.get(b.c.id) || 0) - (recent.get(a.c.id) || 0) || (a.r === null) - (b.r === null) || (a.r ?? 0) - (b.r ?? 0) || b.lapses - a.lapses || a.tie - b.tie);
   return key.map(k => k.c);
 }
 
@@ -81,6 +82,10 @@ const hasText = q => !!q && !!String(q.answer ?? '').trim();
 // One question for the card, or null when it can't be made (not enough different wrong options).
 function makeQuestion(card, kind, ctx, rnd) {
   const base = { cardId: card.id, deckId: card.deckId, tags: tagsOf(card), kind };
+  if (kind === 'self') {
+    const q = questionFor(card, 'front');
+    return hasText(q) ? { ...base, qtype: 'front', ...carry(q) } : null;
+  }
   if (kind === 'cloze' || kind === 'typing') {
     const q = questionFor(card, 'typing');
     if (!hasText(q)) return null;
@@ -117,13 +122,13 @@ export function askable(cards, cfg, prepared) {
 //   cfg       the choices (cleanCfg): count, kinds, order, tags
 //   recallOf, lapsesOf  for "Weakest first" (see weakOrder)
 // Returns { questions, available }: `available` = how many cards the choices could ask (before the count), for the setup sheet.
-export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () => 0, rnd = Math.random, prepared } = {}) {
+export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () => 0, rnd = Math.random, prepared, recent } = {}) {
   const { cfg, ctx, kinds, kindsOf, able } = askable(cards, cfgIn, prepared);
   const all = cfg.count === 'all';
   const want = Math.min(all ? MAX_QUESTIONS : cfg.count, able.length);
   // Which cards, and in what order.
   let ordered;
-  if (cfg.order === 'weak') ordered = weakOrder(able, recallOf, lapsesOf, rnd);
+  if (cfg.order === 'weak') ordered = weakOrder(able, recallOf, lapsesOf, rnd, recent);
   else ordered = shuffle(able.slice(), rnd);
   if (!all || able.length > MAX_QUESTIONS) ordered = onePerNote(ordered);
   // Space siblings in the chosen test, not the entire library (splice is quadratic).
@@ -138,7 +143,10 @@ export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () =
     shuffle(options, rnd).sort((a, b) => (b === 'cloze') - (a === 'cloze') || used[a] - used[b]);
     let q = null;
     for (const k of options) { q = makeQuestion(card, k, ctx, rnd); if (q) { used[k]++; break; } }
-    if (q) questions.push(q);
+    if (q) {
+      if (recent?.has(q.cardId)) q.previousMiss = recent.get(q.cardId);
+      questions.push(q);
+    }
   }
   return { questions, available: able.length };
 }
@@ -153,6 +161,7 @@ export function isAnswered(q, a) {
 // Is the answer right? A question left blank is wrong. Score the whole run to check for competing answers as well.
 export function gradeAnswer(q, a) {
   if (!isAnswered(q, a)) return false;
+  if (q.kind === 'self') return false; // Only a submitted mark can award credit.
   if (q.kind === 'mc') return q.options[a] === q.answer;
   if (q.kind === 'tf') return a === q.truth;
   return writtenVerdict(q, a).correct;
@@ -168,10 +177,11 @@ export function givenText(q, a) {
 export const correctText = q => (q.kind === 'tf' ? (q.truth ? 'True' : 'False') : q.answer);
 
 // The score. per[i] = { ok, answered, given }.
-export function scoreRun(questions, answers) {
+export function scoreRun(questions, answers, marks = []) {
   let lookup;
   const per = questions.map((q, i) => {
     const a = answers[i], answered = isAnswered(q, a), given = givenText(q, a);
+    if (answered && q.kind === 'self') return { answered, given, ok: marks[i] === 1, partial: marks[i] === 0.5 };
     if (!answered || !isWritten(q)) return { ok: gradeAnswer(q, a), answered, given };
     const result = writtenVerdict(q, a);
     if (result.exact) return { ok: true, answered, given };
@@ -183,8 +193,8 @@ export function scoreRun(questions, answers) {
       ...(conflict && result.correct ? { mixup: true } : {}),
       ...(conflict && other >= 0 ? { other } : {}) };
   });
-  const total = questions.length, correct = per.filter(p => p.ok).length, answered = per.filter(p => p.answered).length;
-  return { total, correct, wrong: total - correct, answered, unanswered: total - answered, pct: total ? Math.round(100 * correct / total) : 0, per };
+  const total = questions.length, full = per.filter(p => p.ok).length, correct = full + per.filter(p => p.partial).length / 2, answered = per.filter(p => p.answered).length;
+  return { total, correct, wrong: total - full, answered, unanswered: total - answered, pct: total ? Math.round(100 * correct / total) : 0, per };
 }
 
 // Score by group: keysOf(q) gives the groups a question counts in. Weakest first (lowest percentage, then the most questions).
@@ -193,7 +203,7 @@ function groupScores(questions, per, keysOf) {
   questions.forEach((q, i) => {
     for (const key of new Set(keysOf(q))) {
       const g = map.get(key) || map.set(key, { key, total: 0, correct: 0 }).get(key);
-      g.total++; if (per[i].ok) g.correct++;
+      g.total++; if (per[i].ok) g.correct++; else if (per[i].partial) g.correct += 0.5;
     }
   });
   return [...map.values()].map(g => ({ ...g, pct: Math.round(100 * g.correct / g.total) }))
@@ -213,6 +223,7 @@ export function reviewIndices(qs, per, flags, group, which = 'all') {
   qs.forEach((q, i) => {
     if (group?.type === 'deck' && group.key !== q.deckId) return;
     if (group?.type === 'tag' && !(q.tags.length ? q.tags : [UNTAGGED]).includes(group.key)) return;
+    if (which === 'repeat' && (per[i].ok || !q.previousMiss)) return;
     if (which === 'wrong' && per[i].ok) return;
     if (which === 'blank' && per[i].answered) return;
     if (which === 'flagged' && !flags[i]) return;
@@ -223,20 +234,36 @@ export function reviewIndices(qs, per, flags, group, which = 'all') {
 
 // A focused retry shuffles the choices, keeping log attribution attached to
 // the right card. Full retakes and reloads continue to reproduce the test.
-export function retryQuestions(questions, indices, rnd = Math.random, per = []) {
+export function retryQuestions(questions, indices, rnd = Math.random, per = [], shuffleOptions = true) {
   return indices.map(i => {
-    const q = questions[i];
+    const q = { ...questions[i] };
+    if (per[i]?.ok) delete q.previousMiss;
+    else if (per[i]) q.previousMiss = missWeight(q, per[i]);
     // Keep a known mix-up wrong even if the competing prompt is left out
     // of this retry. This belongs to the test only, never the deck.
     if (isWritten(q) && per[i]?.mixup) {
       const prior = Array.isArray(q.mixups) ? q.mixups : [];
       return { ...q, mixups: [...new Set([...prior, per[i].given])] };
     }
-    if (q.kind !== 'mc') return q;
+    if (q.kind !== 'mc' || !shuffleOptions) return q;
     const order = shuffle(q.options.map((_, j) => j), rnd);
     return { ...q, options: order.map(j => q.options[j]),
       ...(q.optIds ? { optIds: order.map(j => q.optIds[j]) } : {}) };
   });
+}
+
+// Use the previous local test only. Carry repeated misses through retries
+// without adding answer histories to settings, backups or the scheduler.
+const missWeight = (q, res) => Math.min(10, (q.previousMiss || 0) + (res.other !== undefined || res.mixup ? 2 : 1));
+export function recentMisses(saved, deckId) {
+  const recent = new Map();
+  if (!saved?.state.done || saved.run.deckId !== deckId) return recent;
+  const { run, state } = saved;
+  const { per } = scoreRun(run.questions, state.answers, state.marks);
+  run.questions.forEach((q, i) => {
+    if (!per[i].ok) recent.set(q.cardId, missWeight(q, per[i]));
+  });
+  return recent;
 }
 
 // The cards that were missed (wrong or left blank), in test order, for "Drill missed".
@@ -264,7 +291,7 @@ export const newState = (run, now = Date.now()) => ({
   v: RUN_VERSION, id: run.id, i: 0, answers: run.questions.map(() => null), flags: run.questions.map(() => false), spent: run.questions.map(() => 0), elapsed: 0, saved: now
 });
 
-const okQuestion = q => q && typeof q === 'object' && typeof q.cardId === 'string' && ['mc', 'typing', 'cloze', 'tf'].includes(q.kind)
+const okQuestion = q => q && typeof q === 'object' && typeof q.cardId === 'string' && ['mc', 'typing', 'cloze', 'tf', 'self'].includes(q.kind)
   && typeof q.prompt === 'string' && typeof q.answer === 'string' && Array.isArray(q.tags)
   && (q.kind !== 'mc' || (Array.isArray(q.options) && q.options.length >= 2 && q.options.every(o => typeof o === 'string')))
   && (q.kind !== 'tf' || (typeof q.shown === 'string' && typeof q.truth === 'boolean'));
@@ -276,12 +303,17 @@ export function parseRun(rawRun, rawState, now = Date.now()) {
     if (!Array.isArray(run.questions) || !run.questions.length || !run.questions.every(okQuestion)) return null;
     if (!(now - run.created < RUN_MAX_AGE) || typeof run.deckId !== 'string') return null;
     const n = run.questions.length;
+    if ((st.marking || st.marks !== undefined) && (!Array.isArray(st.marks) || st.marks.length !== n || !st.marks.every(m => [null, 0, 0.5, 1].includes(m)))) return null;
     const arr = (a, ok) => Array.isArray(a) && a.length === n && a.every(ok);
     if (!arr(st.answers, (a, i) => a === null || isAnswered(run.questions[i], a)) || !arr(st.flags, f => typeof f === 'boolean') || !arr(st.spent, s => Number.isFinite(s) && s >= 0)) return null;
     return { run: { ...run, cfg: cleanCfg(run.cfg) }, state: { ...st, i: Number.isInteger(st.i) && st.i >= 0 && st.i < n ? st.i : 0, elapsed: Number.isFinite(st.elapsed) && st.elapsed >= 0 ? st.elapsed : 0 } };
   } catch { return null; }
 }
 // Time left, in ms (Infinity with no time limit).
+// A continuous exam clock survives leaving the page. A clock adjustment
+// must never give back time already used in this session.
+export const elapsedFor = (run, active, now = Date.now()) =>
+  run.cfg.continuous ? Math.max(active, now - run.created) : active;
 export const timeLeft = (run, state) => (run.cfg.limit > 0 ? Math.max(0, run.cfg.limit * 60000 - state.elapsed) : Infinity);
 // The same questions again, nothing answered.
 export const retakeRun = (run, now = Date.now()) => newRun(run.cfg, run.questions, run.deckId, now);

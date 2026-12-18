@@ -29,6 +29,12 @@ export function saveRun(run, state) {
   return true;
 }
 // Check ownership during a batch save without parsing every question again.
+export function canMark(id, i) {
+  try {
+    const state = mem?.state ?? JSON.parse(read(STATE));
+    return state?.id === id && state.marking && state.marks[i] === null;
+  } catch { return false; }
+}
 export function savedRunId() {
   try { return mem?.run.id ?? JSON.parse(read(STATE))?.id; } catch { return null; }
 }

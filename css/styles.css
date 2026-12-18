@@ -1140,6 +1140,19 @@ main[data-route="test"] fieldset{margin-bottom:var(--s-4)}
 .t-claim{margin:0 0 var(--s-3);padding:12px 14px;border-radius:var(--r-md);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .t-claim-l{display:block;font-size:var(--fs-xs);color:var(--text-2);margin-bottom:2px}
 .t-claim-v{font-weight:600;overflow-wrap:anywhere}
+.pt-clock:not([hidden]){display:flex;gap:8px;align-items:center;min-height:44px;font-size:var(--fs-sm)}
+.pt-clock input{accent-color:var(--accent)}
+.pt-form input.pt-number{width:7.5rem;text-align:center;min-height:44px;padding:6px 10px}
+.t-response{width:100%;padding:12px;resize:vertical;min-height:9rem;font:inherit;line-height:1.5}
+.t-mark{max-width:680px;margin:var(--s-5) auto;overflow-wrap:anywhere}
+.t-mark h1{font-size:1.35rem;margin-bottom:var(--s-4)}
+.t-mark .t-item{border-left:none;padding:clamp(16px,4vw,32px)}
+.t-mark h2{font-size:var(--fs-sm);color:var(--text-2);margin:var(--s-5) 0 var(--s-2)}
+.t-mark h2:first-child{margin-top:0}
+.t-response-text{white-space:pre-wrap}
+.t-marks{display:flex;flex-wrap:wrap;gap:8px;margin-top:var(--s-5)}
+.t-marks .btn{flex:1 1 auto;min-height:44px}
+.t-focus{max-width:100%;overflow-wrap:anywhere;white-space:normal;margin-block:var(--s-3)}
 .t-type input{width:100%;min-height:52px}
 .t-step{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
 .t-step .btn{min-height:48px}

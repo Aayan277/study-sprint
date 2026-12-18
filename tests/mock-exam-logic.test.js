@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildTest, askable, reviewIndices, retryQuestions, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
+  elapsedFor, recentMisses, buildTest, askable, reviewIndices, retryQuestions, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
   newRun, newState, parseRun, timeLeft, retakeRun, addResult, recentResults, cleanHistory, cleanPrefs, clock, UNTAGGED, HISTORY_MAX, RUN_MAX_AGE
 } from '../js/mock-exam-logic.js';
 
@@ -314,4 +314,37 @@ test('default practice tests use free recall even when the deck supports every q
   assert.equal(questions.filter(q => q.kind === 'cloze').length, 1);
   assert.ok(questions.every(q => !q.options && !q.shown));
   assert.deepEqual(cleanPrefs({ d: { kinds: ['mc'] } }).d.kinds, ['mc']);
+});
+
+test('the continuous clock is optional and cannot refund active time', () => {
+  const exam = newRun({ limit: 5, continuous: true }, [], 'd', 100);
+  assert.equal(elapsedFor(exam, 10, 130), 30);
+  assert.equal(elapsedFor(exam, 10, 90), 10);
+  assert.equal(elapsedFor(newRun({ limit: 5 }, [], 'd', 100), 10, 130), 10);
+  assert.equal(cleanCfg({ limit: 0, continuous: true }).continuous, undefined);
+});
+
+test('partial credit changes points, not the number of missed cards', () => {
+  const { questions } = buildTest(cards(4), { kinds: ['self'] });
+  const score = scoreRun(questions, ['x', 'y', 'z', null], [1, 0.5, 0, 1]);
+  assert.equal(score.correct, 1.5);
+  assert.equal(score.pct, 38);
+  assert.equal(score.wrong, 3);
+  assert.equal(score.unanswered, 1);
+  assert.equal(byDeck(questions, score.per)[0].pct, 38);
+  assert.equal(missedIds(questions, score.per).length, 3);
+});
+
+test('weakest first favours repeated misses, then uses memory estimates and respects tags', () => {
+  const all = cards(6);
+  const { questions } = buildTest(all, { kinds: ['self'] });
+  questions.find(q => q.cardId === 'c3').previousMiss = 1;
+  const saved = { run: { deckId: 'd', questions }, state: { done: true, answers: questions.map(() => 'text'),
+    marks: questions.map(q => ['c1', 'c3'].includes(q.cardId) ? 0 : 1) } };
+  assert.equal(recentMisses(saved, 'other').size, 0);
+  const recent = recentMisses(saved, 'd');
+  const result = buildTest(all, { order: 'weak', tags: ['odd'], count: 3 }, { recent, recallOf: () => 0.5 });
+  assert.deepEqual(result.questions.map(q => q.cardId), ['c3', 'c1', 'c5']);
+  assert.equal(result.questions[0].previousMiss, 2);
+  assert.equal(recentMisses({ ...saved, state: { done: false } }, 'd').size, 0);
 });

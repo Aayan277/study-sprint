@@ -9,9 +9,9 @@ import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
 import { foldText } from './match.js';
 import { dayStart } from './days.js';
 import {
-  scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
+  elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
 } from './mock-exam-logic.js';
-import { savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
+import { canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
 import { loadAll, launchStudy } from './study-data.js';
 import { questionFor, questionAnnouncement, spokenPrompt } from './game.js';
@@ -27,8 +27,8 @@ import { drawSidebar } from './sidebar.js';
 import { refreshBadge } from './badge.js';
 import { $, esc, plural, toast, setFocusMode, openSheet, closeSheet, icon, ring } from './ui.js';
 
-const KIND_LABEL = { mc: 'Multiple choice', typing: 'Type the answer', cloze: 'Fill in the blank', tf: 'True or false' };
-const PROMPT_LABEL = q => (q.kind === 'mc' ? (q.qtype === 'back' ? 'Which card is this?' : 'Pick the matching answer') : q.kind === 'tf' ? 'True or false: is this the right answer?' : q.kind === 'cloze' ? 'Fill in the blank' : 'Type the answer');
+const KIND_LABEL = { self: 'Self-marked', mc: 'Multiple choice', typing: 'Type the answer', cloze: 'Fill in the blank', tf: 'True or false' };
+const PROMPT_LABEL = q => q.kind === 'self' ? 'Write your answer' : (q.kind === 'mc' ? (q.qtype === 'back' ? 'Which card is this?' : 'Pick the matching answer') : q.kind === 'tf' ? 'True or false: is this the right answer?' : q.kind === 'cloze' ? 'Fill in the blank' : 'Type the answer');
 const sizeClass = text => { const n = answerText(text).length; return n > 120 ? ' xlong' : n > 50 ? ' long' : ''; };
 
 let T = null;     // the test on screen: { el, run, state, decks, cards, since, base, ... }
@@ -47,6 +47,7 @@ export async function renderTest(el, deckId) {
   for (const c of cardList) if (ids.has(c.id)) cards.set(c.id, c);
   T = { el, owner: Math.random().toString(36).slice(2), frozen: false, run: saved.run, state: saved.state, decks, cards, asking: null, submitting: false, lastNav: '', said: new Set() };
   if (T.state.done) { await drawResults(); return; }
+  if (T.state.marking) { T.submitting = true; await markNext(); return; }
   startTaking();
 }
 
@@ -74,7 +75,7 @@ function stopTest() {
 const keysAttr = k => (singleKeysOn() ? ` aria-keyshortcuts="${k}"` : '');
 const q = () => T.run.questions[T.state.i];
 const total = () => T.run.questions.length;
-const elapsedNow = () => T.base + (performance.now() - T.since);
+const elapsedNow = () => elapsedFor(T.run, T.base + performance.now() - T.since);
 function persist() {
   if (T.frozen) return;                 // another tab took the test over: this one must not write over it
   T.state.elapsed = Math.round(elapsedNow());
@@ -138,7 +139,7 @@ function startTaking() {
   $('tAnswer').addEventListener('input', e => { if (e.target.id === 'tInput') setAnswer(T.state.i, e.target.value.trim() ? e.target.value : null); });
   $('tAnswer').addEventListener('submit', e => e.preventDefault());
   $('tAnswer').addEventListener('keydown', e => {
-    if (e.target.id !== 'tInput' || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    if (e.target.tagName === 'TEXTAREA' || e.target.id !== 'tInput' || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     if (e.repeat) return;
     if (T.state.i < total() - 1) go(T.state.i + 1);
@@ -154,7 +155,7 @@ const legendHTML = () => `<ul class="t-legend" aria-label="Key">
   <li><i class="t-q answered" aria-hidden="true"></i>Answered</li><li><i class="t-q" aria-hidden="true"></i>Not answered</li>
   <li><i class="t-q flagged" aria-hidden="true"></i>Flagged</li></ul>`;
 
-// Time: counted only while the test is open. The clock also saves the time used, so a reload gets it back.
+// Time: active by default, continuous when explicitly selected. The clock also saves the time used, so a reload gets it back.
 let lastSecond = -1;
 function tickClock() {
   if (!housekeeping()) return;
@@ -204,14 +205,16 @@ function showQuestion(i, { first = false } = {}) {
   updateChrome();
   if ($('tCard').getBoundingClientRect().top < 0) scrollTo(0, 0);
   // Focus goes to the question (a screen reader reads it from there); a typed question puts it in the box.
-  const typed = question.kind === 'typing' || question.kind === 'cloze';
+  const typed = question.kind === 'typing' || question.kind === 'cloze' || question.kind === 'self';
   (typed ? $('tInput') : p)?.focus({ preventScroll: true });
   announce(questionAnnouncement({ fmt: 'classic', total: total(), i }, question, { withText: typed }));
 }
 
 function drawAnswer(question, given) {
   const box = $('tAnswer');
-  if (question.kind === 'mc') {
+  if (question.kind === 'self') {
+    box.innerHTML = `<textarea class="t-response num-box" id="tInput" rows="6" maxlength="3000" aria-label="Your answer" placeholder="Write your answer" spellcheck="false" autocorrect="off">${esc(given || '')}</textarea>`;
+  } else if (question.kind === 'mc') {
     const long = question.options.some(o => shownOption(o, question.qtype).length > 28);
     box.innerHTML = `<div class="options t-options${question.options.length > 4 ? ' six' : ''}${long ? ' long' : ''}" role="radiogroup" aria-labelledby="tPrompt">
       ${question.options.map((o, j) => `<label class="opt t-opt"><input type="radio" name="tq" value="${j}" ${given === j ? 'checked' : ''}>${keyHint(`<span class="key" aria-hidden="true">${j + 1}</span>`)}<span class="lbl">${mathHTML(shownOption(o, question.qtype), { inline: true })}</span></label>`).join('')}</div>`;
@@ -241,7 +244,7 @@ function updateChrome() {
   const flagged = state.flags[i];
   $('tFlag').setAttribute('aria-pressed', String(flagged));
   $('tFlag').querySelector('span').textContent = flagged ? 'Flagged for review' : 'Flag for review';
-  $('tClear').hidden = !isAnswered(question, state.answers[i]) || question.kind === 'typing' || question.kind === 'cloze';
+  $('tClear').hidden = !isAnswered(question, state.answers[i]) || question.kind === 'typing' || question.kind === 'cloze' || question.kind === 'self';
   // The navigator (in the page on wide screens, in a sheet on phones): only the cells that changed are touched.
   document.querySelectorAll('.t-grid').forEach(syncGrid);
   const grid = document.querySelector('.t-nav .t-grid');
@@ -282,6 +285,11 @@ function gridHTML() {
 }
 
 function setAnswer(i, value) {
+  if (T.submitting || T.frozen) return;
+  if (T.run.cfg.continuous && elapsedNow() >= T.run.cfg.limit * 60000) {
+    submit({ auto: true });
+    return;
+  }
   const wasAnswered = isAnswered(q(), T.state.answers[i]);
   T.state.answers[i] = value;
   persist();
@@ -289,6 +297,7 @@ function setAnswer(i, value) {
 }
 function clearAnswer() {
   setAnswer(T.state.i, null);
+  if (T.submitting) return;
   drawAnswer(q(), null);
   $('tAnswer').querySelector('input')?.focus({ preventScroll: true });
   announce('Answer cleared');
@@ -413,7 +422,7 @@ function dismissAsk() {
 }
 function keepTesting() {
   hideAsk();
-  const typed = q().kind === 'typing' || q().kind === 'cloze';
+  const typed = q().kind === 'typing' || q().kind === 'cloze' || q().kind === 'self';
   (typed ? $('tInput') : $('tPrompt'))?.focus({ preventScroll: true });
 }
 function leave() {
@@ -474,8 +483,64 @@ async function submit({ auto = false }) {
   hideAsk();
   closeSheet();
   const { run, state } = T;
+  if (run.cfg.continuous && elapsedNow() >= run.cfg.limit * 60000) auto = true;
   state.elapsed = Math.round(Math.min(elapsedNow(), run.cfg.limit > 0 ? run.cfg.limit * 60000 : Infinity));
-  state.done = true; state.finished = Date.now(); state.auto = auto;
+  state.finished = Date.now(); state.auto = auto;
+  releaseBack('session');
+  setFocusMode(false);
+  if (run.questions.some((q, i) => q.kind === 'self' && isAnswered(q, state.answers[i]))) {
+    state.marking = true;
+    state.marks = run.questions.map(() => null);
+    if (!saveState(state)) {
+      saveRun(run, state);
+      toast('Storage is full. Keep this page open until marking is complete.');
+    }
+    return markNext();
+  }
+  return finishSubmission();
+}
+
+// Freeze the answers and clock before showing the key. Only publish a score
+// after marking, including when resuming a partly marked submission.
+async function markNext() {
+  const { run, state, el } = T;
+  const pending = [];
+  run.questions.forEach((q, i) => {
+    if (q.kind === 'self' && isAnswered(q, state.answers[i]) && ![0, 0.5, 1].includes(state.marks[i])) pending.push(i);
+  });
+  if (!pending.length) return finishSubmission();
+  const i = pending[0], x = run.questions[i];
+  el.innerHTML = `<section class="t-mark">
+    <h1 tabindex="-1" id="tMarkTitle">Mark your answers · ${pending.length} left</h1>
+    <div class="t-item">
+      <h2>Question ${i + 1}</h2><div class="m">${imgHTML(x.image)}${mathHTML(x.prompt)}${soundsHTML(x.sounds)}</div>
+      <h2>Your answer</h2><div class="t-response-text">${esc(state.answers[i])}</div>
+      <h2>Card answer</h2><div class="m">${mathHTML(x.answer)}</div>
+      <div class="t-marks">${['Incorrect', 'Partial · ½', 'Correct'].map((label, j) =>
+        `<button type="button" class="btn ${j === 2 ? 'primary' : 'ghost'}" data-mark="${j / 2}">${label}</button>`).join('')}</div>
+    </div></section>`;
+  $('tMarkTitle').focus();
+  scrollTo(0, 0);
+  for (const btn of el.querySelectorAll('[data-mark]')) btn.addEventListener('click', () => {
+    if (T?.run !== run || !btn.isConnected) return;
+    if (!canMark(run.id, i)) {
+      toast('Test changed in another tab. Reload to continue.');
+      return;
+    }
+    state.marks[i] = +btn.dataset.mark;
+    if (!saveState(state)) {
+      state.marks[i] = null;
+      toast('Could not save your mark. Free some storage and try again.');
+      return;
+    }
+    markNext();
+  });
+}
+
+async function finishSubmission() {
+  const { run, state } = T;
+  state.marking = false;
+  state.done = true;
   // Counted as reviews: which answers are saved yet (0/1 each), so a reload in the middle of saving carries on where it stopped.
   state.rec = run.cfg.counts ? run.questions.map(() => 0) : null;
   state.hist = false;
@@ -514,7 +579,7 @@ const pendingAnswers = (run, state) => (state.rec ? run.questions.map((x, i) => 
 // a coin flip says too little about memory to move a schedule.
 // Returns { entries (what this run saved), failed (how many could not be saved) }.
 async function recordAnswers(run, state) {
-  const score = scoreRun(run.questions, state.answers);
+  const score = scoreRun(run.questions, state.answers, state.marks);
   const data = await loadAll();
   const env = { settings: data.settings, decks: data.decks, statesById: data.statesById, examCaps: data.exam.caps, playedToday: practicedToday(data.logs), newLeft: data.newLeft };
   const byId = new Map(data.allCards.map(c => [c.id, c]));
@@ -569,13 +634,15 @@ async function saveAnswers(run, state) {
 // ---------- results ----------
 async function drawResults({ fresh = false } = {}) {
   const { el, run, state, decks } = T;
-  const qs = run.questions, score = scoreRun(qs, state.answers);
+  const qs = run.questions, score = scoreRun(qs, state.answers, state.marks);
   const tags = byTag(qs, score.per), subdecks = byDeck(qs, score.per);
   const deckName = deckLabel(run.deckId);
   const times = state.spent.filter((ms, i) => score.per[i].answered && ms > 0);
   const avgTime = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
   const flagged = state.flags.filter(Boolean).length;
   const missed = missedIds(qs, score.per);
+  const repeats = reviewIndices(qs, score.per, state.flags, null, 'repeat');
+  const focus = tags.find(g => g.key !== UNTAGGED && g.total - g.correct >= 2);
   const limitMs = run.cfg.limit * 60000;
   const timeLine = state.auto ? "Time's up: submitted" : limitMs ? `${clock(state.elapsed)} of ${clock(limitMs)} used.` : '';
   const trend = state.prev == null ? '' : score.pct === state.prev ? `Same as last (${state.prev}%)` : `${score.pct > state.prev ? '+' : '\u2212'}${Math.abs(score.pct - state.prev)} since last (${state.prev}%)`;
@@ -600,7 +667,7 @@ async function drawResults({ fresh = false } = {}) {
     <div class="res-head t-score">
       ${ring(score.pct / 100, 112, 10, `<b>${score.pct}%</b>`, 't-ring')}
       <div style="min-width:0">
-        <p class="res-score mono"><span class="res-n">${score.correct}</span><small> of ${score.total} right</small></p>
+        <p class="res-score mono"><span class="res-n">${score.correct}</span><small> of ${score.total} ${state.marks ? 'points' : 'right'}</small></p>
         ${timeLine ? `<p class="res-line">${esc(timeLine)}</p>` : ''}
         ${trend ? `<p class="res-line muted">${esc(trend)}</p>` : ''}
       </div>
@@ -628,6 +695,7 @@ async function drawResults({ fresh = false } = {}) {
     </div>
     <div id="tSched" aria-live="polite">${run.cfg.counts ? '<p class="sched-note">Saving your answers to the schedule…</p>' : ''}</div>
     <div class="t-breakdown">
+      ${focus ? `<button type="button" class="btn ghost t-focus" id="tFocusTopic">Retest missed in ${esc(topicName(focus.key))}</button>` : ''}
       ${tags.length ? breakdown(tags, topicName, 'tag', 'Score by tag') : ''}
       ${subdecks.length > 1 ? breakdown(subdecks, rel, 'deck', 'Score by subdeck') : ''}
     </div>
@@ -636,6 +704,7 @@ async function drawResults({ fresh = false } = {}) {
         <div class="chips" role="group" aria-label="Show">
           <button type="button" class="tchip" id="tAll" aria-pressed="true">All <small>${score.total}</small></button>
           <button type="button" class="tchip" id="tWrong" aria-pressed="false">Missed <small>${score.wrong}</small></button>
+          ${repeats.length ? `<button type="button" class="tchip" id="tRepeat" aria-pressed="false">Missed again <small>${repeats.length}</small></button>` : ''}
           ${score.unanswered ? `<button type="button" class="tchip" id="tBlank" aria-pressed="false">Blank <small>${score.unanswered}</small></button>` : ''}
           ${flagged ? `<button type="button" class="tchip" id="tFlagged" aria-pressed="false">Flagged <small>${flagged}</small></button>` : ''}
         </div></div>
@@ -658,7 +727,7 @@ async function drawResults({ fresh = false } = {}) {
   }
   let group = null, visible = [], current = 'all', searchText;
   const find = $('tFindAnswer');
-  const filters = [['tAll', 'all'], ['tWrong', 'wrong'], ['tBlank', 'blank'], ['tFlagged', 'flagged']];
+  const filters = [['tAll', 'all'], ['tWrong', 'wrong'], ['tRepeat', 'repeat'], ['tBlank', 'blank'], ['tFlagged', 'flagged']];
   const filter = which => {
     current = which;
     const search = foldText(find?.value || '');
@@ -710,10 +779,11 @@ async function drawResults({ fresh = false } = {}) {
     saveRun(retry, newState(retry));
     renderTest(el, retry.deckId);
   };
+  $('tFocusTopic')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, { type: 'tag', key: focus.key }, 'wrong')));
   $('tRetrySet').addEventListener('click', () => retrySet(visible));
   $('tDrill')?.addEventListener('click', () => { launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
   $('tRepeatMissed')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, null, 'wrong')));
-  $('tRetake').addEventListener('click', () => { const r = retakeRun(run); saveRun(r, newState(r)); renderTest(el, r.deckId); });
+  $('tRetake').addEventListener('click', () => { const r = retakeRun({ ...run, questions: retryQuestions(qs, qs.map((_, i) => i), Math.random, score.per, false) }); saveRun(r, newState(r)); renderTest(el, r.deckId); });
   $('tNewSet').addEventListener('click', async () => { $('tNewSet').disabled = true; if (!(await (await import('./mock-exam-sheet.js')).beginTest(run.deckId, run.cfg, { stay: true }))) $('tNewSet').disabled = false; else renderTest(el, run.deckId); });
   // (Start builds the test and draws it here: the address does not change, so there is no route change to do it.)
   $('tSetup').addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(run.deckId, { onStart: id => renderTest(el, id) }));
@@ -755,7 +825,7 @@ function comparison(x, k, res) {
 
 function reviewRow(x, k, res, flag) {
   const card = T.cards.get(x.cardId);
-  const status = res.typo ? 'Correct with a typo' : res.ok ? 'Correct' : res.answered ? 'Wrong' : 'Not answered';
+  const status = res.partial ? 'Partial · ½' : res.typo ? 'Correct with a typo' : res.ok ? 'Correct' : res.answered ? 'Wrong' : 'Not answered';
   const typo = res.typo ? diffAgainstBack(res.given, res.target) : null;
   return `<li class="t-item ${res.ok ? 'ok' : 'no'}" data-blank="${res.answered ? 0 : 1}" data-ok="${res.ok ? 1 : 0}" data-flag="${flag ? 1 : 0}">
     <div class="t-item-h"><span class="t-n mono">${k + 1}</span>

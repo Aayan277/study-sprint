@@ -119,9 +119,12 @@ export function testTags(cards) {
 export function prepareTest(cards) {
   const first = defaultQuestionType(cards);
   const dirs = [first, first === 'front' ? 'back' : 'front'].map(d => direction(cards, d));
-  const kinds = new Map(), counts = { mc: 0, tf: 0, typing: 0, cloze: 0 };
+  const kinds = new Map(), counts = { mc: 0, tf: 0, typing: 0, cloze: 0, self: 0 };
+  const front = dirs.find(d => d.dir === 'front');
   for (const c of cards) {
     const available = [];
+    const row = front.rows.get(c);
+    if (row && !row.q.occ && front.prompts.get(row.prompt) !== null) available.push('self');
     const typed = questionFor(c, 'typing');
     if (typed?.answer?.trim()) {
       const side = dirs.find(d => d.rows.get(c)?.q.prompt === typed.prompt);
