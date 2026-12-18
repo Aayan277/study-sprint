@@ -21,7 +21,7 @@ import { helpLink } from './help.js';
 
 // The cards a test can use: visible cards (no suspended or buried ones), as plain text like Play, a card whose reverse partner is
 // gone asked as an ordinary card.
-const playCopy = c => ({ ...c, front: plainText(c.front), back: plainText(c.back) });
+const playCopy = c => ({ ...c, front: plainText(c.front), back: plainText(c.back), rawFront: c.front, rawBack: c.back });
 async function load() {
   // Setup needs no review logs, quotas or review queue. Shared card records stay read-only.
   const [settings, decks, allCards] = await Promise.all([

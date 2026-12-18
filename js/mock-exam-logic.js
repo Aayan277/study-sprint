@@ -8,9 +8,7 @@
 import { questionFor, shuffle } from './game.js';
 import { prepareTest, alternatives, testTags } from './test-options.js';
 export { prepareTest };
-import { checkTyped } from './match.js';
-import { answerTargets } from './format.js';
-import { withAccepted, acceptedOf } from './accept.js';
+import { isWritten, writtenAlternatives, writtenMatches, writtenVerdict } from './mock-exam-written.js';
 import { spreadSiblings } from './queue.js';
 import { SEP, tagWords, normTag, pieces } from './tag-tree.js';
 
@@ -86,7 +84,7 @@ function makeQuestion(card, kind, ctx, rnd) {
   if (kind === 'cloze' || kind === 'typing') {
     const q = questionFor(card, 'typing');
     if (!hasText(q)) return null;
-    const accept = q.answer === card.back ? acceptedOf(card) : [];
+    const accept = writtenAlternatives(card, q.answer);
     return { ...base, qtype: 'typing', ...carry(q), ...(accept.length ? { accept } : {}) };
   }
   const choices = alternatives(ctx, card, kind === 'tf' ? 1 : 3, rnd);
@@ -152,12 +150,12 @@ export function isAnswered(q, a) {
   if (q.kind === 'tf') return a === true || a === false;
   return typeof a === 'string' && a.trim() !== '';
 }
-// Is the answer right? A question left blank is wrong. Typed answers allow the same typos as Play (and the card's accepted answers).
+// Is the answer right? A question left blank is wrong. Score the whole run to check for competing answers as well.
 export function gradeAnswer(q, a) {
   if (!isAnswered(q, a)) return false;
   if (q.kind === 'mc') return q.options[a] === q.answer;
   if (q.kind === 'tf') return a === q.truth;
-  return checkTyped(a, withAccepted(answerTargets(q.answer), { acceptAnswers: q.accept }), { forgiving: true }).correct;
+  return writtenVerdict(q, a).correct;
 }
 // What the person answered, as text for the results list ('' when left blank).
 export function givenText(q, a) {
@@ -171,7 +169,20 @@ export const correctText = q => (q.kind === 'tf' ? (q.truth ? 'True' : 'False') 
 
 // The score. per[i] = { ok, answered, given }.
 export function scoreRun(questions, answers) {
-  const per = questions.map((q, i) => ({ ok: gradeAnswer(q, answers[i]), answered: isAnswered(q, answers[i]), given: givenText(q, answers[i]) }));
+  let lookup;
+  const per = questions.map((q, i) => {
+    const a = answers[i], answered = isAnswered(q, a), given = givenText(q, a);
+    if (!answered || !isWritten(q)) return { ok: gradeAnswer(q, a), answered, given };
+    const result = writtenVerdict(q, a);
+    if (result.exact) return { ok: true, answered, given };
+    lookup ||= writtenMatches(questions);
+    const other = lookup(given);
+    const conflict = other !== undefined && other !== i;
+    const typo = result.correct && !conflict;
+    return { ok: typo, answered, given, typo, target: result.target,
+      ...(conflict && result.correct ? { mixup: true } : {}),
+      ...(conflict && other >= 0 ? { other } : {}) };
+  });
   const total = questions.length, correct = per.filter(p => p.ok).length, answered = per.filter(p => p.answered).length;
   return { total, correct, wrong: total - correct, answered, unanswered: total - answered, pct: total ? Math.round(100 * correct / total) : 0, per };
 }
@@ -212,9 +223,15 @@ export function reviewIndices(qs, per, flags, group, which = 'all') {
 
 // A focused retry shuffles the choices, keeping log attribution attached to
 // the right card. Full retakes and reloads continue to reproduce the test.
-export function retryQuestions(questions, indices, rnd = Math.random) {
+export function retryQuestions(questions, indices, rnd = Math.random, per = []) {
   return indices.map(i => {
     const q = questions[i];
+    // Keep a known mix-up wrong even if the competing prompt is left out
+    // of this retry. This belongs to the test only, never the deck.
+    if (isWritten(q) && per[i]?.mixup) {
+      const prior = Array.isArray(q.mixups) ? q.mixups : [];
+      return { ...q, mixups: [...new Set([...prior, per[i].given])] };
+    }
     if (q.kind !== 'mc') return q;
     const order = shuffle(q.options.map((_, j) => j), rnd);
     return { ...q, options: order.map(j => q.options[j]),

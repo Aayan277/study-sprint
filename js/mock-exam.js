@@ -5,6 +5,7 @@
 // through the same code as Play (practice-save.js, source 'test').
 
 import * as db from './db.js';
+import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
 import { foldText } from './match.js';
 import { dayStart } from './days.js';
 import {
@@ -136,7 +137,13 @@ function startTaking() {
   $('tAnswer').addEventListener('change', e => { if (e.target.matches('input[type=radio]')) setAnswer(T.state.i, q().kind === 'mc' ? +e.target.value : e.target.value === 'true'); });
   $('tAnswer').addEventListener('input', e => { if (e.target.id === 'tInput') setAnswer(T.state.i, e.target.value.trim() ? e.target.value : null); });
   $('tAnswer').addEventListener('submit', e => e.preventDefault());
-  $('tAnswer').addEventListener('keydown', e => { if (!e.isComposing && e.key === 'Enter' && e.target.id === 'tInput') { e.preventDefault(); if (T.state.i < total() - 1) go(T.state.i + 1); } });
+  $('tAnswer').addEventListener('keydown', e => {
+    if (e.target.id !== 'tInput' || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (T.state.i < total() - 1) go(T.state.i + 1);
+    else askSubmit(true);
+  });
   lastSecond = -1;
   showQuestion(T.state.i, { first: true });
   T.timer = setInterval(timed ? tickClock : housekeeping, timed ? 250 : 1000);
@@ -214,7 +221,7 @@ function drawAnswer(question, given) {
         ${[['true', 'True'], ['false', 'False']].map(([v, label], j) => `<label class="opt t-opt"><input type="radio" name="tq" value="${v}" ${given === (v === 'true') ? 'checked' : ''}>${keyHint(`<span class="key" aria-hidden="true">${j + 1}</span>`)}<span class="lbl">${label}</span></label>`).join('')}</div>`;
   } else {
     box.innerHTML = `<form class="typeform t-type" id="tType" autocomplete="off">
-      <input id="tInput" type="text" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your answer" placeholder="Type the answer" value="${esc(typeof given === 'string' ? given : '')}"></form>`;
+      <input id="tInput" type="text" maxlength="500" enterkeyhint="${T.state.i === total() - 1 ? 'done' : 'next'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your answer" placeholder="Type the answer" value="${esc(typeof given === 'string' ? given : '')}"></form>`;
   }
 }
 
@@ -424,7 +431,8 @@ function backPressed() {
 
 addEventListener('keydown', e => {
   if (!T || T.state.done || T.submitting || !$('tLayout') || e.ctrlKey || e.metaKey || e.altKey || document.getElementById('sheet')?.open) return;
-  if (T.asking === 'tab') return;
+  if (e.isComposing || e.keyCode === 229 || T.asking === 'tab') return;
+  if (T.asking && e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }
   if (T.asking) { if (e.key === 'Escape') { e.preventDefault(); if (T.asking === 'leave') keepTesting(); else dismissAsk(); } return; }
   if (e.key === 'Escape') { e.preventDefault(); askLeave(); return; }
   const inField = e.target.matches?.('input[type=text], textarea, select');
@@ -698,7 +706,7 @@ async function drawResults({ fresh = false } = {}) {
   $('tGroupClear').addEventListener('click', () => selectGroup(null));
   const retrySet = indices => {
     if (!indices.length) return;
-    const retry = retakeRun({ ...run, questions: retryQuestions(qs, indices) });
+    const retry = retakeRun({ ...run, questions: retryQuestions(qs, indices, Math.random, score.per) });
     saveRun(retry, newState(retry));
     renderTest(el, retry.deckId);
   };
@@ -729,11 +737,17 @@ async function drawResults({ fresh = false } = {}) {
 // Show the source prompt only if the card still matches the answer seen in
 // the test. A deck can be edited or deleted between taking and reviewing it.
 function comparison(x, k, res) {
-  if (x.kind !== 'mc' || !res.answered || res.ok || !x.optIds) return '';
-  const other = T.cards.get(x.optIds[T.state.answers[k]]);
-  if (!other) return '';
-  const q = questionFor({ ...other, front: plainText(other.front), back: plainText(other.back) }, x.qtype);
-  if (!q?.prompt || q.occ || q.image || q.sounds?.length || q.answer !== res.given || q.prompt === x.prompt) return '';
+  if (!res.answered || res.ok) return '';
+  let q;
+  if (res.other !== undefined) {
+    q = T.run.questions[res.other];
+  } else if (x.kind === 'mc' && x.optIds) {
+    const other = T.cards.get(x.optIds[T.state.answers[k]]);
+    if (!other) return '';
+    q = questionFor({ ...other, front: plainText(other.front), back: plainText(other.back) }, x.qtype);
+    if (q?.answer !== res.given) return '';
+  }
+  if (!q?.prompt || q.occ || q.image || q.sounds?.length || q.prompt === x.prompt) return '';
   return `<details class="t-compare"><summary>Compare cards</summary>
     <div class="t-line"><span>Other question</span><span>${mathHTML(q.prompt)}</span></div>
     <div class="t-line"><span>Its answer</span><span>${mathHTML(q.answer)}</span></div></details>`;
@@ -741,7 +755,8 @@ function comparison(x, k, res) {
 
 function reviewRow(x, k, res, flag) {
   const card = T.cards.get(x.cardId);
-  const status = res.ok ? 'Correct' : res.answered ? 'Wrong' : 'Not answered';
+  const status = res.typo ? 'Correct with a typo' : res.ok ? 'Correct' : res.answered ? 'Wrong' : 'Not answered';
+  const typo = res.typo ? diffAgainstBack(res.given, res.target) : null;
   return `<li class="t-item ${res.ok ? 'ok' : 'no'}" data-blank="${res.answered ? 0 : 1}" data-ok="${res.ok ? 1 : 0}" data-flag="${flag ? 1 : 0}">
     <div class="t-item-h"><span class="t-n mono">${k + 1}</span>
       <span class="t-badge ${res.ok ? 'ok' : 'no'}">${icon(res.ok ? 'check' : 'x')}<span>${status}</span></span>
@@ -750,8 +765,8 @@ function reviewRow(x, k, res, flag) {
     <div class="m">${x.occ ? '' : imgHTML(x.image)}${mathHTML(x.prompt)}${soundsHTML(x.sounds)}</div>
     ${x.occ && card ? `<div class="occ-mini">${occlusionHTML(card, 'back', { zoom: false })}</div>` : ''}
     ${x.kind === 'tf' ? `<div class="t-line"><span>Statement</span> <span>${mathHTML(x.shown)}</span></div>` : ''}
-    ${res.answered ? `<div class="t-line ${res.ok ? 'ok' : 'no'}"><span>Your answer</span> <span>${x.kind !== 'mc' ? esc(res.given) : mathHTML(res.given, { inline: true })}</span></div>` : ''}
-    ${res.ok ? '' : `<div class="t-line r"><span>Correct answer</span> <span>${mathHTML(correctText(x))}</span></div>`}
+    ${hasMarks(typo) ? diffHTML(typo, { small: true }) : res.answered ? `<div class="t-line ${res.ok ? 'ok' : 'no'}"><span>Your answer</span> <span>${x.kind !== 'mc' ? esc(res.given) : mathHTML(res.given, { inline: true })}</span></div>` : ''}
+    ${res.ok && (!res.typo || hasMarks(typo)) ? '' : `<div class="t-line r"><span>Correct answer</span> <span>${mathHTML(correctText(x))}</span></div>`}
     ${comparison(x, k, res)}
     ${x.kind === 'tf' && x.answer !== x.shown ? `<div class="t-line"><span>Card answer</span> <span>${mathHTML(x.answer)}</span></div>` : ''}
   </li>`;
