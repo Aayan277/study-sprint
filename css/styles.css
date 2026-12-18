@@ -1249,6 +1249,11 @@ main[data-route="test"] fieldset{margin-bottom:var(--s-4)}
 .pt-resume{padding:12px 14px;border-radius:var(--r-md);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .pt-resume p{margin:0 0 var(--s-2);font-size:var(--fs-sm)}
 .pt-resume-b{display:flex;gap:var(--s-2)}
+.pt-continue{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:var(--s-4)}
+.pt-continue>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.pt-continue span{font-size:var(--fs-sm);color:var(--text-2)}
+.pt-continue a{white-space:nowrap}
+.pt-resume p{overflow-wrap:anywhere}
 .pt-counts{margin:0;display:flex;align-items:center}
 .pt-note{margin:0;font-size:var(--fs-sm);font-weight:600}
 .pt-hist h3{margin:0 0 var(--s-2);font-size:var(--fs-sm);color:var(--text-2);font-weight:600}

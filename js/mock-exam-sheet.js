@@ -8,9 +8,10 @@ import { chainMap, subtreeIds, deckChoices, deckPath, effectiveDeck } from './de
 import { loneIds, unpaired } from './reverse.js';
 import { plainText } from './format.js';
 import { recallAt, examInfo, countdown } from './exam.js';
+import { prepareSteps } from './test-options.js';
 import { personalW20 } from './sched-settings.js';
 import {
-  recentMisses, COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, prepareTest, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
+  recentMisses, COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
 } from './mock-exam-logic.js';
 import * as store from './mock-exam-store.js';
 import { saveRun, inProgress, clearSaved, savePrefs } from './mock-exam-store.js';
@@ -31,39 +32,74 @@ async function load() {
   decks.sort((a, b) => a.created - b.created);
   return { data: { settings, decks }, cards: allCards.filter(c => !isHidden(c, now)), lone: loneIds(allCards) };
 }
-function poolFor({ data, cards, lone }, deckId) {
+function* prepareDeck({ data, cards, lone }, deckId) {
   const inside = subtreeIds(data.decks, deckId);
-  return cards.filter(c => inside.has(c.deckId)).map(c => playCopy(lone.has(c.id) ? unpaired(c) : c));
+  const pool = [];
+  let seen = 0;
+  for (const c of cards) {
+    if (!inside.has(c.deckId)) continue;
+    pool.push(playCopy(lone.has(c.id) ? unpaired(c) : c));
+    if (++seen % 128 === 0) yield;
+  }
+  return yield* prepareSteps(pool);
+}
+
+// Return to the task queue so input and paint can run between batches.
+// A chain of priority continuations can starve other pending tasks.
+const breathe = () => new Promise(resolve => setTimeout(resolve, 0));
+async function preparePool(loaded, id, active) {
+  const steps = prepareDeck(loaded, id);
+  let since = performance.now();
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (performance.now() - since < 10) continue;
+    await breathe();
+    if (!active()) return null;
+    since = performance.now();
+  }
 }
 
 // Build a test for the deck and start it: saved (so a reload resumes it) and then shown at #/test/<deck>.
 // Returns false (with a message) when no question fits the choices.
-export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = null, prepared } = {}) {
+export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = null, prepared, expected = store.savedRunId(), active = () => true, replacing = null } = {}) {
   loaded ||= await load();
   const { data } = loaded;
   // "Count answers as reviews" is one setting for Play and tests (Settings → Study); a test follows it, not its own saved copy.
   const cfg = cleanCfg({ ...cfgIn, counts: playCountsAsReviews(data.settings) });
+  prepared ||= await preparePool(loaded, deckId, active);
+  if (!prepared || !active()) return false;
   const now = Date.now(), w20 = personalW20(data.settings);
-  const states = cfg.order === 'weak' ? await db.getAllCached('cardStates') : [];
-  const statesById = new Map(states.map(st => [st.cardId, st]));
+  const states = cfg.order === 'weak' ? await db.getAllCached('cardStates', { shared: true }) : [];
+  if (!active()) return false;
+  const statesById = new Map();
+  for (const state of states) statesById.set(state.cardId, state);
   const stateOf = c => statesById.get(c.id);
-  const { questions } = buildTest(prepared?.cards || poolFor(loaded, deckId), cfg, {
+  const { questions } = buildTest(prepared.cards, cfg, {
     prepared, recent: recentMisses(store.loadSaved(), deckId),
     recallOf: c => { const st = stateOf(c); return st && st.state !== 0 ? recallAt(st, now, w20) : null; },
     lapsesOf: c => stateOf(c)?.lapses || 0
   });
   if (!questions.length) { toast('No questions fit these choices'); return false; }
-  const run = newRun(cfg, questions, deckId, now);
-  saveRun(run, newState(run, now));
+  const started = Date.now();
+  const run = newRun(cfg, questions, deckId, started);
+  if (store.savedRunId() !== expected || (replacing && !store.currentCopy(replacing))) {
+    toast('The saved test changed. Reopen Practice test to continue.');
+    return false;
+  }
+  saveRun(run, newState(run, started));
   if (!store.persistent) toast('This browser blocks storage, so a reload would end this test.', { ms: 5000 });
-  await savePrefs(deckId, cfg);
+  try { await savePrefs(deckId, cfg); }
+  catch { toast('Could not remember these settings for next time.'); }
   if (!stay) navGo(`#/test/${encodeURIComponent(deckId)}`);
   return true;
 }
 
 // The setup sheet for a deck. mock: opened as a mock exam (exam week). onStart: what to do after a test was built, instead of going to it.
 export async function openTestSheet(deckId, { mock = false, onStart = null } = {}) {
+  const route = location.hash;
   const loaded = await load();
+  if (route !== location.hash) return;
   const { data, cards } = loaded;
   const choices = deckChoices(data.decks);
   if (!choices.length) { toast('Add a deck first'); return; }
@@ -71,23 +107,43 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   const history = cleanHistory(data.settings.testHistory);
   const chains = chainMap(data.decks), sizes = new Map();
   for (const c of cards) for (const key of chains.get(c.deckId) || []) sizes.set(key, (sizes.get(key) || 0) + 1);
-  let prepared, lastFilter, lastPool;
+  let prepared, preparedId, lastFilter, lastPool;
   let id = choices.some(d => d.id === deckId) ? deckId : (choices.find(d => sizes.get(d.id) || 0) || choices[0]).id;
   let cfg = cleanCfg(prefs[id]);
   let pool = [], tags = [], perKind = {};
   let customOpen = foldOpen('test-custom');       // what the person chose (saved); a setup that is not the default also shows the fold, without saving that
 
-  const prepare = () => {
+  const prepare = async () => {
     lastFilter = null;
-    pool = poolFor(loaded, id);
-    prepared = prepareTest(pool);
-    tags = tagChoices(pool, Infinity, prepared.groups, true);
+    if (id !== preparedId) {
+      const chosen = id;
+      const form = $('sheet').open ? $('ptForm') : null;
+      let status;
+      if (sizes.get(id) >= 1000) {
+        openSheet(`<h2 id="sheetTitle">${mock ? 'Mock exam' : 'Practice test'}</h2>
+          <p id="ptPreparing" role="status">Preparing ${plural(sizes.get(id), 'card')}…</p>
+          <div class="sheet-actions"><button type="button" class="btn ghost" id="ptStop">Cancel</button></div>`);
+        status = $('ptPreparing');
+        $('ptStop').addEventListener('click', closeSheet);
+        await breathe();
+      }
+      const target = status || form;
+      const active = () => id === chosen && location.hash === route && (!target || (target.isConnected && $('sheet').open));
+      if (!active()) return false;
+      const next = await preparePool(loaded, chosen, active);
+      if (!next || !active()) return false;
+      prepared = next;
+      preparedId = chosen;
+      pool = prepared.cards;
+      tags = tagChoices(pool, Infinity, prepared.groups, true);
+    }
     cfg.tags = cfg.tags.filter(t => prepared.groups.has(t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
     perKind = prepared.counts;
     // An unavailable saved format can fall back to written recall. Choosing
     // a format with generated alternatives always requires an explicit opt-in.
     if (!cfg.kinds.some(k => perKind[k])) cfg.kinds = [...DEFAULT_CFG.kinds];
+    return true;
   };
 
   // Only render a page of matches. Keep the selection in cfg so searching
@@ -112,8 +168,8 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     });
   };
 
-  const draw = () => {
-    prepare();
+  const draw = async () => {
+    if (!(await prepare())) return;
     const saved = inProgress();
     const recent = recentResults(history, id, 4);
     const exam = examInfo(effectiveDeck(data.decks, id));
@@ -127,8 +183,8 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       <form class="sheet-in pt-form" id="ptForm" style="padding:0" novalidate>
         ${mock && exam ? `<p class="note" style="margin:0">${esc(countdown(exam))}</p>` : ''}
         ${saved ? `<div class="pt-resume" role="group" aria-label="Test in progress">
-          <p><b>A test is in progress</b> (${esc(deckPath(data.decks, saved.run.deckId))}, question ${saved.state.i + 1} of ${saved.run.questions.length}). Starting a new one replaces it.</p>
-          <div class="pt-resume-b"><button class="btn primary small" type="button" id="ptResume">Resume</button><button class="btn ghost small" type="button" id="ptDiscard">Discard</button></div></div>` : ''}
+          <p><b>A test is in progress</b> (${esc(deckPath(data.decks, saved.run.deckId))}, ${store.progressLabel(saved)}). Starting a new one replaces it.</p>
+          <div class="pt-resume-b"><button class="btn primary small" type="button" id="ptResume">${saved.state.marking ? 'Resume marking' : 'Resume'}</button><button class="btn ghost small" type="button" id="ptDiscard">Discard</button></div></div>` : ''}
         <label class="field"><span>Deck</span>
           <select id="ptDeck" class="select">${choices.map(d => `<option value="${esc(d.id)}" ${d.id === id ? 'selected' : ''}>${esc(d.label)} (${sizes.get(d.id) || 0})</option>`).join('')}</select></label>
         <fieldset><legend>Questions</legend>
@@ -160,7 +216,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       </form>`);
     showTags();
     refresh();
-    wire();
+    wire(saved);
   };
 
   // What the choices add up to: the note and the Start button.
@@ -218,8 +274,36 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     if (!checked.length) f.querySelectorAll('input[name=kind]').forEach(i => { i.checked = cfg.kinds.includes(i.value) && !i.disabled; });       // at least one stays on
   };
 
-  const wire = () => {
-    $('ptDeck').addEventListener('change', e => { id = e.target.value; cfg = cleanCfg(prefs[id]); draw(); $('ptDeck').focus(); });
+  // Keep the form mounted while asking so Cancel preserves custom inputs and filters.
+  const confirmLoss = (saved, replace, action) => {
+    const form = $('ptForm'), foot = form.closest('dialog').querySelector('.sheet-foot');
+    const opener = document.activeElement;
+    const ask = document.createElement('div');
+    ask.className = 'confirm';
+    ask.setAttribute('role', 'alertdialog');
+    ask.setAttribute('aria-labelledby', 'ptLossTitle');
+    ask.innerHTML = `<p id="ptLossTitle"><b>${replace ? 'Replace' : 'Discard'} your unfinished test?</b>
+      ${esc(deckPath(data.decks, saved.run.deckId))} · ${store.progressLabel(saved)}. Your answers will be lost.</p>
+      <div class="pt-resume-b"><button type="button" class="btn ghost" id="ptKeep">Cancel</button>
+      <button type="button" class="btn primary" id="ptConfirm">${replace ? 'Replace test' : 'Discard test'}</button></div>`;
+    form.before(ask);
+    form.hidden = foot.hidden = true;
+    const restore = () => {
+      ask.remove();
+      form.hidden = foot.hidden = false;
+      opener?.focus();
+    };
+    $('ptKeep').addEventListener('click', restore);
+    $('ptConfirm').addEventListener('click', () => {
+      restore();
+      if (store.currentCopy(saved.state)) action();
+      else { toast('The saved test changed. Check it before continuing.'); draw(); }
+    });
+    $('ptKeep').focus();
+  };
+
+  const wire = saved => {
+    $('ptDeck').addEventListener('change', async e => { id = e.target.value; cfg = cleanCfg(prefs[id]); await draw(); $('ptDeck')?.focus(); });
     for (const [name, field] of [['count', $('ptCount')], ['limit', $('ptMinutes')]]) {
       const radios = [...$('ptForm').querySelectorAll(`input[name=${name}]`)];
       field.addEventListener('input', () => {
@@ -260,20 +344,39 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       saveFold('test-custom', customOpen);
     });
     $('ptCancel').addEventListener('click', closeSheet);
-    $('ptResume')?.addEventListener('click', () => { const s = inProgress(); closeSheet(); if (s) navGo(`#/test/${encodeURIComponent(s.run.deckId)}`); });
-    $('ptDiscard')?.addEventListener('click', () => { clearSaved(); draw(); });
-    $('ptForm').addEventListener('submit', async e => {
+    $('ptResume')?.addEventListener('click', () => {
+      const s = inProgress();
+      if (s?.run.id !== saved.run.id) { draw(); return; }
+      closeSheet();
+      if (onStart) onStart(s.run.deckId);
+      else navGo(`#/test/${encodeURIComponent(s.run.deckId)}`);
+    });
+    $('ptDiscard')?.addEventListener('click', () => {
+      const latest = inProgress();
+      if (latest?.run.id !== saved.run.id) { draw(); return; }
+      confirmLoss(latest, false, () => { clearSaved(); draw(); });
+    });
+    $('ptForm').addEventListener('submit', e => {
       e.preventDefault();
       if ($('ptStart').disabled || !$('ptForm').reportValidity()) return;
       read();
-      $('ptStart').disabled = true;
-      prefs[id] = cfg;
-      const started = await beginTest(id, cfg, { stay: !!onStart, data: loaded, prepared });
-      if (!started) { $('ptStart').disabled = false; return; }
-      closeSheet();
-      onStart?.(id);
+      const latest = inProgress();
+      if (latest?.run.id !== saved?.run.id) { draw(); return; }
+      const start = async () => {
+        const button = $('ptStart');
+        button.disabled = true;
+        prefs[id] = cfg;
+        const started = await beginTest(id, cfg, { stay: !!onStart, data: loaded, prepared, replacing: latest?.state,
+          active: () => button.isConnected && $('sheet').open });
+        if (!started) { button.disabled = false; return; }
+        closeSheet();
+        onStart?.(id);
+      };
+      if (latest && (latest.state.marking || latest.state.answers.some(a => a !== null) || latest.state.flags.some(Boolean))) {
+        confirmLoss(latest, true, start);
+      } else start();
     });
   };
 
-  draw();
+  await draw();
 }

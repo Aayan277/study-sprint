@@ -25,6 +25,24 @@ try {
   });
   await page.reload();
   await page.goto('http://localhost:8123/#/deck/tagged');
+  // Cancel in a browser task during preparation, before the finished form replaces the progress sheet.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const stop = document.querySelector('#ptStop');
+      if (!stop) return;
+      observer.disconnect();
+      setTimeout(() => { window.stoppedDuringSetup = stop.isConnected; stop.click(); }, 0);
+    });
+    observer.observe(document.getElementById('sheet'), { childList: true, subtree: true });
+  });
+  await page.click('#testBtn');
+  await page.waitForFunction(() => window.stoppedDuringSetup !== undefined);
+  assert.equal(await page.evaluate(() => window.stoppedDuringSetup), true);
+  assert.equal(await page.isVisible('#sheet'), false);
+  await page.waitForTimeout(100);
+  assert.equal(await page.isVisible('#ptForm'), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('study-sprint-test-run')), null);
+  console.log('PASS Cancel during large-deck preparation keeps setup closed and starts no test');
   await page.click('#testBtn');
   await page.waitForSelector('#ptFindTag');
   assert.equal(await page.locator('#ptTags [data-tag]').count(), 12);

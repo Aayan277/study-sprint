@@ -40,13 +40,15 @@ function bucket(map, k, value) {
   map.get(k).push(value);
 }
 
-function direction(cards, dir) {
+function* direction(cards, dir) {
   const rows = new Map(), prompts = new Map(), examples = new Map();
   function register(prompt, answer) {
     if (!prompts.has(prompt)) prompts.set(prompt, answer);
     else if (prompts.get(prompt) !== answer) prompts.set(prompt, null);
   }
+  let seen = 0;
   for (const c of cards) {
+    if (++seen % 128 === 0) yield;
     const q = questionFor(c, dir);
     if (!q?.answer?.trim() || !(q.prompt?.trim() || q.image || q.occ || q.sounds?.length)) continue;
     const label = shownOption(q.answer, dir).trim();
@@ -99,9 +101,11 @@ function checkOptions(d, c) {
 
 // Keep deck order and count each card once per folder. A card can belong to
 // several children of the same folder, including on imported Anki decks.
-export function testTags(cards) {
+function* groupTags(cards) {
   const groups = new Map();
+  let seen = 0;
   for (const card of cards) {
+    if (++seen % 128 === 0) yield;
     for (const word of tagWords(card.tags)) {
       const path = normTag(word);
       for (let end = path.indexOf(SEP); ; end = path.indexOf(SEP, end + SEP.length)) {
@@ -116,12 +120,25 @@ export function testTags(cards) {
   return groups;
 }
 
-export function prepareTest(cards) {
+// Shared by the immediate builder and the setup sheet. The latter can yield
+// to touch, paint or cancellation between batches without changing eligibility.
+function finish(steps) {
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+export const testTags = cards => finish(groupTags(cards));
+export const prepareTest = cards => finish(prepareSteps(cards));
+
+export function* prepareSteps(cards) {
   const first = defaultQuestionType(cards);
-  const dirs = [first, first === 'front' ? 'back' : 'front'].map(d => direction(cards, d));
+  const dirs = [];
+  for (const dir of [first, first === 'front' ? 'back' : 'front']) dirs.push(yield* direction(cards, dir));
   const kinds = new Map(), counts = { mc: 0, tf: 0, typing: 0, cloze: 0, self: 0 };
   const front = dirs.find(d => d.dir === 'front');
+  let seen = 0;
   for (const c of cards) {
+    if (++seen % 128 === 0) yield;
     const available = [];
     const row = front.rows.get(c);
     if (row && !row.q.occ && front.prompts.get(row.prompt) !== null) available.push('self');
@@ -140,7 +157,7 @@ export function prepareTest(cards) {
     kinds.set(c, available);
     for (const k of available) counts[k]++;
   }
-  return { cards, dirs, kinds, counts, groups: testTags(cards) };
+  return { cards, dirs, kinds, counts, groups: yield* groupTags(cards) };
 }
 
 // Delay indexing until a multiple choice or true/false question is actually requested.

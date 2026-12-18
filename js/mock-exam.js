@@ -11,7 +11,7 @@ import { dayStart } from './days.js';
 import {
   elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
 } from './mock-exam-logic.js';
-import { canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
+import { checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
 import { loadAll, launchStudy } from './study-data.js';
 import { questionFor, questionAnnouncement, spokenPrompt } from './game.js';
@@ -76,12 +76,26 @@ const keysAttr = k => (singleKeysOn() ? ` aria-keyshortcuts="${k}"` : '');
 const q = () => T.run.questions[T.state.i];
 const total = () => T.run.questions.length;
 const elapsedNow = () => elapsedFor(T.run, T.base + performance.now() - T.since);
+// Charge each slice once, including time before a reload or return to the deck.
+// Away time on a continuous timer belongs to the exam, not to a question.
+function recordTime() {
+  const now = performance.now();
+  T.state.spent[T.state.i] += Math.max(0, Math.round(now) - Math.round(T.qStart));
+  T.qStart = now;
+}
 function persist() {
   if (T.frozen) return;                 // another tab took the test over: this one must not write over it
+  if (!currentCopy(T.state)) {
+    T.frozen = true;
+    if (T.el.isConnected) showTabAsk();
+    return;
+  }
+  recordTime();
   T.state.elapsed = Math.round(elapsedNow());
   T.state.saved = Date.now();
   T.state.owner = T.owner;
-  saveState(T.state);
+  const saved = checkpoint(T.run, T.state);
+  if ($('tSaveWarning')) $('tSaveWarning').hidden = saved;
 }
 
 // ---------- taking the test ----------
@@ -98,6 +112,7 @@ function startTaking() {
       ${timed ? '<span id="tClock" class="t-clock">Time left <b id="tClockV"></b></span>' : ''}
       <button class="link" id="tLeave" type="button">Leave</button>
     </div>
+    <p class="err" id="tSaveWarning" role="alert" hidden>Storage unavailable. Keep this tab open or you may lose answers.</p>
     <div class="t-bar" id="tBar" role="progressbar" aria-label="Test progress" aria-valuemin="0" aria-valuemax="${total()}"><i id="tBarFill"></i></div>
     <div class="end-ask t-ask" id="tAsk" role="alertdialog" aria-labelledby="tAskT" hidden></div>
     <h1 class="sr-only">Practice test: ${esc(deckLabel(run.deckId))}</h1>
@@ -176,6 +191,7 @@ function tickClock() {
 function housekeeping() {
   if (!T) return false;
   if (!T.el.isConnected) { if (!T.submitting && !T.state.done) persist(); stopTest(); return false; }
+  if (T.frozen) return false;
   if (!T.submitting && elapsedNow() - T.state.elapsed >= 950) persist();
   return true;
 }
@@ -185,7 +201,7 @@ const announce = text => { const a = $('tAnnounce'); if (a) a.replaceChildren(Ob
 
 // One question. first: the test just opened or resumed.
 function showQuestion(i, { first = false } = {}) {
-  if (!first) T.state.spent[T.state.i] += Math.round(performance.now() - T.qStart);
+  if (!first) recordTime();
   T.state.i = i;
   T.qStart = performance.now();
   persist();
@@ -391,7 +407,7 @@ function hideAsk() {
 // Leave: the answers stay saved; the test can be resumed from the deck page.
 function askLeave() {
   if (T.submitting) return;
-  showAsk('leave', `<p id="tAskT"><b>Leave test?</b> Your answers are saved. You can carry on from the deck page.</p>
+  showAsk('leave', `<p id="tAskT"><b>Leave test?</b> ${persistent ? 'Resume from Play or the deck page.' : 'Keep this tab open. Reloading may lose answers.'}${T.run.cfg.continuous ? ' The timer keeps running.' : ''}</p>
     <div class="end-ask-b"><button class="btn primary small" id="tAskNo" type="button">Keep testing</button><button class="btn ghost small" id="tAskYes" type="button">Leave test</button></div>`);
   $('tAskNo').addEventListener('click', keepTesting);
   $('tAskYes').addEventListener('click', leave);
@@ -477,9 +493,10 @@ function showTabAsk() {
 // ---------- submitting ----------
 async function submit({ auto = false }) {
   if (!T || T.submitting || T.frozen) return;
+  if (!currentCopy(T.state)) { T.frozen = true; showTabAsk(); return; }
   T.submitting = true;
   clearInterval(T.timer);
-  T.state.spent[T.state.i] += Math.round(performance.now() - T.qStart);
+  recordTime();
   hideAsk();
   closeSheet();
   const { run, state } = T;
@@ -491,8 +508,7 @@ async function submit({ auto = false }) {
   if (run.questions.some((q, i) => q.kind === 'self' && isAnswered(q, state.answers[i]))) {
     state.marking = true;
     state.marks = run.questions.map(() => null);
-    if (!saveState(state)) {
-      saveRun(run, state);
+    if (!checkpoint(run, state)) {
       toast('Storage is full. Keep this page open until marking is complete.');
     }
     return markNext();
@@ -523,16 +539,12 @@ async function markNext() {
   scrollTo(0, 0);
   for (const btn of el.querySelectorAll('[data-mark]')) btn.addEventListener('click', () => {
     if (T?.run !== run || !btn.isConnected) return;
-    if (!canMark(run.id, i)) {
+    if (!currentCopy(state) || !canMark(run.id, i)) {
       toast('Test changed in another tab. Reload to continue.');
       return;
     }
     state.marks[i] = +btn.dataset.mark;
-    if (!saveState(state)) {
-      state.marks[i] = null;
-      toast('Could not save your mark. Free some storage and try again.');
-      return;
-    }
+    if (!checkpoint(run, state)) toast('Keep this tab open until marking is complete.');
     markNext();
   });
 }
@@ -544,12 +556,12 @@ async function finishSubmission() {
   // Counted as reviews: which answers are saved yet (0/1 each), so a reload in the middle of saving carries on where it stopped.
   state.rec = run.cfg.counts ? run.questions.map(() => 0) : null;
   state.hist = false;
-  saveState(state);
+  checkpoint(run, state);
   const history = await getHistory();
   if (T?.run !== run) return;
   const before = (history[run.deckId] || []).at(-1);
   state.prev = before ? before.pct : null;
-  saveState(state);
+  keepState(run, state);
   releaseBack('session');
   setFocusMode(false);
   await drawResults({ fresh: true });
@@ -773,9 +785,14 @@ async function drawResults({ fresh = false } = {}) {
     if (bar) selectGroup(bar.getAttribute('aria-pressed') === 'true' ? null : bar);
   });
   $('tGroupClear').addEventListener('click', () => selectGroup(null));
-  const retrySet = indices => {
-    if (!indices.length) return;
-    const retry = retakeRun({ ...run, questions: retryQuestions(qs, indices, Math.random, score.per) });
+  const currentResult = () => {
+    if (savedRunId() === run.id) return true;
+    toast('This test changed in another tab. Open Play to continue.');
+    return false;
+  };
+  const retrySet = (indices, shuffle = true) => {
+    if (!indices.length || !currentResult()) return;
+    const retry = retakeRun({ ...run, questions: retryQuestions(qs, indices, Math.random, score.per, shuffle) });
     saveRun(retry, newState(retry));
     renderTest(el, retry.deckId);
   };
@@ -783,8 +800,14 @@ async function drawResults({ fresh = false } = {}) {
   $('tRetrySet').addEventListener('click', () => retrySet(visible));
   $('tDrill')?.addEventListener('click', () => { launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
   $('tRepeatMissed')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, null, 'wrong')));
-  $('tRetake').addEventListener('click', () => { const r = retakeRun({ ...run, questions: retryQuestions(qs, qs.map((_, i) => i), Math.random, score.per, false) }); saveRun(r, newState(r)); renderTest(el, r.deckId); });
-  $('tNewSet').addEventListener('click', async () => { $('tNewSet').disabled = true; if (!(await (await import('./mock-exam-sheet.js')).beginTest(run.deckId, run.cfg, { stay: true }))) $('tNewSet').disabled = false; else renderTest(el, run.deckId); });
+  $('tRetake').addEventListener('click', () => retrySet(qs.map((_, i) => i), false));
+  $('tNewSet').addEventListener('click', async e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    const { beginTest } = await import('./mock-exam-sheet.js');
+    if (currentResult() && await beginTest(run.deckId, run.cfg, { stay: true, expected: run.id, active: () => button.isConnected && T?.run === run })) renderTest(el, run.deckId);
+    else button.disabled = false;
+  });
   // (Start builds the test and draws it here: the address does not change, so there is no route change to do it.)
   $('tSetup').addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(run.deckId, { onStart: id => renderTest(el, id) }));
   $('tMoreBtn').addEventListener('click', e => {
@@ -793,7 +816,7 @@ async function drawResults({ fresh = false } = {}) {
     e.currentTarget.setAttribute('aria-expanded', String(open));
     $('tMore').hidden = !open;
   });
-  $('tDone2').addEventListener('click', () => { const id = run.deckId; stopTest(); clearSaved(); navReplace(`#/deck/${encodeURIComponent(id)}`); });
+  $('tDone2').addEventListener('click', () => { const id = run.deckId; stopTest(); if (savedRunId() === run.id) clearSaved(); navReplace(`#/deck/${encodeURIComponent(id)}`); });
   if (fresh) {
     $('tResTitle').focus({ preventScroll: true });
     scrollTo(0, 0);

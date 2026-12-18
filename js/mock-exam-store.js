@@ -17,7 +17,24 @@ const write = (key, value) => { try { localStorage.setItem(key, value); return t
 
 // The saved test { run, state }, or null. A finished one is kept (state.done) until another test starts, so a reload on the results
 // screen shows them again.
-export const loadSaved = (now = Date.now()) => (mem ? { run: mem.run, state: mem.state } : parseRun(read(RUN), read(STATE), now));
+const snapshots = new WeakMap();
+// A memory-only attempt must never shadow another tab's newer test.
+if (typeof window !== 'undefined') window.addEventListener('storage', e => {
+  if (mem && (KEYS.includes(e.key) || e.key === null)) {
+    mem = null;
+    persistent = true;
+  }
+});
+export function loadSaved(now = Date.now()) {
+  if (mem) return { run: mem.run, state: mem.state };
+  const raw = read(STATE);
+  const saved = parseRun(read(RUN), raw, now);
+  if (saved) snapshots.set(saved.state, raw);
+  return saved;
+}
+// Compare the exact last checkpoint without parsing every answer on every keystroke.
+// Storage events may arrive after the user has already typed in a second tab.
+export const currentCopy = state => mem ? mem.state === state : snapshots.get(state) === read(STATE);
 // A test that is still being taken for this deck (not one that is finished).
 export const inProgress = (deckId, now = Date.now()) => { const s = loadSaved(now); return s && !s.state.done && (!deckId || s.run.deckId === deckId) ? s : null; };
 export function saveRun(run, state) {
@@ -38,8 +55,42 @@ export function canMark(id, i) {
 export function savedRunId() {
   try { return mem?.run.id ?? JSON.parse(read(STATE))?.id; } catch { return null; }
 }
-export const saveState = state => { if (mem) { mem.state = state; return true; } return write(STATE, JSON.stringify(state)); };
-export function clearSaved() { mem = null; try { localStorage.removeItem(RUN); localStorage.removeItem(STATE); } catch { /* nothing to clear */ } }
+export function saveState(state) {
+  if (mem) { mem.state = state; return true; }
+  const raw = JSON.stringify(state);
+  if (!write(STATE, raw)) return false;
+  snapshots.set(state, raw);
+  return true;
+}
+export function clearSaved() { mem = null; persistent = true; try { localStorage.removeItem(RUN); localStorage.removeItem(STATE); } catch { /* nothing to clear */ } }
+
+// A quota can be reached *after* setup as answers grow. Keep the current
+// copy available on navigation in this tab, without losing the last good disk copy.
+export function checkpoint(run, state) {
+  if (!saveState(state)) {
+    mem = { run, state };
+    persistent = false;
+  }
+  // A submitted test must not reopen as an unsubmitted attempt after reload.
+  if (!persistent && state.done) {
+    try {
+      if (JSON.parse(read(STATE))?.id === run.id) {
+        localStorage.removeItem(STATE);
+        localStorage.removeItem(RUN);
+      }
+    } catch { /* storage unavailable */ }
+  }
+  return persistent;
+}
+
+export function progressLabel({ run, state }) {
+  if (state.marking) {
+    const left = run.questions.filter((q, i) => q.kind === 'self' && state.answers[i] !== null && state.marks[i] === null).length;
+    return `${left} left to mark`;
+  }
+  const n = run.questions.length;
+  return `question ${state.i + 1} of ${n} · ${state.answers.filter(a => a !== null).length} answered`;
+}
 
 // Last choices for a deck (the default choices when it has none yet).
 export async function prefsFor(deckId) {

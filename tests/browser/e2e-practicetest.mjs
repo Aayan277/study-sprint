@@ -48,7 +48,14 @@ const startFromDeck = async (deckId, tweak) => {
   await page.goto(URL + '#/deck/' + deckId); await page.waitForSelector('#testBtn');
   await page.click('#testBtn'); await page.waitForSelector('#ptForm');
   if (tweak) await tweak();
-  await page.click('#ptStart'); await page.waitForSelector('#tPrompt');
+  const prior = await state();
+  await page.click('#ptStart');
+  if (prior && !prior.done && (prior.answers.some(a => a !== null) || prior.flags.some(Boolean))) {
+    await page.waitForSelector('#ptConfirm');
+    ok((await state()).id === prior.id, 'Start preserves the current attempt until replacement is confirmed');
+    await page.click('#ptConfirm');
+  }
+  await page.waitForSelector('#tPrompt');
 };
 
 // ---------- entry point and setup sheet ----------

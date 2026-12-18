@@ -59,6 +59,13 @@ try {
     await page.reload();
     await page.waitForSelector('#tMarkTitle');
     assert.match(await page.innerText('#tMarkTitle'), /3 left/);
+    await page.goto('http://localhost:8123/#/play');
+    await page.waitForSelector('#playResumeTest');
+    assert.match(await page.textContent('.pt-continue'), /3 left to mark/);
+    await page.click('#playResumeTest');
+    await page.waitForSelector('#tMarkTitle');
+    assert.match(await page.innerText('#tMarkTitle'), /3 left/);
+    assert.equal(await logCount(), 0);
     for (const mark of [1, 0, 0]) await page.click('[data-mark="' + mark + '"]');
     await page.waitForSelector('#tReview');
     assert.equal(await page.textContent('.res-n'), '1.5');
