@@ -1066,14 +1066,14 @@ export async function openAddFromHeader({ refresh = () => {}, deckId = '' } = {}
   openAddCard({ decks, defaultDeck: decks.some(d => d.id === deckId) ? deckId : decks.some(d => d.id === last) ? last : decks[0].id, refresh });
   return true;
 }
-export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill = null }) {
+export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill = null, example = null }) {
   if (!decks.length) { toast('Make a deck first'); return; }
   const target = deckId || defaultDeck || decks[0].id;
   // A deck with subdecks asks which one (starting with the deck itself).
   const choices = deckChoices(decks, deckId ? subtreeIds(decks, deckId) : null);
   const kind = prefill ? 'basic' : lastKind();
   const modern = document.documentElement.dataset.ui === 'modern';      // Modern: "Save & add another" (the way Add always worked) and "Save card" (adds, then closes)
-  const addParts = basicParts('ac', { frontPh: 'e.g. Mitosis', backPh: 'e.g. Division into two identical cells' });
+  const addParts = basicParts('ac', example ? { frontPh: `e.g. ${example.front}`, backPh: `e.g. ${example.back}` } : { frontPh: 'e.g. Mitosis', backPh: 'e.g. Division into two identical cells' });
   openSheet(`
     <h2 id="sheetTitle">${prefill ? 'Add a comparison card' : 'Add a card'}</h2>
     <form id="acForm" class="sheet-in ac-form" style="padding:0">
@@ -1084,7 +1084,7 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
         <div id="acCloze" ${kind === 'cloze' ? '' : 'hidden'}>${clozeFields('ac')}</div>
         ${occlusionFields('ac', null, '', { hidden: kind !== 'occlusion' })}
       </div>
-      <label class="field"><span>Tags</span><input id="acTags" autocomplete="off" placeholder="e.g. renal cardio"></label>
+      <label class="field"><span>Tags</span><input id="acTags" autocomplete="off" placeholder="e.g. ${esc(example?.tags || 'renal cardio')}"></label>
       ${moreOptionsHTML('ac', `<div id="acMoreBasic" ${kind !== 'basic' ? 'hidden' : ''}>${addParts.chips}${addParts.hook}${reverseSwitchHTML('ac')}</div>
       ${typeInFieldHTML('ac', { deckDefault: !!effectiveDeck(decks, target)?.typeAnswers })}`)}
       <p class="err" id="acErr" role="alert" hidden></p>

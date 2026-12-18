@@ -1868,6 +1868,12 @@ body.welcome.focus main{padding-bottom:calc(16px + env(safe-area-inset-bottom,0p
 .wl-points b{color:var(--text)}
 .wl-foot{margin:0;text-align:center;font-size:var(--fs-sm);color:var(--text-2)}
 .wl-foot a{color:var(--accent-text)}
+.wl-goals{display:grid;gap:10px;font-weight:550}
+.wl-goals .tchip{min-height:44px;justify-content:center;flex:1 0 auto}
+.wl-goals .tchip[aria-pressed="true"]{padding-inline:12px;text-decoration:underline;text-underline-offset:4px}
+.wl-goals .tchip[aria-pressed="true"]::after{content:none}
+.wl-deck-title{overflow-wrap:anywhere}
+.wl-opts a.wl-opt{text-decoration:none}
 .wl-opts{display:grid;gap:var(--s-3)}
 .wl-opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--s-3);align-items:center;text-align:left;padding:var(--s-4);background:var(--surface-1);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-md);cursor:pointer;box-shadow:var(--e-1)}
 @media (hover:hover) and (pointer:fine){.wl-opt:hover:not(:disabled){border-color:var(--accent-line);background:var(--surface-2)}}

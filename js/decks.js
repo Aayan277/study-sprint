@@ -689,8 +689,10 @@ function readStudyOptions() {
 const audioGroup = rows => document.documentElement.dataset.ui === 'modern'
   ? `<div class="deck-group" role="group" aria-labelledby="deckAudioH"><h3 class="deck-group-h" id="deckAudioH">Sound and answers</h3>${rows}</div>` : rows;
 
-export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
+export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal = '', nameExample = 'Cell Biology' } = {}) {
   const isNew = !deck;
+  const language = isNew && welcomeGoal === 'language';
+  const academic = !isNew || !welcomeGoal || welcomeGoal === 'school';
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
   const parentNow = isNew ? parentId : deck.parentId || '';
   let color = deck?.color || decks.find(d => d.id === parentNow)?.color || DECK_COLORS[Math.floor(Math.random() * DECK_COLORS.length)];
@@ -703,12 +705,15 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     <h2 id="sheetTitle">${isNew ? 'New deck' : 'Edit deck'}</h2>
     <form id="deckForm" class="sheet-in" style="padding:0" novalidate>
       <label class="field"><span>Name</span>
-        <input id="deckName" maxlength="80" required placeholder="e.g. Cell Biology" value="${esc(deck?.name || '')}" aria-describedby="deckErr"></label>
+        <input id="deckName" maxlength="80" required placeholder="e.g. ${esc(nameExample)}" value="${esc(deck?.name || '')}" aria-describedby="deckErr"></label>
       <p class="err" id="deckErr" role="alert" hidden></p>
-      <label class="field"><span>Course code <span class="opt-tag">(optional)</span></span>
+      ${language ? `<label class="field"><span>Read aloud in</span>
+        <select id="deckTts" class="select">${SPEECH_LANGS.map(([code, name]) => `<option value="${code}">${esc(name)}</option>`).join('')}</select></label>
+        <label class="adv-row switch-row"><span>Type the answers</span><input id="deckTypeIn" type="checkbox" class="switch"></label>` : ''}
+      ${academic ? `<label class="field"><span>Course code <span class="opt-tag">(optional)</span></span>
         <input id="deckCourse" maxlength="20" placeholder="e.g. BIOL 201" value="${esc(deck?.course || '')}" autocapitalize="characters"></label>
       <label class="field"><span>Exam date <span class="opt-tag">(optional)</span></span>
-        <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>
+        <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>` : ''}
       ${places.length ? `<label class="field"><span>Inside</span>
         <select id="deckParent" class="select"><option value="">Nothing (a top-level deck)</option>${places.map(c => `<option value="${esc(c.id)}" ${c.id === parentNow ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : '<input type="hidden" id="deckParent" value="">'}
       <div class="field"><span id="colorLabel">Color</span>
@@ -751,10 +756,10 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     for (const f of ['deckName', 'deckExam', 'deckLs', 'deckRs', 'deckMax']) if ($(f)) clearFieldError($(f), $('deckErr'));
     if (!name) { showFieldError($('deckName'), $('deckErr'), 'Give the deck a name.'); return; }
     // A date that was already saved is left alone; a new one is checked (blank clears it).
-    const newExam = $('deckExam').value;
+    const newExam = $('deckExam')?.value || '';
     const examProblem = newExam !== (deck?.examDate || '') ? examDateError(newExam) : '';
     if (examProblem) { showFieldError($('deckExam'), $('deckErr'), examProblem); return; }
-    const course = $('deckCourse').value.trim();
+    const course = $('deckCourse')?.value.trim() || '';
     const parentId = $('deckParent').value;
     // Read aloud automatically: a subdeck only stores it when it differs from the deck it's inside.
     const auto = !!$('deckTtsAuto')?.checked;
@@ -775,7 +780,9 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     if (saving) return;                // a double-click or a second Enter: the first save is already running
     saving = true;
     const saved = isNew
-      ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...($('deckExam').value ? { examDate: $('deckExam').value } : {}) }
+      ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...(newExam ? { examDate: newExam } : {}),
+          ...(language && $('deckTts').value ? { ttsLang: $('deckTts').value } : {}),
+          ...(language && typeAnswers !== null ? { typeAnswers } : {}) }
       : { ...deck, name, course, color, parentId, newPerDay, reviewPerDay: options.reviewPerDay, options: options.options,
         examDate: $('deckExam')?.value || null, ttsLang: $('deckTts')?.value || '', ttsAuto, soundAuto, typeAnswers };
     // A new exam date (its own, or from the deck it's moved into) brings forward the cards scheduled after it: see
@@ -783,7 +790,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     let moved;
     try { ({ moved } = await commitDeck(saved, decks, { isNew })); } catch (err) { saving = false; throw err; }
     closeSheet();
-    toast(isNew ? `Created “${name}”` : moved ? `Deck saved. ${plural(moved, 'card')} brought forward to before the exam` : 'Deck saved');
+    if (!welcomeGoal) toast(isNew ? `Created “${name}”` : moved ? `Deck saved. ${plural(moved, 'card')} brought forward to before the exam` : 'Deck saved');
     onDone(saved);
   });
 
