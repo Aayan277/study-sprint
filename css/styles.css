@@ -3536,3 +3536,8 @@ main h2[tabindex="-1"]{outline:none}
 .sprint-choices{display:grid;gap:12px}
 .sprint-choices .sprint-choice{width:100%;justify-content:space-between;min-height:56px;gap:12px;flex-wrap:wrap;padding:12px 16px}
 .sprint-choice span{color:var(--text-2);font-weight:500}
+
+.hard-views{margin-bottom:var(--s-3)}
+.hard-views .tchip{min-height:44px}
+#hardContent.hard-improving .hard-list .n{color:var(--good)}
+#hardContent.hard-improving .hard-list .n::before{background:var(--good)}

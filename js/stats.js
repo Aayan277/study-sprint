@@ -16,7 +16,7 @@ import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { isOcclusion, occLabel } from './occlusion.js';
 import { imgHTML } from './media.js';
 import { isHidden } from './browse-logic.js';
-import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, RET_MIN_N, YOUNG_DAYS } from './stats-calc.js';
+import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, RET_MIN_N, YOUNG_DAYS } from './stats-calc.js';
 import { formatInterval } from './queue.js';
 import { plainText, mathHTML } from './format.js';
 import { normaliseLayout, visibleOrder, pairRows, widths, cardInfo } from './stats-layout.js';
@@ -315,7 +315,7 @@ export async function renderStats(el) {
     perDay: () => reviewsPerDay(recent, now, days),
     forecast: () => dueForecast(cardStates, now),
     hardest: () => hardestCards(cards, statesById, recent, now, 10, days),
-    reviewable: () => D.hardest.filter(h => !isHidden(h.card, now)),       // "Review these" skips suspended and buried cards
+    patterns: () => recallPatterns(cards.filter(c => !isHidden(c, now)), recent, now, days),
     leechCount: () => cards.filter(c => (c.tags || []).includes('leech')).length,
     totalDays: () => D.perDay.reduce((n, d) => n + d.total, 0),
     // The whole past year, with empty squares before the first study day. wireCalendar swaps in the short version (from the first study
@@ -392,6 +392,34 @@ export async function renderStats(el) {
 
   // The cards, each drawn only when it is shown (Customise Stats: js/stats-layout.js). Their order and widths come from the
   // saved layout; the markup of each card is unchanged.
+  // Keep the existing lifetime ranking as the default. All views use
+  // the same card previews and the same cap on the size of a drill.
+  let hardView = 'all';
+  const hardRows = () => hardView === 'all' ? D.hardest : D.patterns[hardView].slice(0, 10);
+  const drillIds = () => hardRows().filter(h => !isHidden(h.card, now)).map(h => h.card.id);
+  const hardDetail = h => {
+    if (hardView === 'all') return `${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in ${days} days` : ''}`;
+    if (hardView === 'improving') return `Missed on ${h.missed} days · recalled on the last ${h.sinceMiss} study days`;
+    const last = h.sinceMiss ? 'recalled last time' : `last miss ${shortDate(dayStart(h.lastMiss))}`;
+    return `Missed on ${h.missed} of ${h.attempts} review days · ${last}`;
+  };
+  const hardContent = () => {
+    const rows = hardRows();
+    if (!rows.length) return '<p class="muted">No hard cards yet.</p>';
+    return `<ol class="hard-list" id="hardList">${rows.map((h, i) => `
+      <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${hardRow(h.card)}
+        <div class="n">${hardDetail(h)}</div></li>`).join('')}</ol>
+      ${rows.length > HARD_SHOWN ? `<button class="btn ghost small hard-all" type="button" id="hardAll" aria-expanded="false" aria-controls="hardList">Show all ${rows.length}</button>` : ''}`;
+  };
+  const hardViews = () => {
+    const { repeat, improving } = D.patterns;
+    if (!repeat.length && !improving.length) return '';
+    const view = (key, label) => `<button type="button" class="tchip" data-pattern="${key}" aria-pressed="${key === hardView}">${label}</button>`;
+    return `<div class="chips hard-views" role="group" aria-label="Card history">
+      ${view('all', 'Overall')}
+      ${repeat.length ? view('repeat', 'Repeat misses') : ''}
+      ${improving.length ? view('improving', 'Improving') : ''}</div>`;
+  };
   const parts = {
     streak: () => `
       <div class="card pc-streak">
@@ -443,12 +471,9 @@ export async function renderStats(el) {
     hardest: () => `
     <section class="card section stats-hardest" aria-labelledby="hardTitle">
       <div class="mhead"><h2 id="hardTitle">Hardest cards</h2>
-        ${D.reviewable.length ? '<button class="btn ghost small" type="button" id="drillBtn">Review these</button>' : ''}</div>
-      ${D.hardest.length ? `<ol class="hard-list" id="hardList">${D.hardest.map((h, i) => `
-        <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${hardRow(h.card)}
-          <div class="n">${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in ${days} days` : ''}</div></li>`).join('')}</ol>
-        ${D.hardest.length > HARD_SHOWN ? `<button class="btn ghost small hard-all" type="button" id="hardAll" aria-expanded="false" aria-controls="hardList">Show all ${D.hardest.length}</button>` : ''}`
-      : '<p class="muted">No hard cards yet.</p>'}
+        <button class="btn ghost small" type="button" id="drillBtn" ${drillIds().length ? '' : 'hidden'}>Review these</button></div>
+      ${hardViews()}
+      <div id="hardContent">${hardContent()}</div>
       ${D.leechCount ? `<p class="hard-fix"><a class="link" href="#/browse/leech" id="leechFix">${plural(D.leechCount, 'card')} to fix</a></p>` : ''}
     </section>`,
     buttons: () => `
@@ -613,13 +638,25 @@ export async function renderStats(el) {
   q('planRest')?.addEventListener('click', async () => {
     (await import('./streak-sheet.js')).openStreakSheet({ onChange: () => renderStats(el), returnFocus: 'planRest' });
   });
-  q('hardAll')?.addEventListener('click', e => {
-    const open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+  el.querySelectorAll('[data-pattern]').forEach(button => button.addEventListener('click', () => {
+    hardView = button.dataset.pattern;
+    el.querySelectorAll('[data-pattern]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    const panel = q('hardContent');
+    panel.classList.toggle('hard-improving', hardView === 'improving');
+    panel.innerHTML = hardContent();
+    const count = drillIds().length;
+    q('drillBtn').hidden = hardView === 'improving' || !count;
+    q('drillBtn').textContent = hardView === 'repeat' ? `Review ${count}` : 'Review these';
+  }));
+  q('hardContent')?.addEventListener('click', e => {
+    const button = e.target.closest('#hardAll');
+    if (!button) return;
+    const open = button.getAttribute('aria-expanded') !== 'true';
     el.querySelectorAll('#hardList [data-more]').forEach(li => { li.hidden = !open; });
-    e.currentTarget.setAttribute('aria-expanded', String(open));
-    e.currentTarget.textContent = open ? 'Show fewer' : `Show all ${D.hardest.length}`;
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? 'Show fewer' : `Show all ${hardRows().length}`;
   });
-  q('drillBtn')?.addEventListener('click', async () => (await import('./today.js')).startStudy({ kind: 'ids', cardIds: D.reviewable.map(h => h.card.id) }));
+  q('drillBtn')?.addEventListener('click', () => startStudy({ kind: 'ids', cardIds: drillIds() }));
 
   // Mastery grid: tap a card to see its details and recent answers.
   const showDetail = async () => {

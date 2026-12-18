@@ -200,6 +200,7 @@ export const SECTIONS = [
         <li><b>Young</b> cards have an estimated memory stability under 21 days in the Mastery grid. <b>Mature</b> cards have at least 21 days of estimated stability. In Retention vs target, these groups use the actual gap between reviews instead.</li>
         <li><b>Retention</b> is how often you remembered a card when it came due during the selected period (30 days in Original). Modern shows counts alone for fewer than 30 qualifying reviews in a group. It counts flipping, typing and Anki answers, not multiple choice, because you can guess that.</li>
         <li><b>Retention vs target</b>: the dot is how often you remembered, the line is your Target retention, for young and for mature cards.</li>
+        <li><b>Hardest cards</b> ranks up to ten cards by lifetime lapses, then recent misses. Repeat misses shows cards you missed on at least two different days in the selected period. Improving shows cards you then recalled on at least two later review days in a row. Both use the first recall review of each study day and skip buried and suspended cards. The Review button starts a normal review of up to ten listed cards, including those under Show all.</li>
         <li><b>Difficulty</b> is the scheduler’s estimate for each studied card, from 1 (easy) to 10 (hard).</li>
         <li><b>Answer buttons</b> shows how you answered in the last 30 days. Mostly Good is normal. Lots of Again on reviews means cards are coming back too late: try a higher Target retention in Settings.</li>
       </ul>` },
