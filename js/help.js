@@ -38,7 +38,7 @@ export const SECTIONS = [
     { id: 'catch-up', q: 'What does Pause new cards until caught up do?', a: `
       <p>While the catch-up plan runs, no new cards start, so the overdue ones come first. Decks with an exam still get their new cards. Most overdue cards come first, on top of your usual reviews, and cards for an exam are never held back.</p>` },
     { id: 'custom-study', q: 'What can I do in Today → Options and Custom study?', a: `
-      <p><b>Options</b> on Today picks which decks you study (each chip shows what’s due · new), how you answer (flip or type), and opens <b>Custom study…</b>. Custom study is for extra work beyond today’s cards:</p>
+      <p><b>Options</b> on Today picks which decks you study (each chip shows what’s due · new), how you answer (flip or type), and opens <b>Custom study…</b>. Choose <b>Study sprint</b> for 5, 10 or 20 minutes of today’s cards. The estimate uses your recent pace and allows time for learning steps. Due cards take priority over new ones and Shuffle is paused. Time away counts. Finish the card you’re on, then stop or keep going in normal Review. Custom study is for extra work beyond today’s cards:</p>
       <ul>
         <li><b>More new cards today</b>: raise today’s new-card limit with the + and − buttons, then <b>Add</b>.</li>
         <li><b>Postpone reviews</b>: push chosen reviews to later.</li>

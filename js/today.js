@@ -12,7 +12,7 @@ import { dayStart } from './days.js';
 import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday } from './study-data.js';
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
-import { extraNewToday, NEW } from './queue.js';
+import { buildQueue, cleanLearnOrder, extraNewToday, NEW } from './queue.js';
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
 import { dueForecast } from './stats-calc.js';
@@ -39,7 +39,7 @@ export async function startStudy(spec = {}) {
   const r = live.resume;
   const going = r && r.day === dayStart() && r.version === db.scheduleVersion() ? r : null;
   if (!going) return launchStudy(spec);
-  if (going.scope === scopeKey(spec.deckIds, spec.kind, spec.days, spec.cardIds, spec.subset)) { navGo(`#/review${going.deckId ? '/' + encodeURIComponent(going.deckId) : ''}`); return; }
+  if (going.scope === scopeKey(spec.deckIds, spec.kind, spec.days, spec.cardIds, spec.subset, spec.minutes)) { navGo(`#/review${going.deckId ? '/' + encodeURIComponent(going.deckId) : ''}`); return; }
   openSheet(`
     <h2 id="sheetTitle">Start over?</h2>
     <p>You have a session in progress (${plural(going.left, 'card')} left). Starting a new one replaces it: your answers so far are saved, but you'll lose this session's undo.</p>
@@ -444,6 +444,39 @@ export async function renderToday(el) {
     el.querySelectorAll('[data-mock]').forEach(b => b.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(b.dataset.mock, { mock: true })));
   };
 
+  // A time budget applies to this launch only. Use Today's existing history
+  // and caps for the preview. Review rebuilds the eligible queue on launch.
+  const openSprint = async event => {
+    const opener = event.currentTarget;
+    const planner = await import('./sprint.js').catch(() => null);
+    if (!opener.isConnected || !$('sheet').open) return;
+    if (!planner) { toast('Could not open study sprints. Check your connection and try again.'); return; }
+    const { SPRINT_MINUTES, startSprint, sprintEstimate } = planner;
+    const now = Date.now();
+    const { cards } = countFor(data, chosen.length ? chosen : allIds);
+    const built = buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft,
+      data.exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
+    const session = startSprint({ ...built, data, minutes: 20, now });
+    const available = Math.ceil((session.sprint.endsAt - now) / 60000);
+    const waiting = !session.queue.length && session.waiting[0]?.due > now;
+    const offers = waiting ? [] : SPRINT_MINUTES.map(minutes => {
+      const endsAt = Math.min(session.sprint.endsAt, now + minutes * 60000);
+      const estimate = sprintEstimate({ ...session, sprint: { ...session.sprint, endsAt } }, now);
+      return `<button type="button" class="btn ghost sprint-choice" data-minutes="${minutes}" ${estimate.cards ? '' : 'disabled'}>
+        <b>${minutes} min</b><span>${estimate.cards ? 'About ' + plural(estimate.cards, 'card') : 'No cards fit'}</span></button>`;
+    });
+    openSheet(`<h2 id="sheetTitle">Start a study sprint</h2>
+      ${available < 20 ? `<p role="status">The study day ends at 4 am. Up to ${plural(available, 'minute')} left.</p>` : ''}
+      ${waiting ? `<p role="status">Next learning step in ${plural(Math.ceil((session.waiting[0].due - now) / 60000), 'minute')}.</p>`
+        : `<div class="sprint-choices">${offers.join('')}</div>`}
+      <div class="sheet-actions"><button type="button" id="sprintBack" class="btn ghost">Back</button></div>`);
+    $('sprintBack').addEventListener('click', () => { openOptions(); $('sprintBtn').focus(); });
+    for (const b of $('sheet').querySelectorAll('[data-minutes]')) b.addEventListener('click', () => {
+      closeSheet();
+      launch({ deckIds: chosen, minutes: Number(b.dataset.minutes) });
+    });
+  };
+
   // ----- Options (a sheet): decks, answer by, custom study -----
   const openOptions = (focusSel) => {
     const first = !$('sheet').open;
@@ -469,6 +502,7 @@ export async function renderToday(el) {
           <button type="button" class="tchip" data-typing="1" aria-pressed="${typing}">Typing the answer</button>
         </div>
       </section>
+      <button type="button" id="sprintBtn" class="btn ghost wide">${icon('clock')} Study sprint</button>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="customBtn">Custom study…</button>
         <button class="btn primary" type="button" id="optDone">Done</button>
@@ -488,6 +522,8 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       openOptions(`[data-typing="${b.dataset.typing}"]`);
     }));
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+    $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
     if (focusSel) sheet.querySelector(focusSel)?.focus();
@@ -520,6 +556,7 @@ export async function renderToday(el) {
           </div>
         </div>
         <div class="so-rule" role="separator"></div>
+        <button type="button" class="so-row" id="sprintBtn">Study sprint ${icon('chevron')}</button>
         <button type="button" class="so-row" id="customBtn">Custom study ${icon('chevron')}</button>
       </div>
       <div class="sheet-actions"><button class="btn primary" type="button" id="optDone">Done</button></div>`);
@@ -554,6 +591,7 @@ export async function renderToday(el) {
       const it = shown[i]; if (!it) return;
       chosen = !it.id ? [] : chosen.includes(it.id) ? chosen.filter(x => x !== it.id) : [...chosen, it.id];
       pick(); act = i;
+      $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
       list.querySelectorAll('[role=option]').forEach((li, k) => li.setAttribute('aria-selected', isOn(shown[k])));
       drawTrigger();
     };
@@ -586,6 +624,8 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       sheet.querySelectorAll('[data-typing]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     }));
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+    $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
   };

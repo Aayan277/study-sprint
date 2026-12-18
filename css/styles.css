@@ -3531,3 +3531,8 @@ main h2[tabindex="-1"]{outline:none}
 #ptForm .t-search{margin-bottom:8px}
 #ptTags{max-height:clamp(140px,24vh,260px);overflow:auto;padding:4px}
 #ptTags .tchip{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:start}
+
+/* The duration buttons start a single timed review. */
+.sprint-choices{display:grid;gap:12px}
+.sprint-choices .sprint-choice{width:100%;justify-content:space-between;min-height:56px;gap:12px;flex-wrap:wrap;padding:12px 16px}
+.sprint-choice span{color:var(--text-2);font-weight:500}
