@@ -5,7 +5,7 @@
 // Every storage call is wrapped: private windows and blocked storage must not break the test (it just can't be resumed).
 
 import * as db from './db.js';
-import { parseRun, cleanPrefs, cleanHistory, cleanCfg, addResult } from './mock-exam-logic.js';
+import { recentMisses, parseRun, cleanPrefs, cleanHistory, cleanCfg, addResult } from './mock-exam-logic.js';
 
 const RUN = 'study-sprint-test-run', STATE = 'study-sprint-test-state';
 export const KEYS = [RUN, STATE];     // for the "storage" event: another tab changed the test
@@ -90,6 +90,25 @@ export function progressLabel({ run, state }) {
   }
   const n = run.questions.length;
   return `question ${state.i + 1} of ${n} · ${state.answers.filter(a => a !== null).length} answered`;
+}
+
+// Keep only card IDs and error weights after Done. Never add typed
+// answers to history, backups or synced data.
+let lastTest;
+function signals(run, state, score) {
+  const recent = recentMisses({ run, state }, run.deckId, score);
+  const justAnswered = new Set(run.questions.map(q => q.cardId).filter(id => !recent.has(id)));
+  return { recent, justAnswered };
+}
+export function rememberTest(run, state, score) {
+  lastTest = { id: run.id, deckId: run.deckId, data: signals(run, state, score) };
+}
+export function adaptiveSignals(deckId) {
+  const saved = loadSaved();
+  if (saved?.state.done && saved.run.deckId === deckId && saved.run.id !== lastTest?.id) {
+    return signals(saved.run, saved.state);
+  }
+  return lastTest?.deckId === deckId ? lastTest.data : {};
 }
 
 // Last choices for a deck (the default choices when it has none yet).

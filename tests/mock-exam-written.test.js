@@ -42,3 +42,43 @@ test('spelling feedback distinguishes accepted answers, typos and other terms on
   assert.equal(ambiguous.per[0].ok, false);
   assert.ok(scoreRun([typed('lactose', ['lactase']), qs[1]], ['lactase']).per[0].ok);
 });
+
+test('kana readings preserve sound, length, small kana and voicing', () => {
+  for (const [a, b] of [['コーヒー', 'こーひー'], ['とうきょう', 'トウキョウ'], ['ぎんこう', 'ｷﾞﾝｺｳ']]) {
+    assert.equal(gradeAnswer(typed(a), b), true, a);
+    assert.equal(gradeAnswer(typed(b), a), true, b);
+  }
+  for (const value of ['トウキヨウ', 'トウギョウ', 'トウキョ']) assert.equal(gradeAnswer(typed('とうきょう'), value), false);
+});
+
+test('English contractions and swaps get credit without losing meaning', () => {
+  for (const [expected, input] of [["can't swim", 'cannot swim'], ['does not move', 'doesn’t move'], ["won't work", 'will not work']]) {
+    const [row] = scoreRun([typed(expected)], [input]).per;
+    assert.ok(row.ok && !row.typo, input);
+  }
+  assert.equal(scoreRun([typed('planet')], ['plnaet']).per[0].typo, true);
+  assert.equal(scoreRun([typed('planet'), typed('plnaet')], ['plnaet']).per[0].ok, false);
+  for (const [expected, wrong] of [['can move', "can't move"], ['does not move', 'does now move'],
+    ['aerobic respiration', 'anaerobic respiration'], ['intracellular', 'intercellular'],
+    ['hypoglycemia', 'hyperglycemia'], ['increasing', 'decreasing'], ['without oxygen', 'with oxygen']]) {
+    assert.equal(gradeAnswer(typed(expected), wrong), false, wrong);
+  }
+});
+
+test('numeric formatting tolerates leading decimals but keeps operators and unit case', () => {
+  assert.ok(gradeAnswer(typed('0.50 mg'), '.5mg'));
+  assert.ok(gradeAnswer(typed('-.5'), '−0.50'));
+  for (const [expected, input] of [['mW', 'MW'], ['x*y', 'xy'], ['x ≠ y', 'x = y'], ['√x', 'x']]) {
+    assert.equal(gradeAnswer(typed(expected), input), false);
+  }
+});
+
+test('regional spellings count as equivalent while exponents keep their sign and base', () => {
+  const score = scoreRun([typed('behaviour'), typed('aluminium'), typed('haemoglobin')], ['behavior', 'aluminum', 'hemoglobin']);
+  assert.equal(score.correct, 3);
+  assert.ok(score.per.every(x => !x.typo));
+  assert.ok(gradeAnswer(typed('5 m²'), '5m^2'));
+  assert.ok(gradeAnswer(typed('10⁻³'), '10^-3'));
+  assert.equal(gradeAnswer(typed('10⁻³'), '10^3'), false);
+  assert.equal(gradeAnswer(typed('x/y'), 'y'), false);
+});

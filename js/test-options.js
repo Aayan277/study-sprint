@@ -101,7 +101,7 @@ function checkOptions(d, c) {
 
 // Keep deck order and count each card once per folder. A card can belong to
 // several children of the same folder, including on imported Anki decks.
-function* groupTags(cards) {
+export function* groupTags(cards) {
   const groups = new Map();
   let seen = 0;
   for (const card of cards) {
@@ -130,7 +130,7 @@ function finish(steps) {
 export const testTags = cards => finish(groupTags(cards));
 export const prepareTest = cards => finish(prepareSteps(cards));
 
-export function* prepareSteps(cards) {
+export function* prepareSteps(cards, groups = null) {
   const first = defaultQuestionType(cards);
   const dirs = [];
   for (const dir of [first, first === 'front' ? 'back' : 'front']) dirs.push(yield* direction(cards, dir));
@@ -157,7 +157,25 @@ export function* prepareSteps(cards) {
     kinds.set(c, available);
     for (const k of available) counts[k]++;
   }
-  return { cards, dirs, kinds, counts, groups: yield* groupTags(cards) };
+  return { cards, dirs, kinds, counts, groups: groups ?? (yield* groupTags(cards)) };
+}
+
+// A byte per card is enough for the setup sheet. The large direction
+// indexes stay off the main thread for written tests.
+const formats = ['self', 'typing', 'cloze', 'mc', 'tf'];
+export function packKinds({ cards, kinds }) {
+  return Uint8Array.from(cards, card => kinds.get(card).reduce((n, k) => n | (1 << formats.indexOf(k)), 0));
+}
+
+export function unpackKinds(cards, bytes, groups) {
+  const sets = Array.from({ length: 32 }, (_, mask) => formats.filter((_, i) => mask & (1 << i)));
+  const kinds = new Map(), counts = Object.fromEntries(formats.map(k => [k, 0]));
+  for (let i = 0; i < cards.length; i++) {
+    const list = sets[bytes[i]];
+    kinds.set(cards[i], list);
+    for (const k of list) counts[k]++;
+  }
+  return { cards, kinds, counts, groups };
 }
 
 // Delay indexing until a multiple choice or true/false question is actually requested.

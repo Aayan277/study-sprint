@@ -11,7 +11,7 @@ import { dayStart } from './days.js';
 import {
   elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
 } from './mock-exam-logic.js';
-import { checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
+import { rememberTest, checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
 import { loadAll, launchStudy } from './study-data.js';
 import { questionFor, questionAnnouncement, spokenPrompt } from './game.js';
@@ -647,6 +647,7 @@ async function saveAnswers(run, state) {
 async function drawResults({ fresh = false } = {}) {
   const { el, run, state, decks } = T;
   const qs = run.questions, score = scoreRun(qs, state.answers, state.marks);
+  rememberTest(run, state, score);
   const tags = byTag(qs, score.per), subdecks = byDeck(qs, score.per);
   const deckName = deckLabel(run.deckId);
   const times = state.spent.filter((ms, i) => score.per[i].answered && ms > 0);

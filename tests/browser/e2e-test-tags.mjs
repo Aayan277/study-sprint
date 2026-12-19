@@ -43,8 +43,56 @@ try {
   assert.equal(await page.isVisible('#ptForm'), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('study-sprint-test-run')), null);
   console.log('PASS Cancel during large-deck preparation keeps setup closed and starts no test');
+  await page.evaluate(() => {
+    window.eligibilityReplies = 0;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (data, ...args) {
+      if (data === null) this.addEventListener('message', e => {
+        if (e.data instanceof Uint8Array && e.data.length === 10000) window.eligibilityReplies++;
+      }, { once: true });
+      return send.call(this, data, ...args);
+    };
+    const start = performance.now();
+    let last = start, longest = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 8);
+    window.measureSetup = () => {
+      clearInterval(timer);
+      return { elapsed: Math.round(performance.now() - start), longest: Math.round(Math.max(longest, performance.now() - last)) };
+    };
+  });
   await page.click('#testBtn');
   await page.waitForSelector('#ptFindTag');
+  console.log('Setup timing (ms)', await page.evaluate(() => window.measureSetup()));
+  assert.equal(await page.evaluate(() => window.eligibilityReplies), 1);
+  await page.click('#ptCancel');
+  const reopen = await page.evaluate(() => performance.now());
+  await page.click('#testBtn');
+  await page.waitForSelector('#ptFindTag');
+  console.log('Reopened (ms)', Math.round(await page.evaluate(() => performance.now()) - reopen));
+  assert.equal(await page.evaluate(() => window.eligibilityReplies), 1);
+  console.log('PASS Large deck uses a background worker once and reuses unchanged eligibility');
+  // Edit a current card without changing the deck size, then force the
+  // fallback. Cached questions must not survive the database update.
+  await page.click('#ptCancel');
+  await page.evaluate(async () => {
+    const db = await import('./js/db.js');
+    const cards = await db.getAllCached('cards');
+    const card = cards.find(c => c.id === 'term9999');
+    await db.saveCards([{ ...card, front: 'Updated prompt' }]);
+    window.Worker = class {
+      constructor() {
+        window.workerBlocked = true;
+        throw new Error('Worker unavailable');
+      }
+    };
+  });
+  await page.click('#testBtn');
+  await page.waitForSelector('#ptFindTag');
+  assert.equal(await page.evaluate(() => window.workerBlocked), true);
   assert.equal(await page.locator('#ptTags [data-tag]').count(), 12);
   await page.click('#ptMoreTags');
   assert.equal(await page.locator('#ptTags [data-tag]').count(), 36);
@@ -64,6 +112,8 @@ try {
   await page.waitForSelector('#tInput');
   const run = await page.evaluate(() => JSON.parse(localStorage.getItem('study-sprint-test-run')));
   assert.deepEqual(run.questions.map(q => q.cardId).sort(), ['term9998', 'term9999']);
+  assert.equal(run.questions.find(q => q.cardId === 'term9999').prompt, 'Updated prompt');
+  console.log('PASS A same-size edit invalidates the cache and setup works without a worker');
   console.log('PASS Search across 10,000 nested tags keeps selections, test size and matching cards');
   await page.fill('#tInput', run.questions[0].answer);
   await page.click('#tNext');

@@ -348,3 +348,47 @@ test('weakest first favours repeated misses, then uses memory estimates and resp
   assert.equal(result.questions[0].previousMiss, 2);
   assert.equal(recentMisses({ ...saved, state: { done: false } }, 'd').size, 0);
 });
+
+test('adaptive mixes repeated misses, weak recall, related tags and coverage', () => {
+  const deck = cards(15);
+  for (const c of deck) c.tags = [];
+  deck[0].tags = deck[7].tags = ['related'];
+  const cfg = { order: 'adaptive', count: 5 };
+  assert.equal(cleanCfg(cfg).order, 'adaptive');
+  const opts = { recent: new Map([['c0', 2]]), recallOf: c => c.id === 'c12' ? null :
+    c.id === 'c2' ? 0.1 : c.id === 'c4' ? 0.2 : 0.98, rnd: seeded() };
+  const { questions } = buildTest(deck, cfg, opts);
+  assert.deepEqual(questions.map(q => q.cardId), ['c0', 'c2', 'c4', 'c7', 'c12']);
+  assert.equal(questions[0].previousMiss, 2);
+  assert.ok(questions.every(q => q.kind === 'typing'));
+});
+
+test('adaptive handles cold starts, sibling notes, filters and a whole deck', () => {
+  const deck = cards(12);
+  deck[1].noteId = deck[3].noteId = 'same';
+  const { questions } = buildTest(deck, { order: 'adaptive', count: 5, tags: ['odd'] }, { rnd: seeded() });
+  assert.equal(questions.length, 5);
+  assert.ok(questions.every(q => q.tags.includes('odd')));
+  assert.ok(questions.filter(q => ['c1', 'c3'].includes(q.cardId)).length <= 1);
+  const all = buildTest(deck, { order: 'adaptive', count: 'all' }, { recallOf: () => 0.9, lapsesOf: c => c.id === 'c8' ? 3 : 0, rnd: seeded() });
+  assert.equal(new Set(all.questions.map(q => q.cardId)).size, 12);
+  assert.equal(all.questions[0].cardId, 'c8');
+});
+
+test('compact worker eligibility matches the full builder for mixed decks', async () => {
+  const { prepareTest, packKinds, unpackKinds } = await import('../js/test-options.js');
+  const deck = [...cards(200), card(201, { front: 'x'.repeat(80), back: 'y'.repeat(80) })];
+  const full = prepareTest(deck), packed = unpackKinds(deck, packKinds(full), full.groups);
+  assert.deepEqual(packed.counts, full.counts);
+  assert.deepEqual(packed.kinds, full.kinds);
+  const cfg = { order: 'adaptive', tags: ['odd'], count: 20 };
+  const build = prepared => buildTest(deck, cfg, { prepared, rnd: seeded() });
+  assert.deepEqual(build(packed), build(full));
+});
+
+test('adaptive rotates just-correct cards out when other material is available', () => {
+  const { questions } = buildTest(cards(6), { count: 3, order: 'adaptive' }, {
+    justAnswered: new Set(['c0', 'c2', 'c4']), rnd: seeded()
+  });
+  assert.deepEqual(questions.map(q => q.cardId).sort(), ['c1', 'c3', 'c5']);
+});

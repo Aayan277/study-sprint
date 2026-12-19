@@ -8,7 +8,7 @@ import { chainMap, subtreeIds, deckChoices, deckPath, effectiveDeck } from './de
 import { loneIds, unpaired } from './reverse.js';
 import { plainText } from './format.js';
 import { recallAt, examInfo, countdown } from './exam.js';
-import { prepareSteps } from './test-options.js';
+import { groupTags, prepareSteps, unpackKinds } from './test-options.js';
 import { personalW20 } from './sched-settings.js';
 import {
   recentMisses, COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
@@ -22,7 +22,11 @@ import { helpLink } from './help.js';
 
 // The cards a test can use: visible cards (no suspended or buried ones), as plain text like Play, a card whose reverse partner is
 // gone asked as an ordinary card.
-const playCopy = c => ({ ...c, front: plainText(c.front), back: plainText(c.back), rawFront: c.front, rawBack: c.back });
+// Most imported terms have no markup. Keep the original for furigana.
+const displayText = s => typeof s === 'string' && !/[*$《\r\n]|^\s*[-•]\s/.test(s) ? s : plainText(s);
+const playCopy = c => ({ ...c, front: displayText(c.front), back: displayText(c.back),
+  ...(c.front?.includes('《') ? { rawFront: c.front } : {}),
+  ...(c.back?.includes('《') ? { rawBack: c.back } : {}) });
 async function load() {
   // Setup needs no review logs, quotas or review queue. Shared card records stay read-only.
   const [settings, decks, allCards] = await Promise.all([
@@ -30,25 +34,22 @@ async function load() {
   ]);
   const now = Date.now();
   decks.sort((a, b) => a.created - b.created);
-  return { data: { settings, decks }, cards: allCards.filter(c => !isHidden(c, now)), lone: loneIds(allCards) };
+  return { data: { settings, decks }, allCards, generation: db.cardsGeneration(), cards: allCards.filter(c => !isHidden(c, now)), lone: loneIds(allCards) };
 }
-function* prepareDeck({ data, cards, lone }, deckId) {
-  const inside = subtreeIds(data.decks, deckId);
+function* prepareDeck(cards, lone) {
   const pool = [];
   let seen = 0;
   for (const c of cards) {
-    if (!inside.has(c.deckId)) continue;
     pool.push(playCopy(lone.has(c.id) ? unpaired(c) : c));
     if (++seen % 128 === 0) yield;
   }
-  return yield* prepareSteps(pool);
+  return pool;
 }
 
 // Return to the task queue so input and paint can run between batches.
 // A chain of priority continuations can starve other pending tasks.
 const breathe = () => new Promise(resolve => setTimeout(resolve, 0));
-async function preparePool(loaded, id, active) {
-  const steps = prepareDeck(loaded, id);
+async function runSteps(steps, active) {
   let since = performance.now();
   for (;;) {
     const step = steps.next();
@@ -60,6 +61,61 @@ async function preparePool(loaded, id, active) {
   }
 }
 
+// Only the last large deck is cached. The database replaces the shared
+// array on edits. Compare visible records too for expired buries and moves.
+let cache = new WeakMap();
+const usesOptions = cfg => cfg.kinds.some(k => k === 'mc' || k === 'tf');
+
+async function backgroundKinds(pool, active) {
+  let worker, timer, watch;
+  try {
+    worker = new Worker(new URL('./mock-exam-worker.js', import.meta.url), { type: 'module' });
+    const reply = new Promise(resolve => {
+      worker.onerror = e => { e.preventDefault(); resolve(null); };
+      worker.onmessageerror = () => resolve(null);
+      worker.onmessage = e => resolve(e.data);
+      timer = setTimeout(() => resolve(null), 30000);
+      watch = setInterval(() => { if (!active()) resolve(null); }, 50);
+    });
+    let since = performance.now();
+    for (let i = 0; i < pool.length; i += 512) {
+      worker.postMessage(pool.slice(i, i + 512));
+      if (performance.now() - since >= 8) {
+        await breathe();
+        if (!active()) return null;
+        since = performance.now();
+      }
+    }
+    worker.postMessage(null);
+    const groups = await runSteps(groupTags(pool), active);
+    if (!groups) return null;
+    const bytes = await reply;
+    if (active() && bytes instanceof Uint8Array && bytes.length === pool.length) return unpackKinds(pool, bytes, groups);
+  } catch { /* Workers or structured cloning unavailable. Use the batched builder. */ }
+  finally { worker?.terminate(); clearTimeout(timer); clearInterval(watch); }
+  return null;
+}
+
+async function preparePool(loaded, id, active, cfg) {
+  const inside = subtreeIds(loaded.data.decks, id);
+  const source = loaded.cards.filter(c => inside.has(c.deckId));
+  const cached = cache.get(loaded.allCards);
+  if (cached && cached.generation === loaded.generation && cached.source.length === source.length &&
+      source.every((c, i) => c === cached.source[i])) return cached.prepared;
+  const pool = await runSteps(prepareDeck(source, loaded.lone), active);
+  if (!pool || !active()) return null;
+  const large = pool.length >= 3000;
+  let prepared;
+  if (large && !usesOptions(cfg) && typeof Worker !== 'undefined') prepared = await backgroundKinds(pool, active);
+  if (!active()) return null;
+  prepared ||= await runSteps(prepareSteps(pool), active);
+  if (large && prepared && active()) {
+    cache = new WeakMap();
+    cache.set(loaded.allCards, { source, generation: loaded.generation, prepared });
+  }
+  return prepared;
+}
+
 // Build a test for the deck and start it: saved (so a reload resumes it) and then shown at #/test/<deck>.
 // Returns false (with a message) when no question fits the choices.
 export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = null, prepared, expected = store.savedRunId(), active = () => true, replacing = null } = {}) {
@@ -67,16 +123,21 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   const { data } = loaded;
   // "Count answers as reviews" is one setting for Play and tests (Settings → Study); a test follows it, not its own saved copy.
   const cfg = cleanCfg({ ...cfgIn, counts: playCountsAsReviews(data.settings) });
-  prepared ||= await preparePool(loaded, deckId, active);
+  prepared ||= await preparePool(loaded, deckId, active, cfg);
   if (!prepared || !active()) return false;
+  // The user may have turned on generated options after the sheet opened.
+  if (!prepared.dirs && usesOptions(cfg)) {
+    prepared = await runSteps(prepareSteps(prepared.cards, prepared.groups), active);
+    if (!prepared || !active()) return false;
+  }
   const now = Date.now(), w20 = personalW20(data.settings);
-  const states = cfg.order === 'weak' ? await db.getAllCached('cardStates', { shared: true }) : [];
+  const states = cfg.order !== 'random' ? await db.getAllCached('cardStates', { shared: true }) : [];
   if (!active()) return false;
   const statesById = new Map();
   for (const state of states) statesById.set(state.cardId, state);
   const stateOf = c => statesById.get(c.id);
   const { questions } = buildTest(prepared.cards, cfg, {
-    prepared, recent: recentMisses(store.loadSaved(), deckId),
+    prepared, ...(cfg.order === 'adaptive' ? store.adaptiveSignals(deckId) : { recent: recentMisses(store.loadSaved(), deckId) }),
     recallOf: c => { const st = stateOf(c); return st && st.state !== 0 ? recallAt(st, now, w20) : null; },
     lapsesOf: c => stateOf(c)?.lapses || 0
   });
@@ -130,12 +191,13 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       const target = status || form;
       const active = () => id === chosen && location.hash === route && (!target || (target.isConnected && $('sheet').open));
       if (!active()) return false;
-      const next = await preparePool(loaded, chosen, active);
+      const next = await preparePool(loaded, chosen, active, cfg);
       if (!next || !active()) return false;
       prepared = next;
       preparedId = chosen;
       pool = prepared.cards;
-      tags = tagChoices(pool, Infinity, prepared.groups, true);
+      prepared.choices ??= tagChoices(pool, Infinity, prepared.groups, true);
+      tags = prepared.choices;
     }
     cfg.tags = cfg.tags.filter(t => prepared.groups.has(t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
@@ -156,7 +218,8 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const matches = [], picked = [];
     for (const t of tags) {
       if (selected.has(t.tag)) picked.push(t);
-      else if (!query || t.tag.includes(query) || t.label.includes(query)) matches.push(t);
+      else if (matches.length <= limit && (!query || t.tag.includes(query) || t.label.includes(query))) matches.push(t);
+      if (matches.length > limit && picked.length === selected.size) break;
     }
     const chip = t => `<button type="button" class="tchip" data-tag="${esc(t.tag)}" aria-pressed="${selected.has(t.tag)}">${esc(t.label)} <small>${t.n}</small></button>`;
     group.innerHTML = [...picked, ...matches.slice(0, limit)].map(chip).join('') +
@@ -253,7 +316,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     $('ptStart').textContent = n ? `Start test · ${plural(n, 'question')}` : 'Start test';
     const mode = !modes.length ? 'Choose a type' : modes.length === 1 ? KINDS[modes[0]]
       : modes.includes('self') || modes.includes('mc') || modes.includes('tf') ? 'Mixed' : 'Written';
-    $('ptSummary').textContent = [mode, cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
+    $('ptSummary').textContent = [mode, cfg.order === 'adaptive' ? ORDERS.adaptive : '', cfg.limit ? cfg.limit + ' min' : 'Untimed'].filter(Boolean).join(' · ');
     const off = !perKind.mc && !perKind.tf && !!modes.length && !modes.includes('self');
     $('ptKindNote').textContent = off ? 'No suitable answer choices. Try a deck with four or more distinct answers.' : '';
     $('ptKindNote').hidden = !off;

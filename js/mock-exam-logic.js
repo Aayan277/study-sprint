@@ -17,7 +17,7 @@ export const COUNTS = [5, 10, 20, 30, 50, 'all'];
 export const MAX_QUESTIONS = 200;                   // "All" stops here: a bigger test is slow to draw and to save, and nobody sits it in one go
 export const LIMITS = [0, 10, 20, 30, 45, 60];                     // minutes; 0 = no time limit
 export const KINDS = { mc: 'Multiple choice', typing: 'Typed answer', cloze: 'Fill in the blank', tf: 'True or false', self: 'Self-marked' };
-export const ORDERS = { random: 'Random', weak: 'Weakest first' };
+export const ORDERS = { random: 'Random', weak: 'Weakest first', adaptive: 'Adaptive' };
 export const DEFAULT_CFG = { count: 20, kinds: ['typing', 'cloze'], limit: 0, order: 'random', counts: false, tags: [] };
 
 // Choices from a saved setting or a backup, made safe. (A damaged value falls back to the default for that choice.)
@@ -30,7 +30,7 @@ export function cleanCfg(raw) {
     kinds: kinds.length ? kinds : [...DEFAULT_CFG.kinds],
     ...(c.continuous === true && limit > 0 && limit <= 600 ? { continuous: true } : {}),
     limit: Number.isFinite(limit) && limit > 0 && limit <= 600 ? limit : 0,
-    order: c.order === 'weak' ? 'weak' : 'random',
+    order: (c.order === 'weak' || c.order === 'adaptive') ? c.order : 'random',
     counts: c.counts === true,                       // "Count answers as reviews": off unless exactly true
     tags: Array.isArray(c.tags) ? c.tags.filter(t => typeof t === 'string' && normTag(t)).map(normTag).slice(0, 50) : []
   };
@@ -61,6 +61,58 @@ export function weakOrder(cards, recallOf, lapsesOf = () => 0, rnd = Math.random
   const key = cards.map(c => { const r = recallOf(c); return { c, r: Number.isFinite(r) ? r : null, lapses: lapsesOf(c) || 0, tie: rnd() }; });
   key.sort((a, b) => (recent.get(b.c.id) || 0) - (recent.get(a.c.id) || 0) || (a.r === null) - (b.r === null) || (a.r ?? 0) - (b.r ?? 0) || b.lapses - a.lapses || a.tie - b.tie);
   return key.map(k => k.c);
+}
+
+// In each five, focus three on risk, one on the same topic and one on
+// coverage. Pick before the test so the learner gets no grading clues.
+function adaptiveOrder(cards, recallOf, lapsesOf, rnd, recent = new Map(), justAnswered = new Set(), groups) {
+  const risk = [], fresh = [], justCorrect = [];
+  for (const c of cards) {
+    const miss = recent.get(c.id) || 0;
+    if (!miss && justAnswered.has(c.id)) { justCorrect.push(c); continue; }
+    const recall = recallOf(c);
+    if (!miss && !Number.isFinite(recall)) { fresh.push(c); continue; }
+    const lapses = Math.min(5, Math.max(0, lapsesOf(c) || 0));
+    const forgetting = Number.isFinite(recall) ? 1 - recall : 0.5;
+    risk.push({ c, miss, weight: forgetting + 0.04 * lapses, tie: rnd() });
+  }
+  shuffle(justCorrect, rnd);
+  if (!risk.length) return shuffle(fresh, rnd).concat(justCorrect);
+  risk.sort((a, b) => b.miss - a.miss || b.weight - a.weight || a.tie - b.tie);
+  const focus = risk.map(r => r.c);
+  const coverage = shuffle(fresh, rnd).concat(shuffle(focus.slice(), rnd), justCorrect);
+  // Reuse the tag index. Never pull a suspended or excluded card back in.
+  const eligible = new Set(cards);
+  const related = new Map();
+  const topic = tag => {
+    if (!related.has(tag)) {
+      const peers = (groups.get(tag) || []).filter(c => eligible.has(c));
+      related.set(tag, shuffle(peers, rnd));
+    }
+    return related.get(tag);
+  };
+  const used = new Set(), ordered = [];
+  const take = list => {
+    while (list?.length) {
+      const c = list.pop();
+      if (used.has(c)) continue;
+      used.add(c);
+      ordered.push(c);
+      return true;
+    }
+    return false;
+  };
+  focus.reverse();
+  coverage.reverse();
+  while (ordered.length < Math.min(cards.length, MAX_QUESTIONS)) {
+    const start = ordered.length;
+    for (let i = 0; i < 3; i++) if (!take(focus)) break;
+    if (ordered.length === start) break;
+    for (const tag of tagsOf(ordered[start])) if (take(topic(tag))) break;
+    take(coverage);
+  }
+  while (take(coverage)) { /* fill from the remaining pool */ }
+  return ordered;
 }
 
 // Of cards in order, one per note first (a cloze note's other blanks, or a reverse card, give the answer away), then the rest.
@@ -122,17 +174,18 @@ export function askable(cards, cfg, prepared) {
 //   cfg       the choices (cleanCfg): count, kinds, order, tags
 //   recallOf, lapsesOf  for "Weakest first" (see weakOrder)
 // Returns { questions, available }: `available` = how many cards the choices could ask (before the count), for the setup sheet.
-export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () => 0, rnd = Math.random, prepared, recent } = {}) {
+export function buildTest(cards, cfgIn, { recallOf = () => null, lapsesOf = () => 0, rnd = Math.random, prepared, recent, justAnswered } = {}) {
   const { cfg, ctx, kinds, kindsOf, able } = askable(cards, cfgIn, prepared);
   const all = cfg.count === 'all';
   const want = Math.min(all ? MAX_QUESTIONS : cfg.count, able.length);
   // Which cards, and in what order.
   let ordered;
   if (cfg.order === 'weak') ordered = weakOrder(able, recallOf, lapsesOf, rnd, recent);
+  else if (cfg.order === 'adaptive') ordered = adaptiveOrder(able, recallOf, lapsesOf, rnd, recent, justAnswered, ctx.groups);
   else ordered = shuffle(able.slice(), rnd);
   if (!all || able.length > MAX_QUESTIONS) ordered = onePerNote(ordered);
   // Space siblings in the chosen test, not the entire library (splice is quadratic).
-  if (cfg.order === 'random') ordered = spreadSiblings(ordered.slice(0, want), c => c.noteId).concat(ordered.slice(want));
+  if (cfg.order !== 'weak') ordered = spreadSiblings(ordered.slice(0, want), c => c.noteId).concat(ordered.slice(want));
   // Make the questions, spreading the kinds evenly. A card that can't make a question is skipped and the next one takes its place.
   const used = Object.fromEntries(kinds.map(k => [k, 0]));
   const questions = [];
@@ -255,11 +308,11 @@ export function retryQuestions(questions, indices, rnd = Math.random, per = [], 
 // Use the previous local test only. Carry repeated misses through retries
 // without adding answer histories to settings, backups or the scheduler.
 const missWeight = (q, res) => Math.min(10, (q.previousMiss || 0) + (res.other !== undefined || res.mixup ? 2 : 1));
-export function recentMisses(saved, deckId) {
+export function recentMisses(saved, deckId, score) {
   const recent = new Map();
   if (!saved?.state.done || saved.run.deckId !== deckId) return recent;
   const { run, state } = saved;
-  const { per } = scoreRun(run.questions, state.answers, state.marks);
+  const { per } = score || scoreRun(run.questions, state.answers, state.marks);
   run.questions.forEach((q, i) => {
     if (!per[i].ok) recent.set(q.cardId, missWeight(q, per[i]));
   });
