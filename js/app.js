@@ -25,7 +25,7 @@ import { initUpdates, showUpdateRequired } from './update.js';
 import { fetchMinClient, rememberMinClient, cachedMinClient, isTooOld, holdSync, syncHeld, setSyncGate } from './app-config.js';
 
 // Shown in Settings → About, so you can tell whether your phone has the newest version.
-const APP_VERSION = '4.75';
+const APP_VERSION = '4.76';
 
 let settings = { ...db.DEFAULT_SETTINGS };
 let updates = null;       // the update watcher (js/update.js), set up with the service worker at the bottom of this file
@@ -127,6 +127,17 @@ async function pinOldTheme(known = false) {
   if (!known && !(settings.onboarded || settings.seeded)) return;
   settings.theme = { ...settings.theme, mode: 'dark' };
   await db.setSetting('theme', settings.theme);
+}
+// v4.76: Modern became everyone's style, not only new installs'. Each device moves over once (the styleMoved mark, device-only);
+// choosing Classic afterwards is kept. The tests' skip path (skipFlag) is left as it is, so their windows keep the stored default.
+async function moveToModern() {
+  if (await db.get('settings', 'styleMoved')) return;
+  if (skipFlag()) return;
+  if (settings.theme.ui !== 'modern') {
+    settings.theme = applyTheme({ ...settings.theme, ui: 'modern' });
+    await db.setSetting('theme', settings.theme);
+  }
+  await db.setSetting('styleMoved', true);
 }
 async function markWhatsNewSeen() {
   settings.whatsNewSeen = APP_VERSION;
@@ -443,6 +454,7 @@ async function start() {
   applyCardText(settings.largeCardText);
   fx.configure(settings); configureShortcuts(settings);
   const firstRun = await checkFirstRun();
+  await moveToModern();
   setSyncGate(syncHeld(APP_VERSION) || isTooOld(APP_VERSION, cachedMinClient()));      // closed before sync starts if this version is known to be too old (checkMinClient, below, asks the server)
   // Syncing starts after the first screen is drawn (below), unless the address holds a sign-in or reset link: that starts it now.
   const authLink = parseAuthLink(location.hash);

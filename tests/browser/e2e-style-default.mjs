@@ -1,5 +1,5 @@
-// The style a device opens in: a brand-new install starts in Modern; an install that already has cards keeps Classic (its stored
-// default), and a style picked before the first run is finished is kept. Settings lists Modern first, then Classic, with no Beta tag.
+// The style a device opens in: a brand-new install starts in Modern; an install that already has cards moves to Modern once (v4.76),
+// and a style picked afterwards (or before the first run is finished) is kept. Settings lists Modern first, then Classic, with no Beta tag.
 import { realChromium as chromium } from './pw.mjs';
 const APP = 'http://localhost:8123/';
 const browser = await chromium.launch();
@@ -37,12 +37,18 @@ const savedUi = p => p.evaluate(async () => (await (await import('./js/db.js')).
   });
   await p.goto(APP); await p.waitForSelector('#screen .view *'); await p.waitForTimeout(300);
   ok(!(await p.$('#wlNext')), 'an install with cards does not see the first run');
-  ok(await ui(p) === 'original', 'an install that already has cards keeps Classic: ' + await ui(p));
+  await p.waitForFunction(() => document.documentElement.dataset.ui === 'modern');
+  ok(await savedUi(p) === 'modern', 'an install that already has cards moves to Modern (v4.76), and saves it');
   // Settings: Modern first, then Classic, no Beta
   await p.goto(APP + '#/settings'); await p.waitForSelector('#uiChips');
   const chips = (await p.locator('#uiChips label').allInnerTexts()).map(t => t.trim());
   ok(JSON.stringify(chips) === JSON.stringify(['Modern', 'Classic']), 'Settings lists Modern, then Classic: ' + chips);
-  ok(await p.isChecked('#uiChips input[value=original]'), 'Classic is the one picked');
+  ok(await p.isChecked('#uiChips input[value=modern]'), 'Modern is the one picked');
+  // choosing Classic after the move is kept
+  await p.locator('#uiChips .chip', { hasText: 'Classic' }).click();
+  await p.waitForFunction(() => document.documentElement.dataset.ui === 'original');
+  await p.reload(); await p.waitForSelector('#screen .view *'); await p.waitForTimeout(300);
+  ok(await ui(p) === 'original' && await savedUi(p) === 'original', 'Classic picked after the move stays Classic after reopening');
   await ctx.close();
 }
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');

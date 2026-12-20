@@ -98,4 +98,19 @@ await shoot('import', ...PHONE, async p => {
   await p.$eval('#pasteBox', e => { window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 90); });          // paste box at the top, the start of the preview below it
 });
 await shoot('desktop', 1440, 900, 1, async () => {});
+// Computer shots of the other screens (the README shows only these; the phone shots above are for the manifest)
+const DESK = [1440, 900, 1];
+await shoot('desktop-review', ...DESK, async p => {
+  await p.click('#startBtn'); await p.waitForSelector('#flash, .rv-card');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate');
+});
+await shoot('desktop-play', ...DESK, async p => { await p.goto(URL_ + '#/play'); await p.waitForSelector('main h1'); });
+await shoot('desktop-decks', ...DESK, async p => { await p.goto(URL_ + '#/decks'); await p.waitForSelector('.deck, .mt-row'); });
+await shoot('desktop-import', ...DESK, async p => {
+  await p.goto(URL_ + '#/import'); await p.waitForSelector('#pasteBox');
+  await p.fill('#pasteBox', 'Mitochondria - Makes ATP for the cell\nRibosome - Builds proteins\nNucleus - Holds the DNA\nGolgi apparatus - Packs proteins for export\nLysosome - Digests waste');
+  await p.fill('#newName', 'Cell Biology');
+  await p.waitForSelector('#saveBtn:not([disabled])');
+  await p.waitForSelector('#preview:not([hidden])');
+});
 await browser.close(); server.close();

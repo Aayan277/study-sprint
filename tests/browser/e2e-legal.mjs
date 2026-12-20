@@ -23,7 +23,7 @@ ok(await page.evaluate(() => document.getElementById('legalNote').compareDocumen
 ok(await page.locator('a[data-sec="aboutTitle"]').count() === 0 && await page.locator('#aboutRow a[href="privacy.html"]').count() === 1, 'About sits at the end of Settings (no jump link; it would not fit on phones)');
 ok(await page.locator('p.note.mono').count() === 0, 'no second version line in Settings');
 const about = await page.textContent('#aboutRow');
-ok(/Privacy/.test(about) && /Terms/.test(about) && /open an issue on the project page/.test(about) && /4\.\d+/.test(about), 'Settings About row: ' + about.replace(/\s+/g, ' ').trim());
+ok(/Privacy/.test(about) && /Terms/.test(about) && /open an issue on GitHub/.test(about) && /4\.\d+/.test(about), 'Settings About row: ' + about.replace(/\s+/g, ' ').trim());
 ok(await page.locator('#aboutRow a[href="privacy.html"]:not([target])').count() === 1 && await page.locator('#aboutRow a[href="terms.html"]:not([target])').count() === 1, 'links open in the same tab');
 
 // Offline: both pages come from the saved copy.
@@ -31,14 +31,14 @@ await ctx.setOffline(true);
 for (const [file, h1] of [['privacy.html', 'Privacy'], ['terms.html', 'Terms']]) {
   await page.goto('http://localhost:8123/' + file);
   ok((await page.textContent('h1')) === h1, file + ' loads offline');
-  ok(/Contact: open an issue on the project page \(please don’t post personal details there\)/.test(await page.textContent('#contact')), file + ' shows the fallback contact line');
-  ok(await page.locator('#contact a[href^="https://github.com/"]').count() === 1, file + ' contact line links to the project page');
+  ok(/Contact: open an issue on GitHub \(please don’t post personal details there\)/.test(await page.textContent('#contact')), file + ' shows the fallback contact line');
+  ok(await page.locator('#contact a[href^="https://github.com/"]').count() === 1, file + ' contact line links to GitHub');
   ok(await page.locator('script:not([src])').count() === 0, file + ' has no inline scripts');
   ok(await page.locator('meta[http-equiv="Content-Security-Policy"][content*="script-src \'self\'"]').count() === 1, file + ' has a script-src self policy');
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), file + ' has no sideways scroll at 320px');
 }
 await page.goto('http://localhost:8123/privacy.html');
-for (const w of ['student developer', 'Supabase', 'Cloudflare Turnstile', 'GitHub Pages', 'jsDelivr', '30 days', 'GitHub Actions', 'Google (Gmail)', 'Google Sheets', 'region to be confirmed', '13 and over', 'Last updated']) {
+for (const w of ['developed and operated independently', 'Supabase', 'Cloudflare Turnstile', 'GitHub Pages', 'jsDelivr', '30 days', 'GitHub Actions', 'Google (Gmail)', 'Google Sheets', 'available on request', '13 and over', 'Last updated']) {
   ok((await page.textContent('body')).includes(w), 'privacy mentions ' + w);
 }
 // Light and dark follow the app's saved choice.
