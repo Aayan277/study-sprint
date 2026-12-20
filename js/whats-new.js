@@ -11,6 +11,7 @@ export const NOTES = [
   { version: '4.74', items: [
     'A new Beta style, Modern, in Settings → Appearance, with a top bar on a computer. It replaces Clinical.',
     'In Modern: Large card text, Shuffle cards, Show review intervals, and Retry difficult cards after a session.',
+    'Anki import shows what comes along before you save, keeps suspended cards suspended, and Undo keeps cards you studied.',
   ] },
   { version: '4.73', items: [
     'A new experiment in the Own model settings: a trust test that splits your cards between a new scheduling rule and plain FSRS-6, with a results table.',
