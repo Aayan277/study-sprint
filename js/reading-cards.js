@@ -22,8 +22,8 @@ export const MAX_CHARS = 600_000;
 export const MAX_SUGGESTIONS = 200;
 const STRONG = 0.75;
 
-export const KIND_LABEL = { definition: 'Definition', vocab: 'Word pair', acronym: 'Abbreviation', list: 'List', term: 'Key term', fact: 'Number or date', sentence: 'Key sentence' };
-export const KIND_ORDER = ['definition', 'vocab', 'acronym', 'list', 'term', 'fact', 'sentence'];
+export const KIND_LABEL = { definition: 'Definition', question: 'Question', vocab: 'Word pair', acronym: 'Abbreviation', list: 'List', term: 'Key term', fact: 'Number or date', sentence: 'Key sentence' };
+export const KIND_ORDER = ['definition', 'question', 'vocab', 'acronym', 'list', 'term', 'fact', 'sentence'];
 
 // ---------- small tools ----------
 
@@ -203,6 +203,54 @@ function abbreviationPair(term, def) {
 }
 
 // ---------- definitions in sentences ----------
+
+// Short independent facts often have too few words for a useful cloze.
+// Only transform a verb we can inflect. Keep the answer verbatim and let the
+// learner opt in, since the text alone cannot establish that a claim is true.
+const ACTIONS = new Map();
+for (const verb of ['produce', 'release', 'absorb', 'store', 'transport', 'carry', 'convert', 'require', 'hold', 'need', 'provide',
+  'contain', 'include', 'cause', 'prevent', 'control', 'regulate', 'protect', 'measure', 'represent',
+  'connect', 'separate', 'encode', 'support', 'use', 'reduce', 'increase', 'decrease', 'form', 'create']) {
+  ACTIONS.set(verb, verb);
+  ACTIONS.set(verb === 'carry' ? 'carries' : verb + 's', verb);
+}
+// Capture a single relation after a short noun phrase. Inflect the first verb only.
+const RELATION = new RegExp('^(.{1,60}?) (is|are|occurs? in|takes? place in|consists? of|depends? on|leads? to|results? in|' +
+  [...ACTIONS.keys()].join('|') + ') (.+)$', 'i');
+const CONTEXT_WORDS = /\b(?:it|they|them|there|these|those|this|that|its|their|our|your|such|above|below|also|only|usually|often|sometimes|always|never|not|may|might|could|can|will|should|would|if|when|because|which|but|whereas|we|you|he|she)\b/i;
+const INCOMPLETE = /\b(?:is|are|was|were|has|have|and|or|to|of|a|an|the|in|by|with|for)$/i;
+
+function questionIn(sentence) {
+  if (sentence.length > 240 || /[?!;:{},()]|n['’]t\b/i.test(sentence) || isAdminLine(sentence) || CONTEXT_WORDS.test(sentence)) return null;
+  const match = chop(sentence).match(RELATION);
+  if (!match) return null;
+  const [, raw, verb, tail] = match;
+  const noun = raw.replace(/^(?:the|an?) /i, '');
+  const first = firstWord(noun);
+  if (!termOk(noun) || !/^[\p{L}\p{N} ’'-]+$/u.test(raw) || isJunkTerm(noun) || INTRO.has(first) ||
+      WH.has(first) || INCOMPLETE.test(raw) || /\b(?:was|were|has|have|do|does|did|to|from|in|by|with|for|and|or)\b/i.test(raw)) return null;
+  const subject = raw.replace(/^(The|An?) /, a => a.toLowerCase());
+  const v = verb.toLowerCase();
+  let front, back = tail;
+  if (v === 'is' || v === 'are') {
+    const m = tail.match(/^(located in|found in|stored in|assembled in|made of|composed of|used for|produced by|caused by) (.+)$/i);
+    if (!m) return null;
+    back = m[2];
+    const phrase = m[1].toLowerCase(), where = phrase.endsWith(' in');
+    front = `${where ? 'Where' : 'What'} ${v} ${subject} ${where ? phrase.slice(0, -3) : phrase}?`;
+  } else {
+    const [action, ...rest] = v.split(' ');
+    const base = ACTIONS.get(action) || action.replace(/s$/, '');
+    const where = base === 'occur' || base === 'take';
+    if (where) rest.pop();
+    front = `${where ? 'Where' : 'What'} ${base === action ? 'do' : 'does'} ${subject} ${[base, ...rest].join(' ')}?`;
+  }
+  // Avoid a dangling fragment, a second clause, or an answer that says almost nothing.
+  if (wc(back) > 14 || isJunkTerm(back) || INCOMPLETE.test(back) || RELATION.test(back) ||
+      /^(?:of|to|by|in|from|on|for|with|at|and|or)\b/i.test(back) ||
+      /^(?:(?:several|many|various|different) )?(?:factors|things|types|parts|ways|steps)$/i.test(back)) return null;
+  return { front, back };
+}
 
 const DEF_IS = /\s(?:(?:is|are)\s+(?:defined as\s+)?(?=(?:an?|the|one of the|anything|something|someone|any)\s)|(?:refers to|means(?: that)?|meant(?: that)?|is defined as|describes|denotes|measures)\s+|(?:is|are)\s+(?=\p{L}+(?:\s\p{L}+)?\s+(?:that|which|who|for which|in which|whereby)\s))/giu;
 // A sentence that defines a term: "Osmosis is the movement of…", "X refers to…", "The process… is called photosynthesis."
@@ -475,7 +523,7 @@ export function* suggestSteps({ text = '', known = [], debug = null } = {}) {
       const ht = it.t.replace(/\s*\([^()]*(?:\be\.g\.|\bsuch as\b|,)[^()]*\)\s*$/, '');          // "Beta blockers (e.g. propranolol, atenolol)" is the heading "Beta blockers"
       const n = wc(ht), nx = joined[i + 1] && !joined[i + 1].marker ? joined[i + 1] : null;
       if (/^[\p{Lu}\p{N}\s&'’-]+$/u.test(it.t) && n >= 2 && n <= 8 && /\p{Lu}{2}/u.test(it.t) && !isAcronym(it.t)) head = true;
-      else if (n <= 8 && !/[.,;:!?]$/.test(ht) && !/[()$]/.test(ht) && !isPairish(ht) && !isAdminLine(ht) && /^\p{L}/u.test(ht) &&
+      else if (n <= 8 && !/[.,;:!?]$/.test(ht) && !/[()$]/.test(ht) && !isPairish(ht) && !isAdminLine(ht) && !questionIn(ht) && /^\p{L}/u.test(ht) &&
         nx && !nx.h && (nx.bullet || (wc(nx.t) >= 6 && wc(nx.t) >= n * 1.5))) { head = true; it.t = ht; }
     }
     if (head) {
@@ -603,12 +651,16 @@ export function* suggestSteps({ text = '', known = [], debug = null } = {}) {
         }
         const n = wc(u.plain);
         if (hasAdminBits(u.plain) || (adminDate(u.plain) && !/\b\d{4}\b/.test(u.plain)) || letterCount(u.plain) < u.plain.replace(/\s/g, '').length * 0.7) continue;
-        if (u.bullet && n < 6) continue;
         const f = n >= 6 && n <= 35 ? factIn(u.plain, u.phrases, weights, counts) : null;
         let named = n >= 8 && n <= 35 ? sentenceCards(u.plain, u.toks, u.phrases, ctx) : [];
         // one card per sentence: a whole name ("Treaty of Versailles") is the better thing to hide; without one, the number or date
         if (f && named.some(c => c.caps && c.n >= 2)) named = [named.find(c => c.caps && c.n >= 2)];
         else if (f) named = [];
+        // Retain existing clozes for known terms, numbers and dates.
+        if (!f && !named.length && !u.defined && !u.raw.includes('**')) {
+          const q = questionIn(u.plain);
+          if (q) push({ kind: 'question', type: 'basic', ...q, source: u.plain, where: w, base: 0.73, anchor: dupKey(q.front) });
+        }
         if (f && !named.length) push({ kind: 'fact', type: 'cloze', cloze: f.cloze, source: u.plain, where: w, base: f.base, cap: 0.72, anchor: 'fact|' + u.plain, fact: true });
         for (const c of named) push({ kind: 'sentence', type: 'cloze', cloze: c.cloze, source: u.plain, where: w, base: c.base, cap: 0.72, anchor: c.key, term: c.text });
       }
@@ -677,6 +729,20 @@ export function* suggestSteps({ text = '', known = [], debug = null } = {}) {
   }
   stats.total = keep.length;
   const top = keep.slice(0, MAX_SUGGESTIONS).sort((a, b) => a.order - b.order);
+  // Only report distinct prose with no suggestion. Cards hidden by the preview
+  // cap are accounted for separately. Keep the worker response small.
+  const covered = new Set(keep.map(c => dupKey(c.source)));
+  stats.unmatched = 0;
+  stats.examples = [];
+  for (const u of allSents) {
+    if (++step % 300 === 0) yield { phase: 'Choosing the best', progress: 0.99 };
+    if (u.skip || u.plain.length > 500 || wc(u.plain) < 3 || isAdminLine(u.plain) || !/[a-z]{3}/i.test(u.plain)) continue;
+    const key = dupKey(u.plain);
+    if (covered.has(key)) continue;
+    covered.add(key);
+    stats.unmatched++;
+    if (stats.examples.length < 5) stats.examples.push(u.plain);
+  }
   stats.shown = top.length;
   const suggestions = top.map(c => ({
     kind: c.kind, type: c.type, front: c.front, back: c.back, ...(c.cloze ? { cloze: c.cloze } : {}), source: c.source, where: c.where || '',

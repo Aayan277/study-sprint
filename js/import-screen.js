@@ -183,6 +183,7 @@ export async function renderImport(el, arg) {
           <button class="link" type="button" id="sugExit">Read it as cards instead</button>
         </div>
       </div>
+      <details id="sugMissed" hidden style="overflow-wrap:anywhere"><summary></summary><ul></ul></details>
       <div class="cols" id="cols" hidden>
         <label class="field"><span>Front</span><select id="frontCol"></select></label>
         <label class="field"><span>Back</span><select id="backCol"></select></label>
@@ -1159,6 +1160,7 @@ function setSuggest(on) {
   S.sugSeq++;                          // a run that finishes after this says nothing
   $('sugStatus').hidden = true; $('sugNote').hidden = true;
   S.restoreSug = null; S.sugStats = null;
+  $('sugMissed').hidden = true;
 }
 
 // The Suggest cards button (and the choice for a PDF or slides, and the note under a paste that looks like an article).
@@ -1190,6 +1192,7 @@ async function runSuggest({ focus = false } = {}) {
     $('preview').hidden = false; $('savebar').hidden = true; $('sugBar').hidden = true;
     $('pvTitle').textContent = 'Suggestions';
     $('plist').innerHTML = ''; $('moreNote').hidden = true;
+    $('sugMissed').hidden = true;
     $('found').textContent = 'Finding cards in your text…'; $('found').dataset.src = '';
     $('sugNote').hidden = true;
   }
@@ -1225,6 +1228,17 @@ async function runSuggest({ focus = false } = {}) {
     const { suggestions, stats } = out.result;
     if (!suggestions.length) { fail(RS.NONE_FOUND); return; }
     S.sugStats = stats;
+    const missed = $('sugMissed');
+    missed.hidden = !stats.unmatched;
+    missed.open = false;
+    const examples = stats.examples || [];
+    missed.querySelector('summary').textContent = stats.unmatched
+      ? `${plural(stats.unmatched, 'passage')} without a suggestion` + (stats.unmatched > examples.length ? ` (first ${examples.length} shown)` : '') : '';
+    missed.querySelector('ul').replaceChildren(...examples.map(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
     $('sugNote').hidden = true;
     showResult(RS.toResult(suggestions), false, text);
     S.restoreSug = null;

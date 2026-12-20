@@ -177,7 +177,10 @@ for (const [themeName, theme] of Object.entries(THEMES)) for (const [tag, viewpo
   // ---- Practice test: same ----
   if (tag === 'desktop') {
     await p.goto(APP + '#/deck/d-play'); await p.waitForSelector('#testBtn');
-    await p.click('#testBtn'); await p.waitForSelector('#ptForm'); await p.click('#ptStart'); await p.waitForSelector('#tPrompt');
+    await p.click('#testBtn'); await p.waitForSelector('#ptForm');
+    if (await p.isHidden('#ptCustomBody')) await p.click('#ptCustomBtn');
+    if (!(await p.isChecked('[name=kind][value=mc]'))) await p.click('label:has(input[name=kind][value=mc])');
+    await p.click('#ptStart'); await p.waitForSelector('#tPrompt');
     let seen = 0, leaked = 0, leads = 0; const bad = [];
     for (let i = 0; i < 8; i++) {
       const t = (await p.locator(".t-opt .lbl").allInnerTexts()).filter(x => !/^(True|False)$/.test(x.trim()));

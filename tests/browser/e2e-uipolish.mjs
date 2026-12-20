@@ -449,6 +449,7 @@ for (const ui of ['original', 'modern']) {
   const p = await open(PHONE);
   await seedHistory(p);
   await go(p, '#/deck/H', '#testBtn'); await p.click('#testBtn'); await p.waitForSelector('#ptForm');
+  if (!(await p.isChecked('input[name=kind][value=tf]'))) await p.locator('.chip:has(input[name=kind][value=tf])').click();
   for (const k of ['mc', 'typing']) if (await p.isChecked(`input[name=kind][value=${k}]`)) await p.locator(`.chip:has(input[name=kind][value=${k}])`).click();     // only true or false is left on
   await p.click('#ptStart'); await p.waitForSelector('#tPrompt');
   const claim = await p.evaluate(() => document.querySelector('.t-claim-l')?.textContent ?? null);

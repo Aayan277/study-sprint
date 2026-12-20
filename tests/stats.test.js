@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { dayKey, daysAgoStart, dayStreak, retention, isDueReview, reviewsPerDay, dueForecast, hardestCards, niceMax, studyCalendar, buttonCounts, hourly, difficultyBands, answerDays, streakFromDays, calendarFromDays, lazyStreak, streakRuns, streakText, weekOf, restDaySet } from '../js/stats-calc.js';
+import { dayKey, daysAgoStart, dayStreak, retention, isDueReview, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, studyCalendar, buttonCounts, hourly, difficultyBands, answerDays, streakFromDays, calendarFromDays, lazyStreak, streakRuns, streakText, weekOf, restDaySet } from '../js/stats-calc.js';
 
 const NOW = new Date(2026, 9, 7, 15, 0).getTime();   // 7 Oct 2026, 3pm
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -447,4 +447,33 @@ test('readiness note: an estimate with the standard model, then with your own', 
   // reset to the standard weights (w: null) and junk both read as the standard model
   assert.equal(readyEstimateText(cleanFsrsParams({ w: null, at, version: FSRS_VERSION })), standard);
   assert.equal(readyEstimateText(cleanFsrsParams({ w: [1, 2], version: FSRS_VERSION })), standard);
+});
+
+test('recall patterns use the first recall of each study day, regardless of import order', () => {
+  const cards = [{ id: 'a' }];
+  const miss = d => log(d, { correct: false });
+  const rows = [log(2), miss(4), miss(6), log(4, { timestamp: at(4) + HOUR }), log(1)];
+  const { repeat, improving } = recallPatterns(cards, rows, NOW, 7);
+  assert.equal(repeat.length, 0);
+  assert.equal(improving[0].missed, 2);
+  assert.equal(improving[0].attempts, 4);
+  assert.equal(improving[0].sinceMiss, 2);
+  const again = recallPatterns(cards, [miss(0), ...rows], NOW, 7);
+  assert.equal(again.repeat[0].sinceMiss, 0);
+  assert.equal(again.repeat[0].missed, 3);
+  assert.equal(recallPatterns(cards, rows, NOW, 6).improving.length, 0);
+});
+
+test('same-day repeats, future rows, missing cards and guesses do not establish a pattern', () => {
+  const miss = extra => log(1, { correct: false, ...extra });
+  const rows = [miss({}), miss({ timestamp: at(1) + HOUR }), miss({ timestamp: at(1) + 15 * HOUR }),
+    miss({ timestamp: NOW + HOUR }), miss({ timestamp: at(2), state: 1 }),
+    miss({ timestamp: at(3), source: 'play', reason: 'due', mode: 'front' }),
+    miss({ timestamp: at(4), source: 'test', mode: 'typing', applied: false }),
+    miss({ timestamp: at(5), source: 'edit' })];
+  const cards = [{ id: 'a' }];
+  assert.equal(recallPatterns(cards, rows, NOW).repeat.length, 0);
+  rows.push(miss({ timestamp: at(0, 4), source: 'anki' }));
+  assert.equal(recallPatterns(cards, rows, NOW).repeat[0].missed, 2);
+  assert.equal(recallPatterns([], rows, NOW).repeat.length, 0);
 });

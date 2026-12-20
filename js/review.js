@@ -4,6 +4,7 @@
 //   3. Finish: cards reviewed, accuracy, time spent, streak and what's due tomorrow.
 
 import * as db from './db.js';
+import { SPRINT_MINUTES, startSprint, ratedSprint, nextSprintCard } from './sprint.js';
 import { dayStart, dayEnd } from './days.js';
 import { buildQueue, shuffleQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
@@ -64,7 +65,8 @@ export async function renderReview(el, deckId) {
     return renderSession(el);
   }
 
-  const data = await loadAll();
+  const minutes = !launch?.kind && SPRINT_MINUTES.includes(launch?.minutes) ? launch.minutes : null;
+  const data = await loadAll({ history: !!minutes });
   if (!el.isConnected) return;                 // you already moved to another screen
   const typing = data.settings.reviewTyping;
 
@@ -81,7 +83,7 @@ export async function renderReview(el, deckId) {
     }
     // A plain Review of one deck with nothing due or new (waiting learning steps count as due, so they are not empty) is the caught-up
     // page below, the same as the direct route, not a "Session done" screen with 0 cards.
-    if (launch.kind || !launch.deckId || c.total) return start(el, data, c.cards, typing, launch.deckId, custom, scopeKey(launch.deckIds, launch.kind, launch.days, launch.cardIds, launch.subset), custom ? null : launch.subset);
+    if (launch.kind || !launch.deckId || c.total) return start(el, data, c.cards, typing, launch.deckId, custom, scopeKey(launch.deckIds, launch.kind, launch.days, launch.cardIds, launch.subset, minutes), custom ? null : launch.subset, minutes);
     deckId = launch.deckId;
   }
   // No deck and nothing started: the home screen is Today.
@@ -132,7 +134,7 @@ export async function renderReview(el, deckId) {
 // ---------- 2. session ----------
 // custom: optional { queue, waiting, label } for a Custom study session instead of today's cards.
 // subset: 'due' or 'new' keeps only that part of today's queue (the Due and New chips in Modern's deck lists).
-function start(el, data, cards, typing, deckId, custom = null, scope = '', subset = null) {
+function start(el, data, cards, typing, deckId, custom = null, scope = '', subset = null, minutes = null) {
   // Decks with an exam: the final pass brings cards forward, and the reviews that add most on exam day come first.
   const now = Date.now();
   // The plan (caps) is Today's, made for the whole exam; only the order is this session's.
@@ -142,7 +144,8 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
   const base = subset ? built.queue.filter(x => (x.kind === 'new') === (subset === 'new')) : built.queue;
   const waiting = subset === 'new' ? [] : built.waiting;      // (cards waiting out a learning step are part of Due)
   // Shuffle cards (Modern style): only the order shown. A deck with an exam, and Exam prep, keep their order (the reviews that add most on exam day come first).
-  const queue = modern() && data.settings.shuffleCards === true && !examIsClose(data.decks, base.map(x => x.card), now) && custom?.label !== 'Exam prep' ? shuffleQueue(base, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : base;
+  const timed = minutes ? startSprint({ minutes, data, queue: base, waiting, exam, now }) : null;
+  const queue = !timed && modern() && data.settings.shuffleCards === true && !examIsClose(data.decks, base.map(x => x.card), now) && custom?.label !== 'Exam prep' ? shuffleQueue(base, custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder)) : base;
   R = {
     active: true, day: dayStart(), deckId, scope, typing, custom: custom?.label || null,
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor
@@ -156,10 +159,11 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
     deckIds: [...new Set(cards.map(c => c.deckId))],
     statesById: data.statesById,
     queue, waiting, learnOrder: custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder),
+    ...timed,
     current: null, flipped: false, typed: null, suggest: null,
     gloss: hasTerms(data.settings),             // does the glossary have terms to underline? (glossary-view.js is only loaded then)
     shownAt: 0, answerMs: 0, busy: false,
-    stats: { reviewed: 0, again: 0, spent: 0, started: Date.now() },
+    stats: { reviewed: 0, again: 0, spent: 0, started: now },
     undo: [],
     answered: new Set(), leeches: [],      // cards answered and leeches caught this session (for the finish screen), kept in step with Undo
     outcomes: new Map(),                   // card id → every rating given this session, even if the card was suspended or buried later (the finish screen's Remembered / Difficult / Forgotten), kept in step with Undo
@@ -266,7 +270,11 @@ function playSide(card, side) {
 function nextCard(el) {
   stopSpeaking();
   stopSound();
-  R.current = takeNext(R.queue, R.waiting, Date.now(), R.learnOrder);
+  if (R.sprint) {
+    const { item, stop } = nextSprintCard(R);
+    R.current = item || null;
+    R.sprintStop = stop;
+  } else R.current = takeNext(R.queue, R.waiting, Date.now(), R.learnOrder);
   R.flipped = false; R.typed = null; R.suggest = null; R.stepShown = 0; R.elMissed = new Set();
   R.shownAt = Date.now(); R.answerMs = 0;
   if (!R.current) return finish(el);
@@ -334,7 +342,8 @@ function renderSession(el, enter = false) {
   // A tiny card (a word or two on each side) gets a smaller answer and sits in the middle of the card on a computer.
   const tiny = !size && !cloze && !occ && !sp && frontLen <= 14 && answerText(card.back).length <= 24;
   const fullPath = R.deckNames.get(card.deckId) || '';
-  const deckLabel = `<span class="flash-deck" title="${esc(fullPath)}">${esc(shortDeckPath(fullPath))}${R.custom ? ` · ${esc(R.custom)}` : ''}</span>`;
+  const sprintClock = R.sprint ? '<span class="sprint-clock mono" role="timer" aria-label="Sprint time remaining"></span>' : '';
+  const deckLabel = `<span class="flash-deck" title="${esc(fullPath)}">${esc(shortDeckPath(fullPath))}${R.custom ? ` · ${esc(R.custom)}` : ''}${sprintClock ? ' · ' + sprintClock : ''}</span>`;
   // A cloze card shows its note's text with the blank hidden; its back is the same text with the answer marked, and
   // the note's Extra under it. Everything goes through renderCloze/formatHTML, so nothing in the text can inject HTML.
   // An image-occlusion card shows its picture with every box hidden and the highlighted one to name; the back uncovers that
@@ -380,7 +389,7 @@ function renderSession(el, enter = false) {
   const modeWord = R.custom || ({ new: 'New', learn: 'Learning' }[R.current.kind] || 'Review');
   const rvTools = M ? `
       <div class="rv-tools">
-        <div class="rv-deck"><b title="${esc(fullPath)}">${esc(shortDeckPath(fullPath))}</b><span>${esc(modeWord)}</span></div>
+        <div class="rv-deck"><b title="${esc(fullPath)}">${esc(shortDeckPath(fullPath))}</b>${sprintClock || `<span>${esc(modeWord)}</span>`}</div>
         <div class="rv-acts">
           ${speakHTML}${scratchBtn}
           <button class="rv-tool" type="button" id="editBtn" aria-keyshortcuts="E" aria-label="Edit${singleKeysOn() ? ' (E)' : ''}" data-hint="Edit"${singleKeysOn() ? ' data-hint-key="E"' : ''}>${icon('edit')}<span>Edit</span></button>
@@ -559,8 +568,28 @@ function glossHook() {
 }
 addEventListener('glossary-changed', () => { if (R) R.gloss = true; });      // the first term, added mid-session, counts from the next card
 
-// Draws the header and the card, around the progress bar. The bar is NOT redrawn with them: it stays in the page
-// from card to card, so its fill slides to the new value instead of starting again from empty.
+// Leave the current card available at zero. Only nextCard decides when to stop.
+function showSprintClock(el, prog) {
+  const deadline = R.sprint.endsAt;
+  const duration = Math.max(1, Math.ceil((deadline - R.stats.started) / 1000));
+  prog.setAttribute('aria-label', 'Sprint time used');
+  prog.setAttribute('aria-valuemax', duration);
+  const labels = el.querySelectorAll('.sprint-clock');
+  const tick = () => {
+    if (!labels[0]?.isConnected) return;
+    const seconds = Math.min(duration, Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    const used = duration - seconds;
+    prog.setAttribute('aria-valuenow', used);
+    prog.setAttribute('aria-valuetext', plural(seconds, 'second') + ' left');
+    prog.firstElementChild.style.width = (100 * used / duration).toFixed(1) + '%';
+    const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    for (const label of labels) label.textContent = text;
+    if (seconds) setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+// Keep the same progress bar between cards to animate changes smoothly.
 function drawSessionPage(el, head, body) {
   const bar = el.querySelector(':scope > .rv-prog');
   const left = R.queue.length + R.waiting.length + (R.current ? 1 : 0);   // relearning cards waiting for their turn count too
@@ -572,6 +601,8 @@ function drawSessionPage(el, head, body) {
     bar.insertAdjacentHTML('afterend', body);
   }
   const prog = el.querySelector(':scope > .rv-prog');
+  if (R.sprint) return showSprintClock(el, prog);
+  prog.setAttribute('aria-label', 'Session progress');
   prog.setAttribute('aria-valuemax', total);
   prog.setAttribute('aria-valuenow', done);
   prog.setAttribute('aria-valuetext', `${done} of ${total} cards done`);
@@ -874,7 +905,9 @@ async function answer(el, rating) {
       toast(leech.suspended ? 'Leech: suspended. You can fix it at the end of the session.' : 'Leech: tagged “leech”. You can fix it at the end of the session.');
     }
     const spent = Math.min(now - R.shownAt, MAX_CARD_MS);
-    R.undo.push({ item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched, gradesBefore, answeredBefore, outcomesBefore });
+    const sprintBefore = R.sprint;
+    if (R.sprint) R.sprint = ratedSprint(R.sprint, now - R.shownAt);
+    R.undo.push({ sprintBefore, item, prev, logId, requeued, again: rating === Rating.Again, spent, cardBefore, leeched, gradesBefore, answeredBefore, outcomesBefore });
     R.answered.add(id);
     R.outcomes.set(id, [...(R.outcomes.get(id) || []), rating]);
     if (!dropped) R.grades.set(id, [...(R.grades.get(id) || []), rating]);      // (a suspended leech is out of the session: nothing to retry)
@@ -912,6 +945,7 @@ async function undo(el) {
     if (u.gradesBefore?.length) R.grades.set(id, [...u.gradesBefore]); else R.grades.delete(id);      // exactly as before that answer (a leech suspension had dropped them)
     if (u.again) R.stats.again--;
     R.active = true;
+    if (u.sprintBefore) { R.sprint = u.sprintBefore; R.sprintStop = null; }
     stopSound();
     R.current = u.item; R.flipped = false; R.typed = null; R.suggest = null; R.stepShown = 0; R.elMissed = new Set();
     R.shownAt = Date.now(); R.answerMs = 0;
@@ -1035,7 +1069,7 @@ async function finish(el) {
   refreshBadge();                               // and the number on the app icon (badge.js)
   const { reviewed, again, spent } = R.stats;
   const cardsDone = R.answered.size;          // distinct cards: a card answered twice (Again, then Good) is one card, two answers
-  const endedEarly = !!R.current;
+  const endedEarly = !!R.current || !!(R.sprintStop && R.sprintStop !== 'complete');
   // What "Keep going" would start: exactly Today's Start session (the decks chosen on Today, otherwise all of them).
   const data = await loadAll();
   const allIds = data.decks.map(d => d.id);
@@ -1049,7 +1083,7 @@ async function finish(el) {
   const todayIds = data.settings.reviewDecks.filter(id => allIds.includes(id));
   const elseIds = rest.total ? [] : (todayIds.length ? todayIds : allIds).filter(id => !inScope.has(id));
   const elsewhere = elseIds.length ? countFor(data, elseIds) : null;
-  const goOn = rest.total ? { word: 'Keep going', total: rest.total, ids: chosen } : elsewhere?.total ? { word: 'Continue', total: elsewhere.total, ids: elseIds } : null;
+  const goOn = R.sprintStop === 'waiting' ? null : rest.total ? { word: 'Keep going', total: rest.total, ids: chosen } : elsewhere?.total ? { word: 'Continue', total: elsewhere.total, ids: elseIds } : null;
   // Reviews due by the end of tomorrow (already studied, not suspended or buried), in the same decks.
   const tomorrowEnd = dayEnd(Date.now(), 1);
   const dueTomorrow = data.cards.filter(c => {
@@ -1063,7 +1097,9 @@ async function finish(el) {
   const acc = reviewed ? Math.round((reviewed - again) / reviewed * 100) : 0;
   // Under a minute reads "<1 min" (a clock showing 0:00 looks like nothing was timed); from a minute on it is m:ss.
   const spentText = spent < 60000 ? '&lt;1 min' : `${Math.floor(spent / 60000)}:${String(Math.floor((spent % 60000) / 1000)).padStart(2, '0')}`;
-  const title = endedEarly ? 'Session ended' : reviewed && !rest.total ? 'Nice work' : 'Session done';
+  const title = R.sprintStop === 'time' ? 'Sprint finished'
+    : R.sprintStop === 'waiting' ? 'Next review due later'
+    : endedEarly ? 'Session ended' : reviewed && !rest.total ? 'Nice work' : 'Session done';
   // Cards that were forgotten (Again) or hard (Hard) at any point this session: "Retry difficult cards" studies just those (Modern).
   // The button's count comes from the queue the launch builds (customQueue 'ids' over the cards Review would load now), so it is exactly
   // the cards the session will get: a card suspended, buried or deleted since is not counted, and at 0 there is no button.
@@ -1084,7 +1120,7 @@ async function finish(el) {
         <button class="link fin-exit" type="button" id="finExit" aria-label="Exit to Today">${arrowLeft}<span>Exit</span></button>
         <div class="fin-counts mono" role="group" aria-label="Session: cards complete, to retry, left">
           <span class="c-done">${cardsDone} complete</span><span class="c-retry">${hard.length} to retry</span><span class="c-left">${rest.total} left</span>
-          <i class="fin-bar" aria-hidden="true"><b style="width:${endedEarly && rest.total + cardsDone ? Math.round(cardsDone / (cardsDone + rest.total) * 100) : 100}%"></b></i>
+          <i class="fin-bar" aria-hidden="true"><b style="width:${endedEarly && !R.sprintStop && rest.total + cardsDone ? Math.round(cardsDone / (cardsDone + rest.total) * 100) : 100}%"></b></i>
         </div>
         ${R.undo.length ? `<button class="link fin-undo" type="button" id="undoLast" aria-label="Undo last answer">${icon('undo')}<span>Undo</span></button>` : '<span class="fin-undo-slot" aria-hidden="true"></span>'}
       </div>

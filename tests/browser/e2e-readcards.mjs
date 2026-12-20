@@ -312,8 +312,15 @@ await p5.locator('.prow.sug .pick').first().evaluate(b => { b.click(); });
 const tickedBefore = await p5.locator('.prow.sug .pick:checked').count();
 // (a text long enough that the run is still going when Stop is pressed, however fast the machine: a shorter one could finish first)
 await p5.evaluate(t => { const b = document.getElementById('pasteBox'); b.value = t; b.dispatchEvent(new Event('input', { bubbles: true })); }, big + '\n\n' + big + '\n\n' + big);
-await p5.waitForSelector('#sugStatus:not([hidden])', { timeout: 30000 });
-await p5.evaluate(() => document.getElementById('sugStop').click());
+// A fast worker may show Stop for only 200ms between selector polls. Check every
+// animation frame and click on the same frame, while the real control is visible.
+await p5.waitForFunction(() => {
+  const bar = document.querySelector('#sugStatus:not([hidden])');
+  const stop = bar?.querySelector('#sugStop');
+  if (!stop || !bar.offsetHeight || !stop.offsetWidth || getComputedStyle(stop).visibility !== 'visible' || stop.disabled) return false;
+  stop.click();
+  return true;
+}, null, { polling: 'raf', timeout: 30000 });
 await p5.waitForSelector('#sugNote:not([hidden])');
 ok((await p5.textContent('#sugNote')) === 'Stopped. Press Suggest cards to try again.' || (await p5.textContent('#sugNote')).startsWith('Stopped.'), 'Stop on a re-run: a note, not an error: ' + await p5.textContent('#sugNote'));
 ok(await p5.locator('.prow.sug').count() === rowsBefore && await p5.locator('.prow.sug .pick:checked').count() === tickedBefore && await p5.isVisible('#preview') && await p5.isHidden('#loadErr'), 'the suggestions and ticks stay');

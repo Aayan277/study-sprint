@@ -100,7 +100,14 @@ const shownKey = (label, qtype) => dupKey(shownOption(label, qtype));
 
 // Multiple choice needs at least 4 different possible answers.
 export function canMultipleChoice(cards, qtype) {
-  return new Set(playableCards(cards, qtype).map(c => shownKey(questionFor(c, qtype).answer, qtype))).size >= MIN_CARDS;
+  const seen = new Set();
+  for (const c of cards) {
+    const q = questionFor(c, qtype);
+    if (!q || !String(q.answer ?? '').trim()) continue;
+    seen.add(shownKey(q.answer, qtype));
+    if (seen.size >= MIN_CARDS) return true;
+  }
+  return false;
 }
 
 // ---------- distractors (wrong options) ----------

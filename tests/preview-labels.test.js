@@ -1,12 +1,13 @@
 // The answer-button labels are the gap rate() really gives (QA v4.14, major 1). Run with: node --test tests/preview-labels.test.js
 // Needs ts-fsrs locally (`npm install`: it is a devDependency), like tests/exam-rate.test.js; skipped, with a loud warning, without it.
 
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { existsSync } from 'node:fs';
 
-const local = process.env.TS_FSRS_PATH || new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url).pathname;
+const local = process.env.TS_FSRS_PATH || fileURLToPath(new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url));
 const skip = existsSync(local) ? false : 'ts-fsrs 5.4.2 is not installed';
 if (skip) console.warn('\n*** ts-fsrs not installed: the scheduler tests in preview-labels.test.js are SKIPPED. Run `npm install` (ts-fsrs 5.4.2 is a devDependency). ***\n');
 if (!skip) register('./sim/loader.mjs', import.meta.url);

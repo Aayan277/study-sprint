@@ -94,6 +94,9 @@ if (await page.getAttribute('#customBtn', 'aria-expanded') !== 'true') await pag
 await page.click('#customBody label.chip:has(input[name=qtype][value=front])');
 await page.selectOption('#pDeck', 'vocab'); await page.selectOption('#pDeck', sampleId);
 ok(await page.isChecked('input[name=qtype][value=front]'), 'your pick for a deck is remembered');
+// Read through IndexedDB after the pending writes, before unloading the page.
+const stored = await setting('playPrefs');
+ok(stored.deckId === sampleId && stored.qtypeByDeck[sampleId] === 'front', 'the deck and question type were saved together');
 await page.reload(); await page.waitForSelector('#pDeck');
 ok(await page.isChecked('input[name=qtype][value=front]'), '...even after reopening the app');
 ok(errors.length === 0, 'no console errors ' + errors.join(' | '));

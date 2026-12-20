@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, ankiPath, deckChoices, deckTreeRows } from '../js/deck-tree.js';
+import { deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, ankiPath, deckChoices, deckTreeRows } from '../js/deck-tree.js';
 
 const decks = [
   { id: 'psy', name: 'Psych 101', options: { targetRetention: 0.95 }, examDate: '2026-12-01', ttsLang: 'en-GB' },
@@ -76,4 +76,13 @@ test('typeAnswers: a subdeck follows its parent unless it sets its own; junk is 
   ];
   const t = id => effectiveDeck(ds, id).typeAnswers;
   assert.deepEqual(['p', 'c1', 'c2', 'c3', 'c4', 'top'].map(t), [true, true, false, false, true, false]);
+});
+
+test('coverage includes learning and relearning, and reserves 100% for complete coverage', () => {
+  assert.deepEqual(deckCoverage({ total: 0, new: 0 }), { total: 0, seen: 0, width: 0, percent: '0' });
+  assert.equal(deckCoverage({ total: 3, new: 3 }).percent, '0');
+  assert.equal(deckCoverage({ total: 3, new: 0, young: 3 }).percent, '100');
+  assert.equal(deckCoverage({ total: 4, new: 1, learning: 2, mature: 1 }).percent, '75');
+  assert.equal(deckCoverage({ total: 1000, new: 1 }).percent, '99');
+  assert.equal(deckCoverage({ total: 1000, new: 999 }).percent, '<1');
 });

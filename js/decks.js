@@ -14,7 +14,7 @@ import { commitDeck, examDateError, openExamSheet } from './exam-sheet.js';
 import { SPEECH_LANGS } from './speech.js';
 import { leftOutNote, fetchMissingFor } from './lazy-media.js';
 import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps } from './sched-settings.js';
-import { summariesByDeck, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
+import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
 import { go as navGo, up } from './nav.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
 
@@ -182,7 +182,7 @@ export async function renderLibrary(el) {
     const hit = k => matches(k, q) || view.hits?.get(k.deck.id) || inside(list, k.deck.id).some(x => matches(x, q) || view.hits?.get(x.deck.id));
     const kids = inside(list, deck.id).filter(k => k.depth === depth + 1 && (selfHit || hit(k)));
     const open = q ? true : foldOpen('deck-' + deck.id);
-    const learned = stats.total ? Math.round((stats.young + stats.mature) / stats.total * 100) : 0;
+    const { seen, total: size, width, percent } = deckCoverage(stats);
     const info = examInfo(deck), hits = view.hits?.get(deck.id);
     const meta = stats.total
       ? [plural(stats.total, 'card'), kids.length ? plural(kids.length, 'subdeck') : ''].filter(Boolean).map(esc).join(' · ')
@@ -196,7 +196,7 @@ export async function renderLibrary(el) {
         </button>
         ${stats.total ? `<span class="md-cell md-due-c">${mchip(deck, 'due', c.due)}</span>
         <span class="md-cell md-new-c">${mchip(deck, 'new', c.fresh)}</span>
-        <span class="md-cell md-mast"><span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${learned}% mastered"><i style="width:${learned}%"></i></span><b aria-hidden="true">${learned}%</b></span>`
+        <span class="md-cell md-mast"><span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${seen} of ${size} cards seen" title="${seen} of ${size} cards seen"><i style="width:${width}%"></i></span><b aria-hidden="true">${esc(percent)}%</b></span>`
         : `<span class="md-cell md-empty-c"><a class="md-addcards" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span>`}
         <span class="md-acts">
           <button class="md-ib" type="button" data-edit="${esc(deck.id)}" aria-label="Edit ${esc(deck.name)}">${icon('more')}</button>
@@ -256,7 +256,7 @@ export async function renderLibrary(el) {
     if (!grid?.isConnected) return;
     const { q, rows } = shown();
     const firstDue = view.sort === 'due' ? rows.find(x => cnt(x.deck.id).total) : null;
-    grid.innerHTML = modern ? (rows.length ? '<div class="md-head" aria-hidden="true"><span></span><span>Deck</span><span>Due</span><span>New</span><span>Mastery</span><span></span></div>' : '') + rows.map(x => mrow(x, q)).join('') : rows.map(x => tile(x, q, x === firstDue)).join('');
+    grid.innerHTML = modern ? (rows.length ? '<div class="md-head" aria-hidden="true"><span></span><span>Deck</span><span>Due</span><span>New</span><span>Seen</span><span></span></div>' : '') + rows.map(x => mrow(x, q)).join('') : rows.map(x => tile(x, q, x === firstDue)).join('');
     const total = view.hits ? top.reduce((n, x) => n + (view.hits.get(x.deck.id) || 0), 0) : 0;
     const html = total ? `<button class="link" type="button" id="showHits">Show ${total.toLocaleString('en')} matching ${total === 1 ? 'card' : 'cards'}</button>` : '';
     if (hitsLive && hitsLive.dataset.src !== html) { hitsLive.dataset.src = html; hitsLive.innerHTML = html; }      // only when it changed, so sort clicks are not announced again
@@ -689,8 +689,10 @@ function readStudyOptions() {
 const audioGroup = rows => document.documentElement.dataset.ui === 'modern'
   ? `<div class="deck-group" role="group" aria-labelledby="deckAudioH"><h3 class="deck-group-h" id="deckAudioH">Sound and answers</h3>${rows}</div>` : rows;
 
-export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
+export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal = '', nameExample = 'Cell Biology' } = {}) {
   const isNew = !deck;
+  const language = isNew && welcomeGoal === 'language';
+  const academic = !isNew || !welcomeGoal || welcomeGoal === 'school';
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
   const parentNow = isNew ? parentId : deck.parentId || '';
   let color = deck?.color || decks.find(d => d.id === parentNow)?.color || DECK_COLORS[Math.floor(Math.random() * DECK_COLORS.length)];
@@ -703,12 +705,15 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     <h2 id="sheetTitle">${isNew ? 'New deck' : 'Edit deck'}</h2>
     <form id="deckForm" class="sheet-in" style="padding:0" novalidate>
       <label class="field"><span>Name</span>
-        <input id="deckName" maxlength="80" required placeholder="e.g. Cell Biology" value="${esc(deck?.name || '')}" aria-describedby="deckErr"></label>
+        <input id="deckName" maxlength="80" required placeholder="e.g. ${esc(nameExample)}" value="${esc(deck?.name || '')}" aria-describedby="deckErr"></label>
       <p class="err" id="deckErr" role="alert" hidden></p>
-      <label class="field"><span>Course code <span class="opt-tag">(optional)</span></span>
+      ${language ? `<label class="field"><span>Read aloud in</span>
+        <select id="deckTts" class="select">${SPEECH_LANGS.map(([code, name]) => `<option value="${code}">${esc(name)}</option>`).join('')}</select></label>
+        <label class="adv-row switch-row"><span>Type the answers</span><input id="deckTypeIn" type="checkbox" class="switch"></label>` : ''}
+      ${academic ? `<label class="field"><span>Course code <span class="opt-tag">(optional)</span></span>
         <input id="deckCourse" maxlength="20" placeholder="e.g. BIOL 201" value="${esc(deck?.course || '')}" autocapitalize="characters"></label>
       <label class="field"><span>Exam date <span class="opt-tag">(optional)</span></span>
-        <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>
+        <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>` : ''}
       ${places.length ? `<label class="field"><span>Inside</span>
         <select id="deckParent" class="select"><option value="">Nothing (a top-level deck)</option>${places.map(c => `<option value="${esc(c.id)}" ${c.id === parentNow ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : '<input type="hidden" id="deckParent" value="">'}
       <div class="field"><span id="colorLabel">Color</span>
@@ -751,10 +756,10 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     for (const f of ['deckName', 'deckExam', 'deckLs', 'deckRs', 'deckMax']) if ($(f)) clearFieldError($(f), $('deckErr'));
     if (!name) { showFieldError($('deckName'), $('deckErr'), 'Give the deck a name.'); return; }
     // A date that was already saved is left alone; a new one is checked (blank clears it).
-    const newExam = $('deckExam').value;
+    const newExam = $('deckExam')?.value || '';
     const examProblem = newExam !== (deck?.examDate || '') ? examDateError(newExam) : '';
     if (examProblem) { showFieldError($('deckExam'), $('deckErr'), examProblem); return; }
-    const course = $('deckCourse').value.trim();
+    const course = $('deckCourse')?.value.trim() || '';
     const parentId = $('deckParent').value;
     // Read aloud automatically: a subdeck only stores it when it differs from the deck it's inside.
     const auto = !!$('deckTtsAuto')?.checked;
@@ -775,7 +780,9 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     if (saving) return;                // a double-click or a second Enter: the first save is already running
     saving = true;
     const saved = isNew
-      ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...($('deckExam').value ? { examDate: $('deckExam').value } : {}) }
+      ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...(newExam ? { examDate: newExam } : {}),
+          ...(language && $('deckTts').value ? { ttsLang: $('deckTts').value } : {}),
+          ...(language && typeAnswers !== null ? { typeAnswers } : {}) }
       : { ...deck, name, course, color, parentId, newPerDay, reviewPerDay: options.reviewPerDay, options: options.options,
         examDate: $('deckExam')?.value || null, ttsLang: $('deckTts')?.value || '', ttsAuto, soundAuto, typeAnswers };
     // A new exam date (its own, or from the deck it's moved into) brings forward the cards scheduled after it: see
@@ -783,7 +790,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     let moved;
     try { ({ moved } = await commitDeck(saved, decks, { isNew })); } catch (err) { saving = false; throw err; }
     closeSheet();
-    toast(isNew ? `Created “${name}”` : moved ? `Deck saved. ${plural(moved, 'card')} brought forward to before the exam` : 'Deck saved');
+    if (!welcomeGoal) toast(isNew ? `Created “${name}”` : moved ? `Deck saved. ${plural(moved, 'card')} brought forward to before the exam` : 'Deck saved');
     onDone(saved);
   });
 

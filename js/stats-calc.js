@@ -424,6 +424,45 @@ export function hardestCards(cards, statesById, logs, now = Date.now(), limit = 
     .slice(0, limit);
 }
 
+// Look for misses on independent study days. Relearning the same card a
+// few minutes later is not evidence of durable recall. Logs may be unordered.
+export function recallPatterns(cards, logs, now = Date.now(), days = 30) {
+  const since = daysAgoStart(days - 1, now);
+  const eligible = l => l.timestamp >= since && l.timestamp <= now &&
+    typeof l.correct === 'boolean' && isRecallReview(l);
+  // Keep per-day detail only for cards with at least two possible misses.
+  const misses = new Map();
+  for (const l of logs) {
+    if (!l.correct && eligible(l)) misses.set(l.cardId, (misses.get(l.cardId) || 0) + 1);
+  }
+  const candidates = new Map();
+  for (const card of cards) {
+    if (misses.get(card.id) >= 2) candidates.set(card.id, { card, first: new Map() });
+  }
+  const repeat = [], improving = [];
+  if (!candidates.size) return { repeat, improving };
+  for (const l of logs) {
+    const row = candidates.get(l.cardId);
+    if (!row || !eligible(l)) continue;
+    const day = dayKey(l.timestamp), prev = row.first.get(day);
+    if (!prev || l.timestamp < prev.timestamp || (l.timestamp === prev.timestamp && !l.correct)) row.first.set(day, l);
+  }
+  for (const { card, first } of candidates.values()) {
+    let missed = 0, lastMiss = 0, latest = 0, sinceMiss = 0;
+    for (const l of first.values()) {
+      latest = Math.max(latest, l.timestamp);
+      if (!l.correct) { missed++; lastMiss = Math.max(lastMiss, l.timestamp); }
+    }
+    if (missed < 2) continue;
+    for (const l of first.values()) if (l.timestamp > lastMiss) sinceMiss++;
+    const row = { card, missed, attempts: first.size, lastMiss, latest, sinceMiss };
+    (sinceMiss >= 2 ? improving : repeat).push(row);
+  }
+  repeat.sort((a, b) => a.sinceMiss - b.sinceMiss || b.missed - a.missed || b.lastMiss - a.lastMiss);
+  improving.sort((a, b) => b.latest - a.latest || b.sinceMiss - a.sinceMiss);
+  return { repeat, improving };
+}
+
 // ---------- chart scale ----------
 // A clean top for a chart's axis, at or above the biggest value: 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a
 // power of ten (so 38 gets 40 and 111 gets 150, not 50 and 200, and the bars use the chart's height).

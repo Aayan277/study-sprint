@@ -8,6 +8,7 @@
 // schedule following the auto-grading rules in autograde.js.
 
 import * as db from './db.js';
+import { inProgress, progressLabel } from './mock-exam-store.js';
 import { helpLink } from './help.js';
 import { loneIds, unpaired } from './reverse.js';
 import {
@@ -21,7 +22,7 @@ import { savePracticeAnswer, ownForget, markLeechIfDue, practicedToday, schedule
 import { loadAll } from './study-data.js';
 import { pickPlayDeck } from './exam.js';
 import { giveBackNewFor } from './queue.js';
-import { subtreeIds, deckChoices, deckPath, effectiveDeck } from './deck-tree.js';
+import { chainMap, deckChoices, deckPath, effectiveDeck } from './deck-tree.js';
 import { isTypingCard } from './type-in.js';
 import { openCardPanel } from './browse.js';
 import { checkTyped, buildAnswerIndex, indexedMixup } from './match.js';
@@ -133,9 +134,11 @@ export async function renderPlay(el) {
     newLeft,
     speed
   };
-  // How many cards each deck holds itself, counted once; a deck's number in the list adds up its subdecks'.
-  const perDeck = new Map();
-  for (const c of cards) perDeck.set(c.deckId, (perDeck.get(c.deckId) || 0) + 1);
+  // These counts stay fixed while changing format, pace or question type.
+  const chains = chainMap(decks), choices = deckChoices(decks), perDeck = new Map();
+  for (const c of cards) {
+    for (const id of chains.get(c.deckId) || []) perDeck.set(id, (perDeck.get(id) || 0) + 1);
+  }
   const prefs = { ...DEFAULT_PREFS, ...(settings.playPrefs || {}) };
   // One deck per game. Opening Play: the deck with the nearest exam, else the one you used last, else the first deck.
   // A saved "All decks" (older versions) or a deleted deck becomes a real deck here, and is saved.
@@ -145,27 +148,33 @@ export async function renderPlay(el) {
   if (settings.playPrefs && (wanted !== prefs.deckId && (wanted === 'all' || !decks.some(d => d.id === wanted)))) db.setSetting('playPrefs', { ...prefs });
   if (customOpen === null) customOpen = foldOpen('play-custom');
   let pace = settings.timer;
+  const pending = inProgress();
+  const resume = pending && decks.some(d => d.id === pending.run.deckId)
+    ? `<div class="pt-resume pt-continue">
+        <div><b>${esc(deckPath(decks, pending.run.deckId))}</b><span>${progressLabel(pending)}</span></div>
+        <a class="btn primary small" id="playResumeTest" href="#/test/${encodeURIComponent(pending.run.deckId)}">${pending.state.marking ? 'Resume marking' : 'Resume test'}</a>
+      </div>` : '';
 
   // The question type a deck starts on: Typing when most of its cards are typing cards (type-in.js), else by the length of the backs.
   // Remembered per pool (the cards are checked again only when the deck's cards change).
   const typeDefault = new Map(decks.map(d => [d.id, !!effectiveDeck(decks, d.id)?.typeAnswers]));
   const typingOf = new WeakMap();
   const isTyping = c => typingOf.get(c) ?? (typingOf.set(c, isTypingCard(c, typeDefault.get(c.deckId) ?? false)), typingOf.get(c));
-  const startType = pool => defaultQuestionType(pool, isTyping);
-
-  const draw = () => {
-    // A deck includes its subdecks.
-    const inside = subtreeIds(decks, prefs.deckId);
-    const pool = cards.filter(c => inside.has(c.deckId));
-    // Your pick for this deck, or a sensible start: Back → front for definition-style decks.
-    const picked = prefs.qtypeByDeck[prefs.deckId];
-    prefs.qtype = picked || startType(pool);
-    // Cloze and image-occlusion cards can't be asked back → front, so with some in the deck that choice only needs the other cards to fit.
+  // Keep one pool for this visit. Only a deck change requires checking the cards again.
+  let selection;
+  function inspectDeck(id) {
+    const pool = cards.filter(c => chains.get(c.deckId)?.includes(id));
     const hasCloze = pool.some(isFrontOnly);
     const mcFront = canMultipleChoice(pool, 'front'), mcBack = canMultipleChoice(pool, 'back');
-    const mcOk = mcFront && (mcBack || hasCloze);
     const typeCount = playableCards(pool, 'typing').length;
-    if (!picked && prefs.qtype === 'typing' && !typeCount) prefs.qtype = defaultQuestionType(pool);      // (nothing to type after all)
+    const preferred = defaultQuestionType(pool, typeCount ? isTyping : null);
+    return { id, pool, hasCloze, mcBack, mcOk: mcFront && (mcBack || hasCloze), typeCount, preferred };
+  }
+
+  const draw = () => {
+    if (!selection || selection.id !== prefs.deckId) selection = inspectDeck(prefs.deckId);
+    const { pool, hasCloze, mcBack, mcOk, typeCount, preferred } = selection;
+    prefs.qtype = prefs.qtypeByDeck[prefs.deckId] || preferred;
     if (hasCloze && !mcBack && prefs.qtype === 'back') prefs.qtype = 'front';
     if (!mcOk && prefs.qtype !== 'typing') prefs.qtype = 'typing';
     const best = settings.playBest?.[bestKey(prefs)];
@@ -182,7 +191,7 @@ export async function renderPlay(el) {
     const deckFs = `
       <fieldset><legend>Deck</legend>
         <select id="pDeck" class="select" aria-label="Deck">
-          ${deckChoices(decks).map(d => { let n = 0; for (const id of subtreeIds(decks, d.id)) n += perDeck.get(id) || 0; return `<option value="${esc(d.id)}" ${d.id === prefs.deckId ? 'selected' : ''}>${esc(d.label)} (${n})</option>`; }).join('')}
+          ${choices.map(d => `<option value="${esc(d.id)}" ${d.id === prefs.deckId ? 'selected' : ''}>${esc(d.label)} (${perDeck.get(d.id) || 0})</option>`).join('')}
         </select>
       </fieldset>`;
     const formatFs = `
@@ -235,8 +244,9 @@ export async function renderPlay(el) {
       </div>`;
 
     el.innerHTML = `
-      <div class="screen-head"><div><h1>Play</h1></div></div>
+      <div class="screen-head"><div><h1>Play</h1></div>${cards.length ? '<button class="btn ghost small" id="playTestBtn" type="button">Practice test</button>' : ''}</div>
 
+      ${resume}
       ${!cards.length ? emptyStartHTML()
         : modern ? `${formatFs}
       <section class="pl-panel" aria-labelledby="plSetT"><h2 id="plSetT">Round settings</h2>${deckFs}${customHTML}${startRow}</section>`
@@ -254,7 +264,8 @@ ${startRow}
       $('customBody').hidden = !customOpen;
       saveFold('play-custom', customOpen);
     });
-    $('pDeck').addEventListener('change', e => { prefs.deckId = e.target.value; deckChosen = true; save(); draw(); });
+    $('playTestBtn').addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(prefs.deckId));
+    $('pDeck').addEventListener('change', e => { prefs.deckId = e.target.value; deckChosen = true; save(); draw(); $('pDeck')?.focus({ preventScroll: true }); });
     el.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('change', () => {
       if (r.name === 'fmt') prefs.fmt = r.value;
       if (r.name === 'qtype') { prefs.qtype = r.value; prefs.qtypeByDeck = { ...prefs.qtypeByDeck, [prefs.deckId]: r.value }; }
@@ -262,6 +273,8 @@ ${startRow}
       if (r.name === 'flash') prefs.flash = +r.value;
       if (r.name === 'len') prefs.len = +r.value;
       save(); draw();
+      const replacement = el.querySelector(`input[name="${r.name}"]:checked`);
+      replacement?.focus({ preventScroll: true });
     }));
     $('untimed')?.addEventListener('change', e => { prefs.untimed = e.target.checked; save(); draw(); $('untimed')?.focus(); });
     $('pace')?.addEventListener('input', e => {
@@ -270,7 +283,7 @@ ${startRow}
       const name = pace <= 4 ? 'Sprint' : pace <= 7 ? 'Quick' : pace <= 10 ? 'Standard' : pace <= 14 ? 'Relaxed' : 'Easy';
       $('paceOut').innerHTML = `<b>${pace}s</b> ${name}`;
     });
-    $('pace')?.addEventListener('change', () => { db.setSetting('timer', pace); settings.timer = pace; draw(); });
+    $('pace')?.addEventListener('change', () => { db.setSetting('timer', pace); settings.timer = pace; draw(); $('pace')?.focus({ preventScroll: true }); });
     $('startBtn').addEventListener('click', () => { deckChosen = true; save(); start(el, { ...prefs, pace, pool }); });
   };
   draw();

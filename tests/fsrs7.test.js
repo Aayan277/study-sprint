@@ -4,6 +4,7 @@
 // open (tests/sim/loader.mjs points it at the local copy), and are skipped, loudly, without it. Agreement with ts-fsrs 6 beta is
 // tests/fsrs7-parity.test.js. Design: docs/design/fsrs7-plan.md.
 
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -251,7 +252,7 @@ test('exam: examClamp reads a FSRS-7 card\'s memory (a card that stays above 99%
 });
 
 // ---------- routing in srs.js (needs ts-fsrs 5.4.2) ----------
-const local = process.env.TS_FSRS_PATH || new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url).pathname;
+const local = process.env.TS_FSRS_PATH || fileURLToPath(new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url));
 const skip = existsSync(local) ? false : 'ts-fsrs 5.4.2 is not installed';
 if (skip) console.warn('\n*** ts-fsrs not installed: the FSRS-7 routing tests in fsrs7.test.js are SKIPPED. Run `npm install`. ***\n');
 if (!skip) register('./sim/loader.mjs', import.meta.url);

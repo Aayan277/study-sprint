@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildTest, askable, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
+  elapsedFor, recentMisses, buildTest, askable, reviewIndices, retryQuestions, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
   newRun, newState, parseRun, timeLeft, retakeRun, addResult, recentResults, cleanHistory, cleanPrefs, clock, UNTAGGED, HISTORY_MAX, RUN_MAX_AGE
 } from '../js/mock-exam-logic.js';
 
@@ -16,11 +16,12 @@ test('cleanCfg keeps good choices and repairs bad ones', () => {
   const c = cleanCfg({ count: 9999, kinds: ['mc', 'nope'], limit: -3, order: 'x', counts: 'yes', tags: ['Bio', 5] });
   assert.deepEqual(c, { count: 20, kinds: ['mc'], limit: 0, order: 'random', counts: false, tags: ['bio'] });
   assert.equal(cleanCfg({ counts: true, order: 'weak', count: 'all', limit: 30 }).counts, true);
-  assert.deepEqual(cleanCfg(null).kinds, ['mc', 'typing', 'cloze', 'tf']);
+  assert.deepEqual(cleanCfg(null).kinds, ['typing', 'cloze']);
+  assert.deepEqual(cleanCfg({ kinds: ['unknown'] }).kinds, ['typing', 'cloze']);
 });
 
 test('buildTest: the number of questions, no card twice, a mix of kinds', () => {
-  const { questions, available } = buildTest(cards(30), { count: 10 }, { rnd: seeded() });
+  const { questions, available } = buildTest(cards(30), { count: 10, kinds: ['mc', 'typing', 'cloze', 'tf'] }, { rnd: seeded() });
   assert.equal(questions.length, 10);
   assert.equal(available, 30);
   assert.equal(new Set(questions.map(q => q.cardId)).size, 10);
@@ -191,4 +192,203 @@ test('buildTest: backs that open with the same lead never give two options that 
       assert.ok(gradeAnswer(q, q.options.indexOf(q.answer)));
     }
   }
+});
+
+test('one tagged question still uses the whole deck for alternatives and prefers matching units', () => {
+  const pool = ['10 kg', '40 kg', '50 kg', '20 kg', '55 cm', '42 m', 'blue'].map((back, i) =>
+    card(i, { back, tags: i ? [] : ['focus'] }));
+  const { questions } = buildTest(pool, { tags: ['focus'], kinds: ['mc'] }, { rnd: seeded() });
+  assert.equal(questions.length, 1);
+  assert.deepEqual(questions[0].options.sort(), ['10 kg', '20 kg', '40 kg', '50 kg']);
+});
+
+test('multiple choice excludes accepted alternatives, siblings and duplicates', () => {
+  const pool = ['猫', 'ねこ', '犬', '鳥', '魚', '鳥', '子猫'].map((back, i) =>
+    card(i, { back, tags: i ? [] : ['focus'], noteId: i === 6 ? '0' : String(i), acceptAnswers: i ? [] : ['ねこ'] }));
+  const { questions } = buildTest(pool, { tags: ['focus'], kinds: ['mc'] }, { rnd: seeded() });
+  assert.deepEqual(questions[0].options.sort(), ['猫', '犬', '鳥', '魚'].sort());
+});
+
+test('ambiguous written prompts cannot be asked as typed questions', () => {
+  const pool = cards(6);
+  pool[1].front = pool[0].front;
+  const { questions } = buildTest(pool, { kinds: ['typing'] }, { rnd: seeded() });
+  assert.equal(questions.length, 4);
+  assert.ok(questions.every(q => q.prompt !== pool[0].front));
+});
+
+test('setup never promises sibling-only questions that cannot be built', () => {
+  const siblings = cards(9).map(c => ({ ...c, noteId: 'same' }));
+  for (const kinds of [['mc'], ['tf']]) {
+    assert.equal(askable(siblings, { kinds }).able.length, 0);
+    assert.equal(buildTest(siblings, { kinds }).questions.length, 0);
+  }
+  assert.equal(askable(siblings, { kinds: ['typing'] }).able.length, 9);
+  const mixed = [...siblings, card(99)];
+  assert.equal(askable(mixed, { kinds: ['mc'] }).able.length, 1);
+  assert.equal(askable(mixed, { kinds: ['tf'] }).able.length, 10);
+});
+
+test('do not reverse a prompt that another card accepts as an alias', () => {
+  const pool = cards(8).map((c, i) => ({ ...c, back: 'A definition deliberately longer than forty characters ' + i }));
+  pool[0].acceptAnswers = [pool[1].back];
+  const q = buildTest(pool, { kinds: ['mc'] }, { rnd: seeded() }).questions.find(x => x.cardId === pool[1].id);
+  assert.equal(q.prompt, pool[1].front);
+  assert.ok(!q.options.includes(pool[0].back));
+});
+
+test('a small test offers options from the same tag folder across subdecks', () => {
+  const pool = cards(18).map((c, i) => ({ ...c, deckId: String(i), tags: [i < 4 ? 'Biology::unit' + i : 'History'] }));
+  const q = buildTest(pool, { kinds: ['mc'], count: 'all' }, { rnd: seeded() }).questions.find(x => x.cardId === 'c0');
+  assert.deepEqual(q.optIds.sort(), ['c0', 'c1', 'c2', 'c3']);
+});
+
+test('nested tag search counts each card once and combines folders in deck order', () => {
+  const pool = [card(1, { tags: ['Bio::Cells::DNA', 'BIO::Cells::RNA'] }),
+    card(2, { tags: ['bio::cells', 'chem'] }), card(3, { tags: ['bio::plants'] })];
+  const { ctx } = askable(pool, {});
+  const choices = tagChoices(pool, Infinity, ctx.groups, true);
+  assert.deepEqual(choices.find(t => t.tag === 'bio::cells'), { tag: 'bio::cells', label: 'bio › cells', n: 2 });
+  assert.deepEqual(askable(pool, { tags: ['chem', 'BIO::cells'] }, ctx).able, pool.slice(0, 2));
+});
+
+test('rare untagged prompts find related options across a large mixed deck', () => {
+  const pool = Array.from({ length: 1500 }, (_, i) => card(i, { tags: [], front: 'Element ' + i, back: 'Metal' + i }));
+  const cities = ['Rome', 'Lima', 'Oslo', 'Bern'];
+  cities.forEach((back, i) => pool[i * 301] = card(i * 301, {
+    front: 'Capital of ' + ['Italy', 'Peru', 'Norway', 'Switzerland'][i], back, tags: i ? [] : ['target']
+  }));
+  for (const seed of [1, 17, 49]) {
+    const [q] = buildTest(pool, { kinds: ['mc'], tags: ['target'] }, { rnd: seeded(seed) }).questions;
+    assert.deepEqual(q.options.sort(), [...cities].sort());
+  }
+});
+
+test('negative values stay distinct and equivalent decimals do not compete', () => {
+  const pool = ['2.50 kg', '2.5kg', '-2.5 kg', '−2.50kg', '3 kg', '5 kg', '2.50 m', '2.50 g'].map((back, i) =>
+    card(i, { back, tags: i ? [] : ['target'] }));
+  const [q] = buildTest(pool, { kinds: ['mc'], tags: ['target'] }, { rnd: seeded() }).questions;
+  assert.equal(q.options.length, 4);
+  assert.ok(!q.options.includes('2.5kg'));
+  assert.ok(q.options.every(v => v.endsWith('kg')));
+  assert.equal(q.options.filter(v => /^[-−]/.test(v)).length, 1);
+});
+
+test('mixed scripts use options from the same writing system where possible', () => {
+  const pool = ['개', '고양이', '새', '물고기', 'dog', 'cat', 'bird', 'fish'].map((back, i) => card(i, { back }));
+  const qs = buildTest(pool, { kinds: ['mc'], count: 'all' }, { rnd: seeded() }).questions;
+  assert.equal(qs.length, pool.length);
+  for (const q of qs.filter(x => /[가-힣]/.test(x.answer))) assert.ok(q.options.every(v => /[가-힣]/.test(v)));
+});
+
+test('review groups intersect missed, blank and flagged answers in original order', () => {
+  const qs = [{ deckId: 'x', tags: ['red', 'blue'] }, { deckId: 'x', tags: [] }, { deckId: 'y', tags: ['red'] }];
+  const per = [{ ok: true, answered: true }, { ok: false, answered: false }, { ok: false, answered: true }];
+  const flags = [true, false, true];
+  const red = { type: 'tag', key: 'red' };
+  assert.deepEqual(reviewIndices(qs, per, flags, red), [0, 2]);
+  assert.deepEqual(reviewIndices(qs, per, flags, red, 'wrong'), [2]);
+  assert.deepEqual(reviewIndices(qs, per, flags, red, 'blank'), []);
+  assert.deepEqual(reviewIndices(qs, per, flags, { type: 'tag', key: UNTAGGED }), [1]);
+  assert.deepEqual(reviewIndices(qs, per, flags, { type: 'deck', key: 'x' }, 'flagged'), [0]);
+});
+
+test('retry shuffles options together with their source IDs and preserves the original', () => {
+  const qs = buildTest(cards(9), { kinds: ['mc'] }, { rnd: seeded() }).questions;
+  const before = JSON.stringify(qs);
+  const retry = retryQuestions(qs, [2, 6], () => 0);
+  assert.deepEqual(retry.map(q => q.cardId), [qs[2].cardId, qs[6].cardId]);
+  assert.notDeepEqual(retry[0].options, qs[2].options);
+  for (const q of retry) q.options.forEach((v, i) => {
+    assert.equal(cards(9).find(c => c.id === q.optIds[i]).back, v);
+    assert.equal(gradeAnswer(q, i), q.optIds[i] === q.cardId);
+  });
+  assert.equal(JSON.stringify(qs), before);
+});
+
+test('default practice tests use free recall even when the deck supports every question type', () => {
+  const deck = [...cards(8), card(9, { noteId: 'blank', cloze: 1, front: 'The capital of Japan is […].', back: 'Tokyo' })];
+  const { questions } = buildTest(deck, undefined, { rnd: seeded() });
+  assert.equal(questions.length, 9);
+  assert.equal(questions.filter(q => q.kind === 'typing').length, 8);
+  assert.equal(questions.filter(q => q.kind === 'cloze').length, 1);
+  assert.ok(questions.every(q => !q.options && !q.shown));
+  assert.deepEqual(cleanPrefs({ d: { kinds: ['mc'] } }).d.kinds, ['mc']);
+});
+
+test('the continuous clock is optional and cannot refund active time', () => {
+  const exam = newRun({ limit: 5, continuous: true }, [], 'd', 100);
+  assert.equal(elapsedFor(exam, 10, 130), 30);
+  assert.equal(elapsedFor(exam, 10, 90), 10);
+  assert.equal(elapsedFor(newRun({ limit: 5 }, [], 'd', 100), 10, 130), 10);
+  assert.equal(cleanCfg({ limit: 0, continuous: true }).continuous, undefined);
+});
+
+test('partial credit changes points, not the number of missed cards', () => {
+  const { questions } = buildTest(cards(4), { kinds: ['self'] });
+  const score = scoreRun(questions, ['x', 'y', 'z', null], [1, 0.5, 0, 1]);
+  assert.equal(score.correct, 1.5);
+  assert.equal(score.pct, 38);
+  assert.equal(score.wrong, 3);
+  assert.equal(score.unanswered, 1);
+  assert.equal(byDeck(questions, score.per)[0].pct, 38);
+  assert.equal(missedIds(questions, score.per).length, 3);
+});
+
+test('weakest first favours repeated misses, then uses memory estimates and respects tags', () => {
+  const all = cards(6);
+  const { questions } = buildTest(all, { kinds: ['self'] });
+  questions.find(q => q.cardId === 'c3').previousMiss = 1;
+  const saved = { run: { deckId: 'd', questions }, state: { done: true, answers: questions.map(() => 'text'),
+    marks: questions.map(q => ['c1', 'c3'].includes(q.cardId) ? 0 : 1) } };
+  assert.equal(recentMisses(saved, 'other').size, 0);
+  const recent = recentMisses(saved, 'd');
+  const result = buildTest(all, { order: 'weak', tags: ['odd'], count: 3 }, { recent, recallOf: () => 0.5 });
+  assert.deepEqual(result.questions.map(q => q.cardId), ['c3', 'c1', 'c5']);
+  assert.equal(result.questions[0].previousMiss, 2);
+  assert.equal(recentMisses({ ...saved, state: { done: false } }, 'd').size, 0);
+});
+
+test('adaptive mixes repeated misses, weak recall, related tags and coverage', () => {
+  const deck = cards(15);
+  for (const c of deck) c.tags = [];
+  deck[0].tags = deck[7].tags = ['related'];
+  const cfg = { order: 'adaptive', count: 5 };
+  assert.equal(cleanCfg(cfg).order, 'adaptive');
+  const opts = { recent: new Map([['c0', 2]]), recallOf: c => c.id === 'c12' ? null :
+    c.id === 'c2' ? 0.1 : c.id === 'c4' ? 0.2 : 0.98, rnd: seeded() };
+  const { questions } = buildTest(deck, cfg, opts);
+  assert.deepEqual(questions.map(q => q.cardId), ['c0', 'c2', 'c4', 'c7', 'c12']);
+  assert.equal(questions[0].previousMiss, 2);
+  assert.ok(questions.every(q => q.kind === 'typing'));
+});
+
+test('adaptive handles cold starts, sibling notes, filters and a whole deck', () => {
+  const deck = cards(12);
+  deck[1].noteId = deck[3].noteId = 'same';
+  const { questions } = buildTest(deck, { order: 'adaptive', count: 5, tags: ['odd'] }, { rnd: seeded() });
+  assert.equal(questions.length, 5);
+  assert.ok(questions.every(q => q.tags.includes('odd')));
+  assert.ok(questions.filter(q => ['c1', 'c3'].includes(q.cardId)).length <= 1);
+  const all = buildTest(deck, { order: 'adaptive', count: 'all' }, { recallOf: () => 0.9, lapsesOf: c => c.id === 'c8' ? 3 : 0, rnd: seeded() });
+  assert.equal(new Set(all.questions.map(q => q.cardId)).size, 12);
+  assert.equal(all.questions[0].cardId, 'c8');
+});
+
+test('compact worker eligibility matches the full builder for mixed decks', async () => {
+  const { prepareTest, packKinds, unpackKinds } = await import('../js/test-options.js');
+  const deck = [...cards(200), card(201, { front: 'x'.repeat(80), back: 'y'.repeat(80) })];
+  const full = prepareTest(deck), packed = unpackKinds(deck, packKinds(full), full.groups);
+  assert.deepEqual(packed.counts, full.counts);
+  assert.deepEqual(packed.kinds, full.kinds);
+  const cfg = { order: 'adaptive', tags: ['odd'], count: 20 };
+  const build = prepared => buildTest(deck, cfg, { prepared, rnd: seeded() });
+  assert.deepEqual(build(packed), build(full));
+});
+
+test('adaptive rotates just-correct cards out when other material is available', () => {
+  const { questions } = buildTest(cards(6), { count: 3, order: 'adaptive' }, {
+    justAnswered: new Set(['c0', 'c2', 'c4']), rnd: seeded()
+  });
+  assert.deepEqual(questions.map(q => q.cardId).sort(), ['c1', 'c3', 'c5']);
 });
