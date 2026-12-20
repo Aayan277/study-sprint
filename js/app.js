@@ -25,7 +25,7 @@ import { initUpdates, showUpdateRequired } from './update.js';
 import { fetchMinClient, rememberMinClient, cachedMinClient, isTooOld, holdSync, syncHeld, setSyncGate } from './app-config.js';
 
 // Shown in Settings → About, so you can tell whether your phone has the newest version.
-const APP_VERSION = '4.74';
+const APP_VERSION = '4.75';
 
 let settings = { ...db.DEFAULT_SETTINGS };
 let updates = null;       // the update watcher (js/update.js), set up with the service worker at the bottom of this file
@@ -113,6 +113,9 @@ async function checkFirstRun() {
   if (hasData) { await pinOldTheme(true); settings.theme = applyTheme(settings.theme); await markOnboarded(); return false; }
   // A new install saves its theme now (auto: it follows the device), so what it looks like never depends on a default that may change.
   if (skipFlag()) { await db.setSetting('theme', settings.theme); await seedSampleDeck(); await markOnboarded(); await markWhatsNewSeen(); return false; }
+  // A brand-new install (not the tests' skip path above, which keeps the stored default, Classic) starts in Modern: only the first
+  // time, so a style picked before the first run is finished (the app reopened on the welcome screen) is kept.
+  if (await db.get('settings', 'theme') === undefined) settings.theme = applyTheme({ ...settings.theme, ui: 'modern' });
   await db.setSetting('theme', settings.theme);
   await markWhatsNewSeen();            // a brand-new install has no "what's new": everything is new to it
   return true;

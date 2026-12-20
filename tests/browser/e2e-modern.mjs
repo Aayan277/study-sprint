@@ -140,11 +140,11 @@ const html = page => page.evaluate(() => ({ ui: document.documentElement.dataset
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage(); watch(page, 'switch');
   await page.goto(URL + '#/settings'); await page.waitForSelector('#skins');
-  ok((await html(page)).ui === 'original', 'a fresh install is Original');
-  ok(await page.locator('#uiChips input[name=ui]').count() === 2 && (await page.locator('#uiChips .chip').allTextContents()).map(s => s.trim()).join() === 'Original,Modern Beta', 'Settings → Appearance has Style: Original and Modern (Beta), and no Clinical');
+  ok((await html(page)).ui === 'original', 'a test window (first run skipped) keeps the stored default, Classic');
+  ok(await page.locator('#uiChips input[name=ui]').count() === 2 && (await page.locator('#uiChips .chip').allTextContents()).map(s => s.trim()).join() === 'Modern,Classic', 'Settings → Appearance has Style: Modern, then Classic, no Beta and no Clinical');
   ok((await page.textContent('#thTitle')) === 'Theme' && (await page.locator('#skins .nm').allTextContents()).join() === 'Violet,Ocean,Forest,Ember,Rose', 'the accents are Violet, Ocean, Forest, Ember, Rose under "Theme"');
   const orig = await page.evaluate(() => ({ font: getComputedStyle(document.body).fontFamily, sheets: [...document.styleSheets].map(s => s.href || '').filter(h => /modern/.test(h)).length }));
-  ok(/^Geist/.test(orig.font.replace(/"/g, '')) && orig.sheets === 0, 'Original: Geist, and modern.css is not fetched (' + orig.font.slice(0, 30) + ')');
+  ok(/^Geist/.test(orig.font.replace(/"/g, '')) && orig.sheets === 0, 'Classic: Geist, and modern.css is not fetched (' + orig.font.slice(0, 30) + ')');
   await page.locator('#uiChips .chip', { hasText: 'Modern' }).click();
   await page.waitForFunction(() => document.documentElement.dataset.ui === 'modern');
   ok((await page.textContent('#thTitle')) === 'Theme', 'Modern: the accent heading is still "Theme"');
@@ -175,7 +175,7 @@ const html = page => page.evaluate(() => ({ ui: document.documentElement.dataset
   ok(/^"?DM Sans/.test(await p2.evaluate(() => getComputedStyle(document.body).fontFamily)), 'and the first frame already uses DM Sans');
   await p2.close();
   // Back to Original: nothing of Modern is left
-  await page.locator('#uiChips .chip', { hasText: 'Original' }).click();
+  await page.locator('#uiChips .chip', { hasText: 'Classic' }).click();
   await page.waitForFunction(() => document.documentElement.dataset.ui === 'original');
   ok(/^Geist/.test((await page.evaluate(() => getComputedStyle(document.body).fontFamily)).replace(/"/g, '')) && (await page.textContent('#thTitle')) === 'Theme', 'back to Original: Geist again');
   const cleaned = await page.evaluate(async () => { const t = await import('./js/themes.js'); return [t.cleanTheme({ skin: 'ocean', mode: 'light' }).ui, t.cleanTheme({ ui: 'weird' }).ui, t.cleanTheme({ ui: 'modern' }).ui, t.cleanTheme({ ui: 'clinical' }).ui]; });
