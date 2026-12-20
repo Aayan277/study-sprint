@@ -36,8 +36,8 @@ test('cleaning twice changes nothing', () => {
   }
 });
 
-test('the two styles: Original and Modern (Beta); Clinical is gone but still read', () => {
-  assert.deepEqual(UIS, [['original', 'Original'], ['modern', 'Modern', true]]);
+test('the two styles: Modern first, then Classic (id original); Clinical is gone but still read', () => {
+  assert.deepEqual(UIS, [['modern', 'Modern'], ['original', 'Classic']]);
   assert.equal(cleanUi('modern'), 'modern');
   assert.equal(cleanUi('clinical'), 'modern');
   assert.equal(UIS.some(u => u[0] === 'clinical'), false);

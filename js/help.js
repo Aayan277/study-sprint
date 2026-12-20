@@ -112,7 +112,7 @@ export const SECTIONS = [
       <p>A spreadsheet (.csv) opens in Excel, Google Sheets or Numbers, and can be imported into Quizlet or back into Study Sprint. An Anki deck (.apkg) is for Anki, AnkiDroid or AnkiMobile, through File → Import.</p>` },
     { id: 'deck-ring', q: 'What does the percentage on a deck mean?', a: `
       <p>In Modern, <b>Seen</b> counts cards you have started, including cards still in learning or relearning. It includes subdecks and cards outside today’s limits. Resetting a card to new removes it from this count. Check Retention in Stats to see how often you remembered.</p>
-      <p>In Original, the “N% learned” ring counts the cards that are young or mature. ${helpLink('stats-terms', 'What those mean')}.</p>` },
+      <p>In Classic, the “N% learned” ring counts the cards that are young or mature. ${helpLink('stats-terms', 'What those mean')}.</p>` },
     { id: 'glossary', q: 'What is the Glossary?', a: `
       <p>Define a term once in Settings → Study → <b>Glossary</b> and it’s underlined on every Review card, with its definition a tap away. Turn the underlines off with <b>Glossary underlines</b> in Settings → Appearance.</p>` },
     { id: 'share', q: 'Can I share a deck with a friend?', a: `
@@ -145,9 +145,9 @@ export const SECTIONS = [
       <p>Try reloading the app first. Still wrong? Contact: ${contactHTML()}. Never send your password.</p>` }
   ] },
   { title: 'Settings and Stats', items: [
-    { id: 'modern-style', q: 'What is the Modern style (Beta)?', a: `
-      <p><b>Modern</b> is a newer look for the whole app: a different font (DM Sans), midnight panels and softer violet accents. Switch it on under Settings → Appearance → More settings → <b>Style</b>, and switch back to <b>Original</b> there at any time. It changes only how the app looks, never your cards, schedules or settings.</p>
-      <p>It is a Beta, so some screens still use the Original layout while the rest of the design is added. It follows your colour choice (Violet, Ocean, Forest, Ember, Rose), Light or dark and OLED black. The style is kept on this device only. If you had picked Clinical before, it now opens as Modern.</p>` },
+    { id: 'modern-style', q: 'What are the Modern and Classic styles?', a: `
+      <p><b>Modern</b> is the app's look for new installs: the DM Sans font, midnight panels and softer violet accents. <b>Classic</b> is the look the app had before. Pick either under Settings → Appearance → More settings → <b>Style</b>, at any time. It changes only how the app looks, never your cards, schedules or settings.</p>
+      <p>Both follow your colour choice (Violet, Ocean, Forest, Ember, Rose), Light or dark and OLED black. The style is kept on this device only. If you had picked Clinical before, it now opens as Modern.</p>` },
     { id: 'modern-lists', q: 'In Modern, what do the Due and New numbers, the forecast and the top bar do?', a: `
       <p>On Today and Decks, the violet <b>Due</b> number and the green <b>New</b> number are buttons. <b>Due</b> studies only the cards that are due in that deck (and its subdecks); <b>New</b> studies only its new cards. The round button studies both, as Start does. A dash means there is nothing of that kind today. The little arrow beside a deck shows or hides its subdecks, and only decks that have subdecks have one.</p>
       <p>The <b>Review forecast</b> on Today counts the cards due on each of the next 7 days (today also counts anything overdue, before your daily limits). Pick a day to see how many cards each deck has that day.</p>
@@ -198,7 +198,7 @@ export const SECTIONS = [
     { id: 'stats-terms', q: 'What do young, mature, retention and difficulty mean in Stats?', a: `
       <ul>
         <li><b>Young</b> cards have an estimated memory stability under 21 days in the Mastery grid. <b>Mature</b> cards have at least 21 days of estimated stability. In Retention vs target, these groups use the actual gap between reviews instead.</li>
-        <li><b>Retention</b> is how often you remembered a card when it came due during the selected period (30 days in Original). Modern shows counts alone for fewer than 30 qualifying reviews in a group. It counts flipping, typing and Anki answers, not multiple choice, because you can guess that.</li>
+        <li><b>Retention</b> is how often you remembered a card when it came due during the selected period (30 days in Classic). Modern shows counts alone for fewer than 30 qualifying reviews in a group. It counts flipping, typing and Anki answers, not multiple choice, because you can guess that.</li>
         <li><b>Retention vs target</b>: the dot is how often you remembered, the line is your Target retention, for young and for mature cards.</li>
         <li><b>Hardest cards</b> ranks up to ten cards by lifetime lapses, then recent misses. Repeat misses shows cards you missed on at least two different days in the selected period. Improving shows cards you then recalled on at least two later review days in a row. Both use the first recall review of each study day and skip buried and suspended cards. The Review button starts a normal review of up to ten listed cards, including those under Show all.</li>
         <li><b>Difficulty</b> is the scheduler’s estimate for each studied card, from 1 (easy) to 10 (hard).</li>

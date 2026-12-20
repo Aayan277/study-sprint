@@ -20,8 +20,9 @@ export const SKINS = {
   rose:   { name: 'Rose',   note: 'Bright pink' }
 };
 
-// The two styles: [id, name, isBeta]. Original is the app as it always looked; Modern is css/modern.css (Beta).
-export const UIS = [['original', 'Original'], ['modern', 'Modern', true]];
+// The two styles: [id, name, isBeta], in the order Settings lists them. Modern (css/modern.css) is what a new install starts with;
+// Classic is the app as it always looked (its id stays 'original', so saved choices and backups keep working).
+export const UIS = [['modern', 'Modern'], ['original', 'Classic']];
 // 'clinical' was the style Modern replaced: it is read as Modern, wherever it comes from (a saved theme, a restored backup).
 // Keep this alias for good: an old backup can be restored at any time. index.html's head script does the same.
 export const cleanUi = v => (v === 'clinical' ? 'modern' : UIS.some(u => u[0] === v) ? v : 'original');

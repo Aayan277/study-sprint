@@ -355,7 +355,7 @@ export async function renderSettings(el) {
   });
   // The previews are redrawn after a light/dark or OLED change, so they show the new look
   const redrawSkins = () => { $('skins').innerHTML = skinButtonsHTML(app.settings.theme.skin); };
-  // Original or Modern (Beta): the whole look changes at once. The heading, these chips and the accent buttons are updated by the
+  // Modern or Classic: the whole look changes at once. The heading, these chips and the accent buttons are updated by the
   // 'themechange' listener in start-up below (applyTheme fires it): keep the two in step when adding a style-dependent control.
   el.querySelectorAll('input[name="ui"]').forEach(r => r.addEventListener('change', () => {
     saveTheme({ ...app.settings.theme, ui: r.value });
