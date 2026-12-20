@@ -6,7 +6,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) pro
 const errors = [];
 const open = async (w, h, ui) => {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', acceptDownloads: true });
-  if (ui) await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui: 'clinical', skin: 'ocean', mode: 'light' })); localStorage.setItem('study-sprint-rail', '0'); } catch { /* fine */ } });
+  if (ui) await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui: 'modern', skin: 'ocean', mode: 'light' })); localStorage.setItem('study-sprint-rail', '0'); } catch { /* fine */ } });
   const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.stack)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto('http://localhost:8123/#/decks'); await p.waitForSelector('body');
   return { ctx, p };
@@ -85,7 +85,7 @@ const reload = async p => { await p.reload(); await p.waitForSelector('#deckGrid
 
 // ---- Save a copy first ----
 for (const ui of [false, true]) {
-  const T = ui ? 'Clinical' : 'Original';
+  const T = ui ? 'Modern' : 'Original';
   const { ctx, p } = await open(ui ? 1440 : 390, ui ? 900 : 844, ui); await seed(p); await reload(p);
   await p.click('[data-edit="A"]'); await p.click('#deckDelete'); await p.waitForSelector('#delCopy');
   ok(await p.isVisible('#delCopy'), `${T}: "Save a copy first" is visible`);

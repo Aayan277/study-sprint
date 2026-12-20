@@ -339,16 +339,16 @@ ok(await p.evaluate(() => { const byRow = {}; for (const d of document.querySele
 await p.evaluate(async () => { await (await import('./js/db.js')).setSetting('compactDecks', true); });
 
 // ---------- the "mastered" number is for Original on a computer only; the ring stays everywhere else ----------
-for (const [label, w, h, clinical] of [['Original at 390', 390, 844, false], ['Clinical at 1440', 1440, 900, true]]) {
+for (const [label, w, h, modern] of [['Original at 390', 390, 844, false], ['Modern at 1440', 1440, 900, true]]) {
   const o = await open(w, h);
   await o.p.goto('http://localhost:8123/#/decks'); await o.p.waitForSelector('.deck');
   await seed(o.p);
-  if (clinical) await o.p.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'clinical', skin: 'violet', mode: 'light', oled: false }); });
+  if (modern) await o.p.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'modern', skin: 'violet', mode: 'light', oled: false }); });
   await o.p.reload(); await o.p.waitForSelector('#deckGrid .deck');
-  const row = await o.p.evaluate(() => { const r = document.querySelector('[data-open="bio"]').closest('.deck'); const vis = s => { const e = r.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }; return { ui: document.documentElement.dataset.ui, mastered: vis('.deck-mastered'), ring: vis('.deck-ring') }; });
-  ok((row.ui === 'clinical') === clinical, label + ': the right style is on: ' + row.ui);
+  const row = await o.p.evaluate(() => { const r = document.querySelector('[data-open="bio"]').closest('.deck'); const vis = s => { const e = r.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }; return { ui: document.documentElement.dataset.ui, mastered: vis('.deck-mastered'), ring: vis(document.documentElement.dataset.ui === 'modern' ? '.md-bar' : '.deck-ring') }; });
+  ok((row.ui === 'modern') === modern, label + ': the right style is on: ' + row.ui);
   ok(!row.mastered, label + ': ".deck-mastered" is not shown');
-  ok(row.ring, label + ': the ring is shown on the deck row');
+  ok(row.ring, label + ': the ring or mastery bar is shown on the deck row');
   await o.ctx.close();
 }
 

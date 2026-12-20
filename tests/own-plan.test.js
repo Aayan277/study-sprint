@@ -1,6 +1,7 @@
 // Using Own's plan inside the scheduler (srs.js rate): the safety band, the 3,650-day cap, every reason a plan is refused (FSRS then
 // schedules exactly as before), fuzz, and recallNow. Also the 300 ms freeze and the fall back to FSRS.
 // srs.js loads ts-fsrs from a CDN, which Node can't open: tests/sim/loader.mjs points it at a local copy (skipped when it is missing).
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -8,7 +9,7 @@ import { dayStart } from '../js/days.js';
 import { existsSync } from 'node:fs';
 import { OWN_BAND_LOW, OWN_BAND_HIGH, OWN_MAX_DAYS, clampOwnDays, orderOwnDays, planFits, freezePlan, PLAN_MS } from '../js/own-plan.js';
 
-const local = process.env.TS_FSRS_PATH || new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url).pathname;
+const local = process.env.TS_FSRS_PATH || fileURLToPath(new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url));
 const skip = existsSync(local) ? false : 'ts-fsrs 5.4.2 is not installed';
 if (!skip) register('./sim/loader.mjs', import.meta.url);
 const DAY = 86400000, NOW = new Date(2026, 9, 12, 10).getTime();

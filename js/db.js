@@ -33,11 +33,14 @@ import { validFields, cleanFields } from './note-fields.js';
 import { restoreRow, restoreStamp, hasPartner, sameSchedule } from './trash-logic.js';
 
 export const DEFAULT_SETTINGS = {
-  theme: { ui: 'original', skin: 'violet', mode: 'auto', oled: false }, // (a new install follows the device's light or dark setting; a saved choice is kept) ui: 'original' or 'clinical' (css/clinical.css); mode: 'dark', 'light', or 'auto' (follows the device); see themes.js
+  theme: { ui: 'original', skin: 'violet', mode: 'auto', oled: false }, // (a new install follows the device's light or dark setting; a saved choice is kept) ui: 'original' or 'modern' (css/modern.css; a saved 'clinical' is read as 'modern', see js/themes.js); mode: 'dark', 'light', or 'auto' (follows the device); see themes.js
   cardAlign: 'auto', // card text alignment on this device: 'auto' (short text centred, long answers left), 'center' or 'left'. Never synced, like the theme
   compactDecks: true,    // Decks: search, sort, subdecks folded under their course and small play buttons (off = the old list). This device only
   ratingFeedback: true,  // Review: a ring on the pressed button, the interval floating up and an outline of the old card leaving. This device only
   smoothMotion: true,    // Smooth transitions: tabs slide and sheets spring (View Transitions). This device only
+  largeCardText: false,  // Modern style only (Settings → Appearance → Large card text): bigger question and answer text in Review. This device only
+  shuffleCards: false,   // Modern style only (Settings → Study → Shuffle cards): show a session's cards in a random order. Only the order changes, never the schedule. This device only
+  showIntervals: true,   // Modern style only (Settings → Study → Show review intervals): the time under each rating button ("Good 4d"). This device only
   singleKeys: true,      // Single-key shortcuts in Review, Play and the card sheet (E, I, R, D, Z, 1-4, ...); off for voice control and switch users (WCAG 2.1.4). This device only
   statsReadiness: true,  // Stats for one course: a readiness header with an Exam prep button, Mastery on top (off = no header). This device only
   targetRetention: 0.9,
@@ -282,22 +285,43 @@ export async function addDeckWithCards(deck, cards = [], { at = Date.now() } = {
 //   updates  cards the import changes in place (a re-imported Anki deck): [{ id, apply }]. `apply(current)` gets the card as it is
 //            stored at this moment, read inside this same save, and returns { kind, row }: row (or null for nothing to write) is saved.
 //            A card that is gone by then (deleted, say by a sync a moment ago) is skipped, never put back.
-// Returns the outcome of each update: [{ id, kind, row }], where kind is the one apply gave or 'gone'.
-export async function addImport({ decks = [], cards = [], reviewLog = [], cardStates = [], updates = [] }) {
+//   onlyIfNoProgress  ids of saved cards (in `updates`) whose schedule and review rows in cardStates / reviewLog may only be written when
+//            the card still exists and has no schedule and no review log, checked inside this same save. A card that has any
+//            progress by then is left exactly as it is (its rows here are dropped).
+// Returns the outcome of each update: [{ id, kind, row }], where kind is the one apply gave or 'gone'. The list also has
+// `undo` (for undoImport) and `skipped` (the onlyIfNoProgress ids that were left out).
+export async function addImport({ decks = [], cards = [], reviewLog = [], cardStates = [], updates = [], onlyIfNoProgress = [] }) {
+  // The schedules written for onlyIfNoProgress cards are stamped with a change time just after this device's last push (not now): another
+  // device may have studied the same card and not synced yet, and its real schedule must win the merge (decide() in sync-merge.js: the
+  // newer time wins). They still go out with the next push, which sends what changed after that time (pushedUntil) and it also reaches
+  // devices that have no schedule for the card. (1 when this device never synced.)
+  const fillAt = onlyIfNoProgress.length ? ((await getSettings()).syncState?.pushedUntil || 0) + 1 : 0;
+  const filling = new Set(onlyIfNoProgress);
   const db = await openDB();
   const tx = db.transaction(['decks', 'cards', 'reviewLog', 'cardStates'], 'readwrite');
   const now = Date.now();
   const outcomes = [];
-  // For undoImport: what this save added, and the rows it replaced.
-  const undo = { decks: [], cards: [], cardStates: [], reviewLog: [], before: emptySnapshot() };
+  const skipped = new Set();
+  // For undoImport: what this save added, and the rows it replaced. at = when it was saved (a review log row made after it is a
+  // review made since); after = the change time each updated card was saved with (a different one later means it was edited since).
+  const undo = { at: now, decks: [], cards: [], cardStates: [], reviewLog: [], before: emptySnapshot(), after: [], filled: [], notes: cards.filter(c => c.noteId).map(c => [c.id, c.noteId]) };
   await inTx(tx, async () => {
+    if (onlyIfNoProgress.length) {
+      const cardsOs = tx.objectStore('cards'), statesOs = tx.objectStore('cardStates'), logsByCard = tx.objectStore('reviewLog').index('cardId');
+      await Promise.all(onlyIfNoProgress.map(async id => {
+        const [card, state, log] = await Promise.all([done(cardsOs.getKey(id)), done(statesOs.getKey(id)), done(logsByCard.getKey(id))]);
+        if (card === undefined || state !== undefined || log !== undefined) skipped.add(id);
+      }));
+      undo.filled = onlyIfNoProgress.filter(id => !skipped.has(id));
+      if (skipped.size) { cardStates = cardStates.filter(r => !skipped.has(r.cardId)); reviewLog = reviewLog.filter(r => !skipped.has(r.cardId)); }
+    }
     // The new rows are put without waiting for each one (a big import has tens of thousands). They are new, so there is nothing
     // to keep as a "before" copy: Undo just removes them. Only the review log needs the keys it was given.
     for (const [name, rows] of Object.entries({ decks, cards, reviewLog, cardStates })) {
       const os = tx.objectStore(name);
       const list = undo[name];
       if (name === 'reviewLog') for (const r of rows) os.put(stamp(name, r, now)).onsuccess = e => list.push(e.target.result);
-      else for (const r of rows) { os.put(stamp(name, r, now)); list.push(r[SYNC_ID[name]]); }
+      else for (const r of rows) { os.put(name === 'cardStates' && filling.has(r.cardId) ? { ...stamp(name, r, now), updatedAt: fillAt } : stamp(name, r, now)); list.push(r[SYNC_ID[name]]); }
     }
     // Cards changed in place: read them all at once, then save the changes. The old rows are what Undo puts back.
     const os = tx.objectStore('cards');
@@ -306,56 +330,105 @@ export async function addImport({ decks = [], cards = [], reviewLog = [], cardSt
       const cur = current[i];
       if (!cur) { outcomes.push({ id: u.id, kind: 'gone', row: null }); return; }
       const { kind, row } = u.apply(cur);
-      if (row) { os.put(stamp('cards', row, now)); undo.before.cards.push(cur); }
+      if (row) { os.put(stamp('cards', row, now)); undo.before.cards.push(cur); undo.after.push({ id: u.id, updatedAt: now }); }
       outcomes.push({ id: u.id, kind, row });
     });
   });
   scheduleChanges++;
   changed();
   outcomes.undo = undo;          // for undoImport (a property of the list, so callers that only read the outcomes are unaffected)
+  outcomes.skipped = skipped;
   return outcomes;
 }
 
 // Undo a saved import: the decks, cards, schedules and history it added are removed (with delete markers, like any delete), and
 // cards it changed in place (a re-imported Anki deck) get their old rows back. A new deck is only removed if nothing else is in
-// it now. Returns the number of cards removed.
+// it now. What was studied or edited since is protected:
+//   - an added card with a review made after the import is not lost for good: it is deleted like any delete (with its schedule, its
+//     whole history and delete markers) and handed back in `trashed`, a snapshot for Recently deleted (trash.js keepDeleted), so
+//     it can be restored with its progress. A deck it was in that goes away comes with it.
+//   - a card the import updated that was edited here since (its change time is no longer the import's) is left as it is
+//   - a card that got Anki progress and was studied since keeps its schedule and history
+// Returns { removed (cards taken out, trashed ones included), trashed (a snapshot, or null), edited (updated cards left as they are),
+// studied (cards that kept their Anki progress because they were studied since) }.
 export async function undoImport(undo) {
   const db = await openDB();
   const tx = db.transaction(['decks', 'cards', 'cardStates', 'reviewLog', 'deleted'], 'readwrite');
   const now = Date.now();
-  let removed = 0;
+  let removed = 0, edited = 0;
+  const snap = emptySnapshot();
+  const studiedKept = new Set();
   await inTx(tx, async () => {
     const cards = tx.objectStore('cards');
+    const logs = tx.objectStore('reviewLog');
+    // Cards with a review made since the import: log rows from its time on that this import did not write.
+    const mine = new Set(undo.reviewLog);
+    const studied = new Set();
+    if (undo.at) for (const row of await done(logs.index('timestamp').getAll(IDBKeyRange.lowerBound(undo.at)))) if (!mine.has(row.id)) studied.add(row.cardId);
+    const added = new Set(undo.cards);
+    // Added cards that were studied or edited since go to Recently deleted, and so does the rest of their note (cloze blanks, a
+    // reverse pair, the cards of one Anki note share a noteId), so a restore brings the whole note back.
+    const touched = new Set([...studied].filter(id => added.has(id)));
+    if (undo.at) for (const c of await done(cards.index('updatedAt').getAll(IDBKeyRange.lowerBound(undo.at, true)))) if (added.has(c.id)) touched.add(c.id);
+    const noteOf = new Map(undo.notes || []);
+    const touchedNotes = new Set([...touched].map(id => noteOf.get(id)).filter(Boolean));
+    const toTrash = new Set(touched);
+    for (const [id, note] of noteOf) if (added.has(id) && touchedNotes.has(note)) toTrash.add(id);
     for (const id of undo.cards) {
+      if (toTrash.has(id)) {
+        // The same steps as a delete that is kept in Recently deleted (deleteCardIn), read and removed in order so nothing is missed.
+        const [card, state, rows] = await Promise.all([done(cards.get(id)), done(tx.objectStore('cardStates').get(id)), done(logs.index('cardId').getAll(id))]);
+        if (card) { snap.cards.push(card); removed++; }
+        if (state) snap.cardStates.push(state);
+        snap.reviewLog.push(...rows);
+        cards.delete(id);
+        markDeleted(tx, 'cards', id, now);
+        deleteStateIn(tx, id, now);
+        for (const row of rows) { if (row.uid) markDeleted(tx, 'reviewLog', row.uid, now); logs.delete(row.id); }
+        continue;
+      }
       if (await done(cards.getKey(id)) !== undefined) removed++;
       deleteCardIn(tx, id, now);
     }
-    for (const id of undo.cardStates) deleteStateIn(tx, id, now);
+    // Anki progress added to a card that was already here: gone with the import, unless the card was studied since.
+    const filled = new Set(undo.filled || []);
+    for (const id of studied) if (filled.has(id) && !added.has(id)) studiedKept.add(id);
+    for (const id of undo.cardStates) if (!studiedKept.has(id)) deleteStateIn(tx, id, now);
     for (const key of undo.reviewLog) {
-      const row = await done(tx.objectStore('reviewLog').get(key));
-      if (!row) continue;
+      const row = await done(logs.get(key));
+      if (!row || studiedKept.has(row.cardId)) continue;
       if (row.uid) markDeleted(tx, 'reviewLog', row.uid, now);
-      tx.objectStore('reviewLog').delete(key);
+      logs.delete(key);
     }
-    // Rows the import replaced come back as they were.
+    // Rows the import replaced come back as they were, unless someone changed them since.
+    const savedAt = new Map((undo.after || []).map(a => [a.id, a.updatedAt]));
     for (const name of ['decks', 'cards', 'cardStates']) {
       for (const row of undo.before[name]) {
+        if (name === 'cards' && savedAt.has(row.id)) {
+          const live = await done(cards.get(row.id));
+          if (!live || live.updatedAt !== savedAt.get(row.id)) { edited++; continue; }
+        }
         const { syncedAt, ...rest } = row;
         tx.objectStore(name).put(stamp(name, rest, now));
         tx.objectStore('deleted').delete(tombstoneKey(name, row[SYNC_ID[name]]));
       }
     }
     // New decks: the deepest first; one stays when a card (or a deck) that is not from the import is in it.
-    const mine = new Set(undo.decks);
+    const made = new Set(undo.decks);
     const all = await done(tx.objectStore('decks').getAll());
     const left = new Set(all.map(d => d.id));
     const parentOf = new Map(all.map(d => [d.id, d.parentId]));
+    const rowOf = new Map(all.map(d => [d.id, d]));
     const depth = id => { let n = 0; for (let p = parentOf.get(id); p && n < 50; p = parentOf.get(p)) n++; return n; };
-    for (const id of [...mine].sort((a, b) => depth(b) - depth(a))) {
+    // The decks a trashed card was in (and their parents) come with it, so restoring it can bring them back too.
+    const needed = new Set();
+    for (const c of snap.cards) for (let id = c.deckId, n = 0; id && n < 50 && !needed.has(id); id = parentOf.get(id), n++) needed.add(id);
+    for (const id of [...made].sort((a, b) => depth(b) - depth(a))) {
       if (!left.has(id)) continue;
       const hasCard = (await done(cards.index('deckId').count(id))) > 0;
       const hasKid = all.some(d => d.parentId === id && left.has(d.id));
       if (hasCard || hasKid) continue;
+      if (needed.has(id)) snap.decks.push(rowOf.get(id));
       tx.objectStore('decks').delete(id);
       markDeleted(tx, 'decks', id, now);
       left.delete(id);
@@ -363,7 +436,7 @@ export async function undoImport(undo) {
   });
   scheduleChanges++;
   changed();
-  return removed;
+  return { removed, trashed: snap.cards.length ? snap : null, edited, studied: studiedKept.size };
 }
 
 // Read pictures and sounds one at a time inside ONE read transaction (so a long comparison does not open a transaction per file):
@@ -760,6 +833,28 @@ export async function clearStates(cardIds) {
 export async function getCardLogs(cardId) {
   const rows = await getAllByIndex('reviewLog', 'cardId', cardId);
   return rows.sort((a, b) => a.timestamp - b.timestamp);
+}
+
+// The ids of the cards that have any progress: a schedule, or at least one review-log row. (The re-import preview and save use it to
+// tell a card with no progress here, which can take the Anki history, from one that keeps its own.)
+export async function progressIds() {
+  const db = await openDB();
+  const tx = db.transaction(['cardStates', 'reviewLog'], 'readonly');
+  const ids = new Set(await done(tx.objectStore('cardStates').getAllKeys()));
+  await new Promise((resolve, reject) => {
+    const req = tx.objectStore('reviewLog').index('cardId').openKeyCursor(null, 'nextunique');
+    req.onsuccess = () => { const cur = req.result; if (!cur) { resolve(); return; } ids.add(cur.key); cur.continue(); };
+    req.onerror = () => reject(req.error);
+  });
+  return ids;
+}
+// When each of these cards was reviewed here: Map card id -> Set of review times (ms). One read per card, a few at a time.
+export async function reviewTimes(cardIds) {
+  const out = new Map(), list = [...cardIds];
+  for (let i = 0; i < list.length; i += 200) {
+    await Promise.all(list.slice(i, i + 200).map(async id => out.set(id, new Set((await getAllByIndex('reviewLog', 'cardId', id)).map(l => l.timestamp)))));
+  }
+  return out;
 }
 
 // Save edited cards (front, back, tags, suspended, buried, flag, deck). Counts as a schedule change

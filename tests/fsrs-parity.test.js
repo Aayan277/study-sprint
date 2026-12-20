@@ -7,10 +7,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { forgettingCurve, initState, nextState, evaluate, mulberry32 } from '../js/fsrs-fit.js';
 
-const local = process.env.TS_FSRS_PATH || new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url).pathname;
+const local = process.env.TS_FSRS_PATH || fileURLToPath(new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url));
 const skip = existsSync(local) ? false : 'ts-fsrs 5.4.2 is not installed';
 if (skip) console.warn('\n*** ts-fsrs not installed: the parity tests are SKIPPED. Run `npm install` (ts-fsrs 5.4.2 is a devDependency). ***\n');
 const load = () => import(pathToFileURL(local).href);

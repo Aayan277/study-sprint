@@ -126,9 +126,9 @@ for (const [label, viewport, touch] of [['PC 1440x900', PC, false], ['phone 390x
   await seed(p, [1, 2, 3, 4]);
   await p.reload(); await p.waitForSelector('#startBtn');
   ok(await p.locator('.today-hero .streak').count() === 1 && await p.locator('.today-hero .streak > svg.ico').count() === 2, 'a freeze that is only ready: no visible snowflake on Today in Original (flame and chevron only)');
-  // Clinical keeps its own look: the ready-freeze pill is still shown there
-  await p.evaluate(() => document.documentElement.setAttribute('data-ui', 'clinical'));
-  ok(await p.locator('.today-hero .streak .frz-pill:not(.used):visible').count() === 1, 'Clinical still shows the ready-freeze pill');
+  // Modern keeps its own look: the ready-freeze pill is still shown there
+  await p.evaluate(() => document.documentElement.setAttribute('data-ui', 'modern'));
+  ok(await p.locator('.today-hero .streak .frz-pill:not(.used):visible').count() === 1, 'Modern still shows the ready-freeze pill');
   await p.evaluate(() => document.documentElement.removeAttribute('data-ui'));
   const box1 = await p.locator('.today-hero .streak .frz-pill').boundingBox();
   ok(!box1 || (box1.width <= 1 && box1.height <= 1), 'the ready snowflake is not visible (1px or less): ' + JSON.stringify(box1));
@@ -142,10 +142,10 @@ for (const [label, viewport, touch] of [['PC 1440x900', PC, false], ['phone 390x
   const fsnap = await p.locator('.finish-next .streak').ariaSnapshot();
   ok(/freeze ready/i.test(fsnap), 'finish: the accessible name still says "freeze ready": ' + fsnap.replace(/\s+/g, ' '));
   ok(await p.$eval('.finish-next .streak', e => e.getBoundingClientRect().height <= 48), 'finish: the chip is still one line (no gap from the hidden pill)');
-  // Clinical's finish screen keeps its 4.61 look: the freeze words sit right after the snowflake, in a one-line pill
-  await p.evaluate(() => document.documentElement.setAttribute('data-ui', 'clinical'));
+  // Modern's finish screen keeps its 4.61 look: the freeze words sit right after the snowflake, in a one-line pill
+  await p.evaluate(() => document.documentElement.setAttribute('data-ui', 'modern'));
   const cl = await p.$eval('.finish-next .frz-pill', e => { const s = e.querySelector(':scope > span'), r = e.getBoundingClientRect(); return { pad: getComputedStyle(s).paddingLeft, h: Math.round(r.height), visible: r.width > 1 }; });
-  ok(cl.visible && cl.pad === '0px' && cl.h <= 28, 'Clinical finish: the freeze pill is visible, one line, and the words have no left padding: ' + JSON.stringify(cl));
+  ok(cl.visible && cl.pad === '0px' && cl.h <= 28, 'Modern finish: the freeze pill is visible, one line, and the words have no left padding: ' + JSON.stringify(cl));
   await p.evaluate(() => document.documentElement.removeAttribute('data-ui'));
   await p.close();
 }

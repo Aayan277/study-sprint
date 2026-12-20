@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Content-Security-Policy: the page may only run and load what it needs, so a script slipped into a card or an imported file has nowhere to
-     go. 'self' is this site. The three inline scripts below (theme, import map, Clinical style) are allowed by their SHA-256 fingerprint;
+     go. 'self' is this site. The three inline scripts below (theme, import map, Modern style) are allowed by their SHA-256 fingerprint;
      tests/csp.test.js recomputes them and fails if one is edited without updating this list.
        cdn.jsdelivr.net, cdn.sheetjs.com   the libraries (maths, PDF, Excel, zip...), also checked by the import map's fingerprints
        blob:                               pdf.js's worker, KaTeX and sql.js are run from a checked copy (js/doc-import.js, js/math.js, js/anki-read.js)
@@ -13,7 +13,7 @@
        docs.google.com, googleusercontent  importing a Google Sheet (it redirects to googleusercontent.com)
      Fonts are served from this site (fonts/), so Google Fonts is not listed. js/captcha-frame.html has its own policy.
      This tag cannot set frame-ancestors (only a header can), and GitHub Pages sends none. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-AFMk7ZjQuIKCBdkGCuR7kZMj8KVjoWUxayTpMYRPxsE=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-N9ljtNdPunMu8jQC914uqna5JDrm3FyOiw+f/WBrjnY='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self'; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-rxGZoZT7e24fZ39P1z8wh3L3amVeGNsy1Ly9hbrK5Hk=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-1Fo1CPLRX1FVAR9s/KPJIHS0NHKhfXXfn+pMaUhF5Wg='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self'; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Study Sprint</title>
 <meta name="description" content="Free flashcards that come back right before you forget. Spaced repetition, timed games, works offline, no account.">
 <link rel="canonical" href="https://aayan277.github.io/study-sprint/">
@@ -47,6 +47,7 @@
   // This mirrors cleanTheme() in js/themes.js (keep the two in step): unknown or old theme names become
   // Violet, and with nothing saved the app is Original Violet and follows the device's light or dark setting.
   // (The catch below also sets data-ui, so a broken saved value never leaves the page without one.)
+  var ui = 'original';
   try {
     var t = JSON.parse(localStorage.getItem('study-sprint-theme') || '{}'), r = document.documentElement;
     var skins = { violet: 1, ocean: 1, forest: 1, ember: 1, rose: 1 };
@@ -55,11 +56,18 @@
     var dark = ['neon', 'onyx', 'kuro'].indexOf(t.skin) >= 0;
     var mode = dark ? 'dark' : (t.mode === 'light' || t.mode === 'dark') ? t.mode : 'auto';
     if (mode === 'auto') mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    r.setAttribute('data-ui', t.ui === 'clinical' ? 'clinical' : 'original');
+    // 'clinical' (the style Modern replaced) is read as Modern, as in cleanUi in js/themes.js
+    ui = t.ui === 'modern' || t.ui === 'clinical' ? 'modern' : 'original';
+    r.setAttribute('data-ui', ui);
     r.setAttribute('data-skin', skin);
     r.setAttribute('data-theme', mode);
     if (t.oled === true || t.skin === 'onyx' || t.skin === 'kuro') r.setAttribute('data-oled', 'on');
-  } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); document.documentElement.setAttribute('data-ui', 'original'); }
+  } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); document.documentElement.setAttribute('data-ui', ui = 'original'); }
+  // The app's font is served from fonts/ (declared in css/styles.css for Original, css/modern.css for Modern). Only the one the saved
+  // style uses is fetched at once, so the first screen is not drawn twice and an English page downloads a single font file.
+  document.write(ui === 'modern'
+    ? '<link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>'
+    : '<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>');
   // The desktop sidebar's collapsed (icon rail) state is remembered per device the same way (see js/sidebar.js).
   try { if (localStorage.getItem('study-sprint-rail') === '1') document.documentElement.setAttribute('data-rail', 'on'); } catch (e) { /* fine */ }
 </script>
@@ -80,14 +88,12 @@
   }
 }
 </script>
-<!-- The app's font is served from fonts/ (declared in css/styles.css); the main Latin piece is fetched at once so the first screen is not drawn twice. -->
-<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/styles.css">
-<!-- The Clinical style (Settings → Appearance → Style) is only loaded when it is on: written in here before the first paint when the saved
-     style is Clinical (so no flash of the Original look), and added by js/themes.js (applyTheme) when it is switched on later.
-     Every rule in it is scoped to html[data-ui="clinical"]. -->
+<!-- The Modern style (Settings → Appearance → Style) is only loaded when it is on: written in here before the first paint when the saved
+     style is Modern (so no flash of the Original look), and added by js/themes.js (applyTheme) when it is switched on later.
+     Every rule in it is scoped to html[data-ui="modern"]. -->
 <script>
-  if (document.documentElement.getAttribute('data-ui') === 'clinical') document.write('<link rel="stylesheet" href="css/clinical.css" id="clinicalCss">');
+  if (document.documentElement.getAttribute('data-ui') === 'modern') document.write('<link rel="stylesheet" href="css/modern.css" id="modernCss">');
 </script>
 <!-- The files the app needs to start. Without these the browser finds them one import level at a time
      (app.js, then what it imports, then what those import...). Listing them lets it fetch them all at once.

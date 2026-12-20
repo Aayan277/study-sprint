@@ -123,7 +123,12 @@ ok((await noteCards()).filter(c => c.cloze === 5).length === 1, 'submitting twic
   const withCaret = await desk.evaluate(async () => (await import('./js/card-editor.js')).readCardText('acText'));
   ok(withCaret === 'The cell {{c1::wall}} {{c2::holds}} the {{c1::cell}}', 'New blank with only a cursor hides the word at the cursor: ' + withCaret);
   // the keys a browser doesn't keep for itself: Alt+Shift+C (new blank) and Alt+Shift+S (same blank), named in the button titles
-  ok((await desk.getAttribute('[data-cloze=new]', 'title')).includes('Alt+Shift+C') && (await desk.getAttribute('[data-cloze=same]', 'title')).includes('Alt+Shift+S') && (await desk.getAttribute('[data-cloze=new]', 'title')).includes('Ctrl+Shift+C'), 'the button titles name both shortcuts');
+  const apple = await desk.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+  const altKey = apple ? 'Option' : 'Alt', modKey = apple ? '⌘' : 'Ctrl';
+  const newTitle = await desk.getAttribute('[data-cloze=new]', 'title');
+  const sameTitle = await desk.getAttribute('[data-cloze=same]', 'title');
+  ok(newTitle.includes(`${modKey}+Shift+C or ${altKey}+Shift+C`) &&
+    sameTitle.includes(`${modKey}+${altKey}+Shift+C or ${altKey}+Shift+S`), 'the button titles name both shortcuts');
   const caretIn = text => desk.locator('#acText').evaluate((el, text) => { const w = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent.includes(text)), r = document.createRange(), i = w.textContent.indexOf(text) + 1; r.setStart(w, i); r.setEnd(w, i); getSelection().removeAllRanges(); getSelection().addRange(r); }, text);
   await caretIn('The'); await desk.keyboard.press('Alt+Shift+C');
   await caretIn(' the '); await desk.keyboard.press('Alt+Shift+S');
@@ -240,7 +245,7 @@ ok(pc.length === 4 && new Set(pc.map(c => c.noteId)).size === 2 && pc[0].noteTex
 await page.goto('http://localhost:8123/#/import'); await page.waitForSelector('#tab-file'); await page.click('#tab-file');
 await page.setInputFiles('#fileIn', SP + '/files/anki-new.apkg');
 await page.waitForFunction(() => document.querySelector('#found')?.textContent.includes('Anki'), null, { timeout: 30000 });
-ok((await page.textContent('#found')).includes('1 cloze note make'), 'Anki import: says the cloze note makes the cards');
+ok(!(await page.textContent('#found')).includes('cloze note make') && (await page.textContent('#tally')).includes('Add · '), 'Anki import: the tally has the card count (the cloze prose is gone)');
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'From Anki cloze'); await page.click('#saveBtn'); await page.waitForSelector('.crow');
 const ac = (await page.evaluate(async () => { const db = await import('./js/db.js'); const ds = await db.getDecks(); return (await db.getAll('cards')).filter(c => ds.find(d => d.id === c.deckId)?.name === 'From Anki cloze' || ds.find(d => d.id === c.deckId)?.parentId === ds.find(x => x.name === 'From Anki cloze')?.id); }));
 const ak = ac.filter(c => c.noteId && c.cloze).sort((a, b) => a.cloze - b.cloze);

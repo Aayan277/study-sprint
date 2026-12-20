@@ -161,11 +161,11 @@ const typeAndCheck = async (ctx, id, back, typed) => {
   await page.waitForSelector('.crow');
   await page.click('#brAdd'); await page.waitForSelector('#acForm');
   await page.click('#acFront'); await page.keyboard.type('x');
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   const text = () => page.evaluate(() => document.getElementById('acFront').textContent);
   await page.click('#acForm [data-fmt=math][data-for=acFront]');
   ok(await text() === '$x$', 'Desktop: the sum button wraps the selection');
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.click('#acForm [data-fmt=math][data-for=acFront]');
   ok(await text() === 'x', 'Desktop: with the selection already wrapped it takes the $ signs off');
   await ctx.close();

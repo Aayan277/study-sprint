@@ -11,8 +11,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const SUGGESTED_TAG = 'suggested';
 export const MAX_CARRIED = 300;                       // changes kept for the draft (a long text could have hundreds)
 
-const PLURAL = { definition: 'definitions', vocab: 'word pairs', acronym: 'abbreviations', list: 'lists', term: 'key terms', fact: 'numbers or dates', sentence: 'key sentences' };
-const SINGULAR = { definition: 'definition', vocab: 'word pair', acronym: 'abbreviation', list: 'list', term: 'key term', fact: 'number or date', sentence: 'key sentence' };
+const PLURAL = { definition: 'definitions', question: 'questions', vocab: 'word pairs', acronym: 'abbreviations', list: 'lists', term: 'key terms', fact: 'numbers or dates', sentence: 'key sentences' };
+const SINGULAR = { definition: 'definition', question: 'question', vocab: 'word pair', acronym: 'abbreviation', list: 'list', term: 'key term', fact: 'number or date', sentence: 'key sentence' };
 export const kindWord = (kind, n) => (n === 1 ? SINGULAR[kind] : PLURAL[kind]) || kind;
 export const kindLabel = kind => KIND_LABEL[kind] || kind;
 
@@ -90,7 +90,7 @@ export function summaryHtml({ cards, stats }) {
   const picked = cards.filter(c => c.pick).length;
   const strong = cards.filter(c => c.orig.pick).length;
   const parts = [`Suggested <b>${plural(total, 'card')}</b> from your text${kinds.length ? ': ' + kinds.join(', ') : ''}.`];
-  parts.push(strong ? `The strongest <b>${strong}</b> ${strong === 1 ? 'is' : 'are'} ticked.` : 'None are ticked, because none looked certain.');
+  parts.push(strong ? `The strongest <b>${strong}</b> ${strong === 1 ? 'is' : 'are'} ticked.` : 'Choose the cards you want to keep.');
   parts.push('Check each one: suggestions can be wrong.');
   if (picked) parts.push(`They get a <b>${SUGGESTED_TAG}</b> tag so you can find and check them.`);
   if (stats?.cut) parts.push(`Your text is very long, so these come from the first ${MAX_CHARS.toLocaleString('en')} characters.`);

@@ -260,7 +260,7 @@ await page.goto(URL + '#/decks'); await page.waitForSelector('.deck');
 await page.goto(URL + '#/import'); await page.waitForSelector('#tab-file'); await page.click('#tab-file');
 await page.setInputFiles('#fileIn', SP + '/exports/occlusion.apkg');
 await page.waitForFunction(() => document.querySelector('#found')?.textContent.includes('Anki'), null, { timeout: 30000 });
-ok((await page.textContent('#found')).includes('Found 4 cards') && (await page.textContent('#found')).includes('1 image-occlusion note makes these cards'), 'the exported file reads back as 1 occlusion note with 4 cards');
+ok((await page.textContent('#found')).includes('Found 4 cards') && (await page.textContent('#tally')).replace(/\s+/g, ' ').trim() === 'Add · 4', 'the exported file reads back as 4 cards, with no skipped plain picture cards');
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'Round trip'); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 });
 const rt = await page.evaluate(async seedDeck => {
   const db = await import('./js/db.js');

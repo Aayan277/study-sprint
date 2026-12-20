@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ankiMath, htmlToText, clozeNumbers, clozeCard, notesToImport, onlyDeck, deckList, replayHistory, seedFromAnki, isCram, isReset, imageNames, mediaList, subdeckPaths, isOcclusionNote, ioLabels, soundNames, soundReport, optionsSummary } from '../js/anki.js';
+import { ankiMath, htmlToText, clozeNumbers, clozeCard, notesToImport, onlyDeck, deckList, replayHistory, seedFromAnki, isCram, isReset, imageNames, mediaList, subdeckPaths, isOcclusionNote, clozeFieldIndex, endsNew, importTally, matchedProgress, countsAsReview, isManual, ioLabels, soundNames, soundReport, optionsSummary } from '../js/anki.js';
 import { splitMath } from '../js/math.js';
 import { isAnswerLog, isDueReview, reviewsPerDay } from '../js/stats-calc.js';
 
@@ -167,7 +167,7 @@ test('Forget (type 4, factor 0) resets the card; "Set due date" does not', () =>
   assert.ok(!isReset({ ease: 0, type: 4, factor: 2500, ivl: 12 }));   // moved by hand
   assert.ok(!isReset({ ease: 0, type: 5, factor: 0, ivl: 0 }));       // rescheduled, not forgotten
   assert.ok(isReset({ ease: 0, type: 4, ivl: 0 }));                   // older rows without a factor: a gap of 0
-  assert.ok(isReset({ ease: 0, type: 4, factor: 2500, ivl: 0 }));     // some exports keep a factor on it
+  assert.ok(!isReset({ ease: 0, type: 4, factor: 2500, ivl: 0 }));    // a factor means "Set due date" (Anki's Forget has none): no longer a Forget
   const rows = [
     { timestamp: 1, ease: 3, ivl: -600, type: 0, factor: 0 }, { timestamp: 2, ease: 3, ivl: 5, type: 1, factor: 2500 },
     { timestamp: 3, ease: 0, ivl: 12, type: 4, factor: 2500 },        // set due date
@@ -525,7 +525,10 @@ test('note fields: a field with only a picture is dropped and counted; very long
   assert.deepEqual(r.extraSplits[0].fields.map(f => f.name), ['Sketchy', 'Pathoma']);
   assert.equal(r.extraSplits[0].fields[0].text.length, 20000);
   assert.ok(r.extraSplits[0].fields[0].text.endsWith('…'));
-  assert.deepEqual(fieldReport(r), { pictures: 1, cut: 1, more: 0 });
+  assert.deepEqual(fieldReport(r), { pictures: 0, cut: 1, more: 0 });          // (its picture comes along as the card's back picture)
+  assert.deepEqual(r.pictures[0], { front: null, back: 'fa.png' });
+  const two = notesToImport([ankingNote(['{{c1::a}} b', 'Extra', '<img src="fb.png">', '<img src="fa.png">', 'x', 'ok'])], anking);
+  assert.deepEqual(fieldReport(two), { pictures: 1, cut: 0, more: 0 });          // (the first picture comes along, the other field's is left out)
   // {{c1::…}} inside another field stays plain text
   const t = notesToImport([ankingNote(['{{c1::a}} b', '', '', 'A {{c1::fake}} cloze'])], anking);
   assert.equal(t.extraSplits[0].fields[0].text, 'A {{c1::fake}} cloze');
@@ -678,4 +681,149 @@ test('optionsSummary: the line above the Anki import switches', () => {
   assert.equal(optionsSummary(), '');
   assert.equal(optionsSummary({ pictures: false, update: null }), 'Leaves out pictures');
   assert.equal(optionsSummary({ sounds: undefined, history: undefined, update: null }), '');
+});
+
+// ---- the pre-save tally, cloze pictures and cloze field, missing pictures ----
+const mediaOf = names => ({ info: n => (names.includes(n) ? { size: 10, type: /\.mp3$/.test(n) ? 'audio/mpeg' : 'image/png' } : null) });
+
+test('cloze: the pictures of a cloze note are kept (front from the text, back from the other fields)', () => {
+  const r = notesToImport([{ mid: '2', id: 1, fields: ['The {{c1::heart}} <img src="h.png"> and {{c2::lung}}', 'Extra <img src="e1.png"><img src="e2.png">'], tags: [], deck: 'A' }], models);
+  assert.equal(r.rows.length, 2);
+  for (const p of r.pictures) assert.deepEqual(p, { front: 'h.png', back: 'e1.png' });
+  assert.equal(r.images, 1);
+  assert.equal(r.extraImages, 1);          // (the second picture on the back is left out)
+});
+
+test('cloze: the blanked field is the one {{cloze:X}} names, even when it is not the first', () => {
+  const model = { name: 'Cloze (extra first)', cloze: true, fields: ['Extra', 'Text'], templates: [{ ord: 0, qfmt: '{{cloze:Text}}', afmt: '{{cloze:Text}}<br>{{Extra}}' }] };
+  assert.equal(clozeFieldIndex(model), 1);
+  assert.equal(clozeFieldIndex({ cloze: true, fields: ['Text'], templates: [] }), 0);
+  assert.equal(clozeFieldIndex({ cloze: true, fields: ['A', 'B', 'C'], templates: [{ qfmt: '{{type:cloze:B}}{{cloze:C}}' }] }), 2);          // (a typing box counts last)
+  const r = notesToImport([{ mid: '9', id: 5, fields: ['Why <b>it</b> matters', 'A {{c1::cell}} has a {{c2::nucleus}} <img src="n.png">'], tags: ['t'], deck: 'Bio', guid: 'g', cards: { 0: 11, 1: 12 } }],
+    new Map([['9', model]]));
+  assert.equal(r.rows.length, 2);
+  assert.deepEqual(r.rows[0], ['A […] has a nucleus', 'cell']);
+  assert.equal(r.clozes[1].text, 'A {{c1::cell}} has a {{c2::nucleus}}');
+  assert.deepEqual(r.ankiIds, [11, 12]);
+  assert.deepEqual(r.pictures[0], { front: 'n.png', back: null });
+  assert.equal(r.noteExtras[0], 'Why **it** matters');          // the other field is the extra
+});
+
+test('missing pictures: a picture that is not in the file is named in the result and counted once', () => {
+  const notes = [
+    { mid: '1', id: 1, fields: ['<img src="have.png"> a', 'b <img src="gone.png">'], tags: [], deck: 'D' },
+    { mid: '1', id: 2, fields: ['c', 'd <img src="gone.png">'], tags: [], deck: 'D' },
+    { mid: '1', id: 3, fields: ['e', 'f <img src="also gone.png">'], tags: [], deck: 'E' }
+  ];
+  const r = notesToImport(notes, models, new Map(), mediaOf(['have.png']));
+  assert.deepEqual([...r.missingPictures].sort(), ['also gone.png', 'gone.png']);
+  assert.equal(importTally(r).missingPictures, 2);
+  assert.equal(importTally(onlyDeck(r, 'D')).missingPictures, 1);          // (follows the deck picker)
+  assert.equal(importTally(notesToImport(notes, models)).missingPictures, 0);          // (no package to look in: nothing is called missing)
+});
+
+test('endsNew: a card ends new when no review comes after its last Forget', () => {
+  const rev = (ease, type = 1, extra = {}) => ({ timestamp: 1, ease, ivl: 5, type, factor: 2500, ...extra });
+  const forget = { timestamp: 9, ease: 0, ivl: 0, type: 4, factor: 0 };
+  assert.equal(endsNew([]), true);
+  assert.equal(endsNew([rev(3), rev(3)]), false);
+  assert.equal(endsNew([rev(3), rev(3), forget]), true);
+  assert.equal(endsNew([rev(3), forget, rev(3, 0)]), false);          // studied again after the Forget
+  assert.equal(endsNew([rev(3, 3, { factor: 0 })]), true);          // a cram answer is not a review
+  assert.equal(endsNew([rev(0, 2, { ivl: 3 })]), true);          // a manual change is not a review
+});
+
+test('importTally: progress, fresh, skipped and missing counts', () => {
+  const rev = (ease, type = 1) => ({ timestamp: 1, ease, ivl: 5, type, factor: 2500 });
+  const forget = { timestamp: 9, ease: 0, ivl: 0, type: 4, factor: 0 };
+  const notes = [
+    { mid: '1', id: 1, fields: ['Mito', 'power'], tags: [], deck: 'D', cards: { 0: 101 } },
+    { mid: '1', id: 2, fields: ['Ribo', 'protein <img src="r.png">'], tags: [], deck: 'D', cards: { 0: 102 } },
+    { mid: '1', id: 3, fields: ['Nuc', 'dna [sound:n.mp3]'], tags: [], deck: 'D', cards: { 0: 103 } },
+    { mid: '1', id: 4, fields: ['Golgi', 'ship'], tags: [], deck: 'D', cards: { 0: 104 } }
+  ];
+  const reviews = new Map([[101, [rev(3), rev(3)]], [102, [rev(3), forget]], [103, [rev(2)]]]);
+  const r = notesToImport(notes, models, reviews, mediaOf([]));
+  const ids = r.ankiIds;
+  const t = importTally(r, { add: ids, history: true, missingSide: 2, duplicates: 1, sounds: true });
+  assert.deepEqual({ add: t.add, progress: t.progress, fresh: t.fresh }, { add: 4, progress: 2, fresh: 2 });          // 101 and 103 have progress; the Forget card and the unreviewed one start fresh
+  assert.equal(t.skipped, 2);
+  assert.equal(t.duplicates, 1);
+  assert.equal(t.missingSounds, 1);
+  assert.equal(t.missingPictures, 1);
+  // history off: nothing has progress, and "fresh" follows the file only when it has history to bring
+  const off = importTally(r, { add: ids, history: false });
+  assert.deepEqual({ progress: off.progress, fresh: off.fresh }, { progress: 0, fresh: 4 });
+  assert.equal(importTally(r, { add: ids, sounds: false }).missingSounds, 0);
+  // cards that are updated or already there are not added: only the added ones are sorted
+  const some = importTally(r, { add: [102, 104], update: 1, same: 1, kept: 1 });
+  assert.deepEqual({ add: some.add, progress: some.progress, fresh: some.fresh, update: some.update, upToDate: some.upToDate, kept: some.kept }, { add: 2, progress: 0, fresh: 2, update: 1, upToDate: 1, kept: 1 });
+  // a file with no history: nothing is "fresh" (that is every card, and "Add" says so)
+  const none = importTally(notesToImport(notes, models), { add: ids });
+  assert.deepEqual({ add: none.add, progress: none.progress, fresh: none.fresh }, { add: 4, progress: 0, fresh: 0 });
+});
+
+test('importTally: skipped counts the cards a template leaves empty and the plain picture cards', () => {
+  const tmodel = { name: 'Two', cloze: false, fields: ['A', 'B', 'C'], templates: [{ ord: 0, qfmt: '{{A}}', afmt: '{{B}} {{C}}' }, { ord: 1, qfmt: '{{C}}', afmt: '{{B}}' }] };
+  const r = notesToImport([{ mid: '7', id: 1, fields: ['q', 'a', ''], tags: [], deck: 'D', cards: { 0: 1, 1: 2 } }], new Map([['7', tmodel]]));
+  assert.equal(r.rows.length, 1);
+  assert.deepEqual(r.emptyCards, ['D']);
+  assert.equal(importTally(r).skippedBy.emptyCards, 1);
+  assert.equal(importTally(onlyDeck(r, 'Other')).skippedBy.emptyCards, 0);
+});
+
+// ---------- Set due date and rescheduling (rule for the history rows) ----------
+test('revlog rows: only Forget (type 4, no ease, no factor) resets; Set due date (type 4, factor) and type 5 are skipped', () => {
+  const learn = { timestamp: 1, ease: 3, ivl: -600, type: 0, factor: 0 }, review = { timestamp: 2, ease: 3, ivl: 5, type: 1, factor: 2500 };
+  const setDue = { timestamp: 3, ease: 0, ivl: 20, type: 4, factor: 2500 };
+  const setDueLearning = { timestamp: 3, ease: 0, ivl: 0, type: 4, factor: 2500 };          // a gap of 0 with a factor is still Set due date
+  const rescheduled = { timestamp: 3, ease: 0, ivl: 30, type: 5, factor: 2500 };
+  const rescheduledNoFactor = { timestamp: 3, ease: 0, ivl: 0, type: 5, factor: 0 };
+  const forget = { timestamp: 3, ease: 0, ivl: 0, type: 4, factor: 0 };
+  for (const row of [setDue, setDueLearning, rescheduled, rescheduledNoFactor]) {
+    assert.ok(!isReset(row) && !countsAsReview(row) && isManual(row));
+    const { state, logs } = replayHistory([learn, review, row], fakeRate);
+    assert.equal(state.n, 2, 'the earlier reviews still set the schedule');                   // not wiped
+    assert.deepEqual(logs.map(l => l.timestamp), [1, 2]);                                       // and no log row for the manual row
+  }
+  assert.ok(isReset(forget) && !countsAsReview(forget));
+  assert.equal(replayHistory([learn, review, forget], fakeRate).state, null);                  // Forget: new again
+  // a manual row never counts as an answer, even if a file gives it a button
+  assert.ok(!countsAsReview({ ease: 3, type: 4, factor: 2500 }) && !countsAsReview({ ease: 3, type: 5, factor: 2500 }));
+  assert.ok(countsAsReview({ ease: 1, type: 2, factor: 2100 }) && !countsAsReview({ ease: 1, type: 3, factor: 0 }));
+  // the tally and "ends new" read them the same way: a Set due date after reviews does not make the card new
+  assert.equal(endsNew([learn, review, setDue]), false);
+  assert.equal(endsNew([learn, review, forget]), true);
+});
+
+// ---------- suspended, buried and filtered cards ----------
+test('notesToImport keeps the holds of the cards it uses, and the tally counts the suspended ones that are added', () => {
+  const holds = new Map([['c1', 'suspended'], ['c2', 'buried'], ['c3', 'suspended']]);
+  const notes = [{ mid: '1', fields: ['a', '1'], cards: { 0: 'c1' } }, { mid: '1', fields: ['b', '2'], cards: { 0: 'c2' } }, { mid: '1', fields: ['c', '3'], cards: { 0: 'cX' } }];
+  const r = notesToImport(notes, models, new Map(), null, holds);
+  assert.deepEqual([...r.holds], [['c1', 'suspended'], ['c2', 'buried']]);                      // c3 is not on any row
+  const t = importTally(r, { add: ['c1', 'c2', null] });
+  assert.equal(t.suspended, 1);                                                               // buried is not counted as suspended
+  assert.equal(importTally(r, { add: [] }).suspended, 0);
+  assert.equal(importTally(notesToImport(notes, models), { add: ['c1'] }).suspended, 0);       // a file with no holds
+});
+
+// ---------- re-import: Anki progress for matched cards ----------
+test('matchedProgress: a matched card with no progress here takes the file history; one with progress here is never touched', () => {
+  const rev = (...ts) => ts.map(t => ({ timestamp: t, ease: 3, ivl: 5, type: 1, factor: 2500 }));
+  const reviews = new Map([['a1', rev(1, 2)], ['a2', rev(1, 2)], ['a3', rev(1, 2)], ['a4', []], ['a5', [{ timestamp: 1, ease: 0, ivl: 0, type: 4, factor: 0 }]], ['a6', rev(1, 2)]]);
+  const matches = [{ id: 's1', ankiId: 'a1' }, { id: 's2', ankiId: 'a2' }, { id: 's3', ankiId: 'a3' }, { id: 's4', ankiId: 'a4' }, { id: 's5', ankiId: 'a5' }, { id: 's6', ankiId: null }, { id: 's7', ankiId: 'a6' }];
+  const progress = new Set(['s2', 's3']);
+  const times = new Map([['s2', new Set([1, 2])], ['s3', new Set([1])]]);          // s2 has the same reviews here; s3 lacks one
+  const r = matchedProgress(matches, { progress, reviews, times });
+  assert.deepEqual(r.fill.map(m => m.id), ['s1', 's7']);                           // no progress here and history in the file
+  assert.deepEqual(r.kept.map(m => m.id), ['s3']);                                 // progress here that differs from the file
+  assert.deepEqual(matchedProgress(matches, { progress, reviews }).kept, []);      // without the times, nothing is counted as differing
+  assert.deepEqual(matchedProgress(matches, { progress: new Set(matches.map(m => m.id)), reviews }).fill, []);   // all have progress: none touched
+  // the tally: only cards that do not end new count as "Progress added"
+  const result = { progress: { cards: 2, reviews: 4 }, reviews: new Map([['a1', rev(1, 2)], ['a5', [...rev(1), { timestamp: 2, ease: 0, ivl: 0, type: 4, factor: 0 }]]]) };
+  const t = importTally(result, { add: [], fill: ['a1', 'a5'], keptProgress: 3 });
+  assert.equal(t.progressAdded, 1);
+  assert.equal(t.keptProgress, 3);
+  assert.equal(importTally(result, { add: [], fill: ['a1'], keptProgress: 3, history: false }).progressAdded, 0);
 });

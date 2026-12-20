@@ -129,7 +129,7 @@ async function paint(loaded) {
   st.setAttribute('aria-label', `${streak.days}-day streak${note}. ${tr.state === 'nothing' ? 'Nothing due today' : `${tr.done} of ${tr.total} cards today`}`);
   st.dataset.tip = `${streak.days}-day streak${note ? ' · ' + note.slice(2) : ''} · ${ringText}`;
   st.innerHTML = `${ring(tr.frac, 30, 3, icon('flame'))}
-    <span class="side-st"><b>${streak.days}-day streak${usedRecently ? icon('snow', 'side-snow') : ''}</b>${tr.state === 'nothing' ? `<span>${ringText}</span>` : ''}</span>`;
+    <span class="side-st"><b>${root.dataset.ui === 'modern' ? plural(streak.days, 'day') : `${streak.days}-day streak`}${usedRecently ? icon('snow', 'side-snow') : ''}</b>${tr.state === 'nothing' ? `<span>${ringText}</span>` : ''}</span>`;
   await drawSync();
 }
 
@@ -206,11 +206,33 @@ function placeNav() {
   focused?.focus({ preventScroll: true });
 }
 
+// Modern's top bar reads left to right: the four sections and Settings, then Add cards, sync, Help, light/dark and the streak. The tab key follows the
+// DOM, so on a desktop in Modern the links are moved into that order, and put back (the sidebar's order) in Original and on phones.
+function arrangeNav() {
+  const nav = document.querySelector('nav.tabs');
+  if (!nav) return;
+  const q = sel => nav.querySelector(sel);
+  const [add, tabs, foot, tools, set] = [q('.side-add'), q('.tabs-in'), q('#sideFoot'), q('.side-tools'), q('#sideSet')];
+  const [streak, sync, help, mode, collapse] = ['#sideStreak', '#sideSync', '#sideHelp', '#sideMode', '#sideCollapse'].map(q);
+  const focused = nav.contains(document.activeElement) ? document.activeElement : null;      // moving a node drops focus
+  if (DESKTOP.matches && root.dataset.ui === 'modern') {
+    tabs.append(set);
+    foot.replaceChildren(add, sync, help, mode, streak, tools);
+    tools.replaceChildren(collapse);
+  } else {
+    nav.prepend(add);
+    tabs.querySelector('#sideSet')?.remove();
+    tools.replaceChildren(help, set, mode, collapse);
+    foot.replaceChildren(streak, sync, tools);
+  }
+  focused?.focus({ preventScroll: true });
+}
+
 // ---------- tooltips for the rail (names are hidden there) ----------
 let tip = null;
 function hideTip() { if (tip) tip.hidden = true; }
 function showTip(el) {
-  if (!railOn() || !DESKTOP.matches || !el.dataset.tip) return;
+  if (!railOn() || !DESKTOP.matches || !el.dataset.tip || root.dataset.ui === 'modern') return;      // (Modern has a top bar, no rail)
   tip ||= Object.assign(document.createElement('div'), { className: 'side-tip', hidden: true });
   if (!tip.isConnected) { tip.setAttribute('aria-hidden', 'true'); document.body.append(tip); }     // the links already carry their names
   tip.textContent = el.dataset.tip;
@@ -221,14 +243,92 @@ function showTip(el) {
 }
 
 // (the app version is shown only in Settings)
+// ---------- the + menu (Modern only; Original keeps the + as a plain link to #/import, which is also the fallback here) ----------
+// Add card (on the deck that is open, else the last used), New deck and Import cards reuse the screens that already exist.
+const modern = () => root.getAttribute('data-ui') === 'modern';
+const ADD_ITEMS = [['card', 'plus', 'Add card'], ['deck', 'layers', 'New deck'], ['import', 'upload', 'Import cards']];
+function initAddMenu() {
+  const btn = document.querySelector('.side-add');
+  if (!btn) return;
+  let menu = null;
+  const items = () => menu ? [...menu.querySelectorAll('[role="menuitem"]')] : [];
+  const sync = () => {
+    if (modern()) { btn.setAttribute('role', 'button'); btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-label', 'Add'); if (!menu) btn.setAttribute('aria-expanded', 'false'); }
+    else { close(); for (const a of ['role', 'aria-haspopup', 'aria-label', 'aria-expanded']) btn.removeAttribute(a); }
+  };
+  function close(focus = false) {
+    if (!menu) return;
+    menu.remove(); menu = null;
+    document.removeEventListener('pointerdown', outside, true);
+    btn.setAttribute('aria-expanded', 'false');
+    if (focus) btn.focus();
+  }
+  function outside(e) { if (menu && !menu.contains(e.target) && !btn.contains(e.target)) close(); }
+  const activeDeck = () => { const m = location.hash.match(/^#\/(?:deck|import)\/([^/?]+)/); try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; } };
+  async function run(kind) {
+    close(true);
+    try {
+      if (kind === 'import') { const id = activeDeck(); navGo(id && !/^(share|new)$/.test(id) ? `#/import/${encodeURIComponent(id)}` : '#/import'); }
+      else if (kind === 'deck') (await import('./decks.js')).openDeckEditor(null, saved => { navGo(`#/deck/${saved.id}`); });
+      else {
+        let stale = false;
+        const opened = await (await import('./browse.js')).openAddFromHeader({ deckId: activeDeck(), refresh: () => { stale = true; } });
+        if (opened) $('sheet').addEventListener('close', () => { if (stale) dispatchEvent(new Event('ss:added')); }, { once: true });
+      }
+    } catch { toast("Couldn't open this. Check your connection and try again."); }
+  }
+  function open(focusFirst = true) {
+    if (menu) return;
+    menu = document.createElement('div');
+    menu.className = 'add-menu'; menu.id = 'addMenu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Add');
+    const modernUi = document.documentElement.dataset.ui === 'modern';
+    menu.innerHTML = ADD_ITEMS.map(([k, ic, label]) => `<button type="button" role="menuitem" tabindex="-1" data-add="${k}">${icon(modernUi && k === 'deck' ? 'folderPlus' : ic)}<span>${label}</span></button>`).join('');
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    menu.style.top = Math.round(r.bottom + 8) + 'px';
+    menu.style.right = Math.max(8, Math.round(innerWidth - r.right)) + 'px';
+    btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-controls', 'addMenu');
+    document.addEventListener('pointerdown', outside, true);
+    menu.addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) run(b.dataset.add); });
+    menu.addEventListener('keydown', e => {
+      const all = items(), i = all.indexOf(document.activeElement);
+      const to = n => { e.preventDefault(); all[(n + all.length) % all.length].focus(); };
+      if (e.key === 'ArrowDown') to(i + 1);
+      else if (e.key === 'ArrowUp') to(i - 1);
+      else if (e.key === 'Home') to(0);
+      else if (e.key === 'End') to(all.length - 1);
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (e.key === 'Tab') close(true);
+    });
+    if (focusFirst) items()[0].focus();
+  }
+  btn.addEventListener('click', e => {
+    if (!modern() || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;      // Original, or "open in a new tab": the link works as before
+    e.preventDefault();
+    if (menu) close(true); else open();
+  });
+  btn.addEventListener('keydown', e => {
+    if (!modern()) return;
+    if (e.key === ' ') { e.preventDefault(); if (!menu) open(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (!menu) open(); else items()[0]?.focus(); }
+    else if (e.key === 'Escape' && menu) { e.stopPropagation(); close(true); }
+  });
+  addEventListener('themechange', sync);
+  addEventListener('resize', () => close());
+  sync();
+}
+
 export function initSidebar() {
   const nav = document.querySelector('nav.tabs');
   if (!nav) return;
   for (const t of nav.querySelectorAll('.tab')) t.dataset.tip ||= t.textContent.trim();
   placeNav();
+  arrangeNav();
+  initAddMenu();
+  addEventListener('themechange', () => { arrangeNav(); if (DESKTOP.matches) drawSidebar(); });      // (the streak reads "5 days" in Modern, "5-day streak" in Original)
   drawModeButton();
   drawRailButton();
-  DESKTOP.addEventListener('change', () => { placeNav(); hideTip(); if (DESKTOP.matches) drawSidebar(); });
+  DESKTOP.addEventListener('change', () => { placeNav(); arrangeNav(); hideTip(); if (DESKTOP.matches) drawSidebar(); });
 
   $('sideMode').addEventListener('click', () => toggleMode());
   addEventListener('themechange', drawModeButton);

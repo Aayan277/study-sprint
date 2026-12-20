@@ -195,6 +195,9 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
     const partner = await db.get('cards', 'P2');
     const snap = await db.deleteCards(['P1']); snap.cards.push(partner); await db.saveCards([unpaired(partner)]);
     await t.keepDeleted(snap, { before: { cards: [partner] } });
+    // This scenario requires a strictly later timestamp than settledAt.
+    const settled = Date.now();
+    while (Date.now() <= settled) await new Promise(resolve => setTimeout(resolve, 1));
     await db.saveCards([{ ...(await db.get('cards', 'P2')), back: 'cat (edited later)' }]);
   });
   await openSheet(page); await page.click('#trList [data-act="restore"]');
@@ -292,6 +295,9 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
     const db = await import('./js/db.js'); const t = await import('./js/trash-lazy.js');
     await db.addDeckWithCards({ id: 'rr', name: 'Rules', color: '#46A758', created: Date.now() }, [{ id: 'r1', deckId: 'rr', front: 'R1', back: 'b', tags: [], created: 1 }, { id: 'r2', deckId: 'rr', front: 'R2', back: 'b', tags: [], created: 2 }]);
     await t.keepDeleted(await db.deleteCards(['r1', 'r2']));
+    // This scenario requires a strictly later timestamp than settledAt.
+    const settled = Date.now();
+    while (Date.now() <= settled) await new Promise(resolve => setTimeout(resolve, 1));
     // r1 "came back another way": same id, newer content. r2: another device deleted it again later (a newer delete marker).
     await db.saveCards([{ id: 'r1', deckId: 'rr', front: 'R1 live', back: 'b', tags: [], created: 1 }]);
     await db.saveCards([{ id: 'r2', deckId: 'rr', front: 'R2', back: 'b', tags: [], created: 2 }]);
@@ -424,7 +430,11 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   ok((await allEntries(page)).length === 0, 'Delete everywhere (the real button) empties Recently deleted on this device');
   await keepOne();
   await page.goto(APP + '#/settings'); await page.waitForSelector('#signOutBtn');
-  await page.click('#signOutBtn'); await page.waitForSelector('#soRemove'); await page.click('#soRemove');
+  await page.click('#signOutBtn'); await page.waitForSelector('#soRemove');
+  // Opening Sign out starts a sync. Removing before it finishes can require
+  // a second confirmation for losing the new test deck.
+  await page.waitForFunction(async () => (await import('./js/sync.js')).pendingChanges().then(n => n === 0));
+  await page.click('#soRemove');
   await page.waitForFunction(() => !document.querySelector('#signOutBtn'), null, { timeout: 20000 });
   ok((await allEntries(page)).length === 0, 'sign out with "Sign out and remove it from this device" (the real button) empties the list');
   await page.context().close();
@@ -646,7 +656,7 @@ for (const mode of ['fails', 'hangs']) {
 }
 
 // ---------- the sheet at phone and desktop width, in both styles: nothing overflows ----------
-for (const [w, h, ui] of [[390, 844, 'original'], [1440, 900, 'clinical']]) {
+for (const [w, h, ui] of [[390, 844, 'original'], [1440, 900, 'modern']]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror ' + e.message));

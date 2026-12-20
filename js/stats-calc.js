@@ -408,9 +408,9 @@ export function dueForecast(states, now = Date.now(), days = 7) {
 }
 
 // ---------- hardest cards ----------
-// Cards you forget most: most lapses first, then most "Again"s / wrong answers in the last 30 days.
-export function hardestCards(cards, statesById, logs, now = Date.now(), limit = 10) {
-  const since = daysAgoStart(29, now);
+// Cards you forget most: most lapses first, then most "Again"s / wrong answers in the last `days` days (30 unless Modern's switch says otherwise).
+export function hardestCards(cards, statesById, logs, now = Date.now(), limit = 10, days = 30) {
+  const since = daysAgoStart(days - 1, now);
   const misses = new Map();
   for (const l of logs) {
     if (l.timestamp >= since && !l.correct && isAnswerLog(l)) {
@@ -422,6 +422,45 @@ export function hardestCards(cards, statesById, logs, now = Date.now(), limit = 
     .filter(x => x.lapses > 0 || x.misses > 0)
     .sort((a, b) => b.lapses - a.lapses || b.misses - a.misses)
     .slice(0, limit);
+}
+
+// Look for misses on independent study days. Relearning the same card a
+// few minutes later is not evidence of durable recall. Logs may be unordered.
+export function recallPatterns(cards, logs, now = Date.now(), days = 30) {
+  const since = daysAgoStart(days - 1, now);
+  const eligible = l => l.timestamp >= since && l.timestamp <= now &&
+    typeof l.correct === 'boolean' && isRecallReview(l);
+  // Keep per-day detail only for cards with at least two possible misses.
+  const misses = new Map();
+  for (const l of logs) {
+    if (!l.correct && eligible(l)) misses.set(l.cardId, (misses.get(l.cardId) || 0) + 1);
+  }
+  const candidates = new Map();
+  for (const card of cards) {
+    if (misses.get(card.id) >= 2) candidates.set(card.id, { card, first: new Map() });
+  }
+  const repeat = [], improving = [];
+  if (!candidates.size) return { repeat, improving };
+  for (const l of logs) {
+    const row = candidates.get(l.cardId);
+    if (!row || !eligible(l)) continue;
+    const day = dayKey(l.timestamp), prev = row.first.get(day);
+    if (!prev || l.timestamp < prev.timestamp || (l.timestamp === prev.timestamp && !l.correct)) row.first.set(day, l);
+  }
+  for (const { card, first } of candidates.values()) {
+    let missed = 0, lastMiss = 0, latest = 0, sinceMiss = 0;
+    for (const l of first.values()) {
+      latest = Math.max(latest, l.timestamp);
+      if (!l.correct) { missed++; lastMiss = Math.max(lastMiss, l.timestamp); }
+    }
+    if (missed < 2) continue;
+    for (const l of first.values()) if (l.timestamp > lastMiss) sinceMiss++;
+    const row = { card, missed, attempts: first.size, lastMiss, latest, sinceMiss };
+    (sinceMiss >= 2 ? improving : repeat).push(row);
+  }
+  repeat.sort((a, b) => a.sinceMiss - b.sinceMiss || b.missed - a.missed || b.lastMiss - a.lastMiss);
+  improving.sort((a, b) => b.latest - a.latest || b.sinceMiss - a.sinceMiss);
+  return { repeat, improving };
 }
 
 // ---------- chart scale ----------

@@ -14,7 +14,7 @@ const seed = p => p.evaluate(async () => {
   const db = await import('./js/db.js'); const now = Date.now(), D = 86400000;
   const iso = n => { const d = new Date(now + n * D); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const cards = (id, n) => Array.from({ length: n }, (_, i) => ({ id: id + i, deckId: id, front: `${id} q ${i}`, back: `${id} a ${i}`, tags: [], created: i }));
-  await db.addDeckWithCards({ id: 'a', name: 'Pharmacology and Therapeutics for Clinical Practice Midterm', color: '#46A758', created: now + 1, examDate: iso(5) }, cards('a', 3));
+  await db.addDeckWithCards({ id: 'a', name: 'Pharmacology and Therapeutics for Modern Practice Midterm', color: '#46A758', created: now + 1, examDate: iso(5) }, cards('a', 3));
   await db.addDeckWithCards({ id: 'b', name: 'Supercalifragilisticexpialidocious_Anatomy_Deck_Name', color: '#3E63DD', created: now + 2, examDate: iso(5) }, cards('b', 3));
 });
 

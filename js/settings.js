@@ -9,7 +9,7 @@ import * as db from './db.js';
 let app = null;
 export const init = host => { app = host; };
 
-import { applyTheme, skinButtonsHTML, applyCardAlign, cleanAlign, CARD_ALIGNS, UIS, accentTitle } from './themes.js';
+import { applyTheme, skinButtonsHTML, applyCardAlign, applyCardText, cleanAlign, CARD_ALIGNS, UIS } from './themes.js';
 import { entriesFrom } from './glossary.js';
 const termCount = s => entriesFrom(s).length;      // (Settings → Study → Glossary shows how many terms)
 import { SCHED_DEFAULTS, MAX_INTERVAL_PRESETS, FSRS_VERSION, personalRow, cleanIgnoreBefore, todayISO, parseSteps, formatSteps, parseMaxInterval, sortSteps, explainSteps, usesFsrs7 } from './sched-settings.js';
@@ -34,6 +34,17 @@ import { backupNote } from './backup-nudge.js';
 import { leftOutNote, notDownloadedLine, estimateBytes } from './lazy-media.js';
 import { contactHTML, legalLinksHTML } from './legal.js';
 import { helpLink } from './help.js';
+
+// The "?" beside Shuffle cards exists only in Modern (in Original the row is hidden, and a hidden link would measure 0x0), so it is added or
+// removed when the style changes while Settings is open.
+const shuffleHelp = () => document.documentElement.dataset.ui === 'modern' ? ' ' + helpLink('shuffle', '?', 'About Shuffle cards') : '';
+addEventListener('themechange', () => {
+  const lbl = document.getElementById('shuffleLbl'); if (!lbl) return;
+  const has = !!lbl.parentElement.querySelector('.help-link');
+  if (has === !!shuffleHelp()) return;
+  if (has) lbl.parentElement.querySelectorAll('.help-link').forEach(a => a.remove());
+  else lbl.insertAdjacentHTML('afterend', shuffleHelp());
+});
 import { LEARN_ORDERS, cleanLearnOrder } from './queue.js';
 
 
@@ -75,17 +86,19 @@ export async function renderSettings(el) {
 
     <section class="section" aria-labelledby="appearTitle">
       <div class="h-row"><h2 id="appearTitle">Appearance</h2>${helpLink('device-only', '?', 'Which settings apply to this device only')}</div>
-      <h3 class="set-sub" id="thTitle">${accentTitle(ui)}</h3>
+      <h3 class="set-sub" id="thTitle">Theme</h3>
       <div class="skins" id="skins">${skinButtonsHTML(skin)}</div>
       <h3 class="set-sub" id="apTitle">Light or dark</h3>
       <div class="chips" role="radiogroup" aria-labelledby="apTitle">
         ${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Match my device']].map(([v, l]) =>
           `<label class="chip"><input type="radio" name="mode" value="${v}" ${mode === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
       </div>
+      <label class="adv-row switch-row m-only" id="largeCardTextRow" hidden><span><b>Large card text</b></span>
+        <input id="largeCardText" type="checkbox" class="switch" ${app.settings.largeCardText === true ? 'checked' : ''}></label>
       ${moreFold('moreAppear', `
       <h3 class="set-sub" id="uiTitle">Style</h3>
       <div class="chips" role="radiogroup" aria-labelledby="uiTitle" id="uiChips">
-        ${UIS.map(([v, l]) => `<label class="chip"><input type="radio" name="ui" value="${v}" ${ui === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
+        ${UIS.map(([v, l, beta]) => `<label class="chip"><input type="radio" name="ui" value="${v}" ${ui === v ? 'checked' : ''}><span>${l}${beta ? ' <small class="beta">Beta</small>' : ''}</span></label>`).join('')}
       </div>
       <label class="adv-row switch-row"><span><b>OLED black</b></span>
         <input id="oled" type="checkbox" class="switch" ${oled ? 'checked' : ''}></label>
@@ -121,6 +134,10 @@ export async function renderSettings(el) {
         <div><b>Reviews per day</b></div>
         <input id="rpd" class="num-box" type="number" inputmode="numeric" min="1" max="9999" placeholder="No limit" value="${Number.isFinite(app.settings.reviewLimit) ? app.settings.reviewLimit : ''}" aria-label="Reviews per day (blank for no limit)">
       </div>
+      <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b>${shuffleHelp()}</span>
+        <input id="shuffleCards" aria-labelledby="shuffleLbl" type="checkbox" class="switch" ${app.settings.shuffleCards === true ? 'checked' : ''}></label>
+      <label class="adv-row switch-row m-only" id="showIntervalsRow" hidden><span><b>Show review intervals</b></span>
+        <input id="showIntervals" type="checkbox" class="switch" ${app.settings.showIntervals !== false ? 'checked' : ''}></label>
       <label class="adv-row switch-row"><span><b id="playCountsLbl">Count Play and test answers as reviews</b> ${helpLink('test-counts', '?', 'About counting Play and test answers as reviews')}</span>
         <input id="playCounts" aria-labelledby="playCountsLbl" type="checkbox" class="switch" ${app.settings.playCountsAsReviews === true ? 'checked' : ''}></label>
       <div class="set-row column">
@@ -338,7 +355,7 @@ export async function renderSettings(el) {
   });
   // The previews are redrawn after a light/dark or OLED change, so they show the new look
   const redrawSkins = () => { $('skins').innerHTML = skinButtonsHTML(app.settings.theme.skin); };
-  // Original or Clinical: the whole look changes at once. The heading, these chips and the accent buttons are updated by the
+  // Original or Modern (Beta): the whole look changes at once. The heading, these chips and the accent buttons are updated by the
   // 'themechange' listener in start-up below (applyTheme fires it): keep the two in step when adding a style-dependent control.
   el.querySelectorAll('input[name="ui"]').forEach(r => r.addEventListener('change', () => {
     saveTheme({ ...app.settings.theme, ui: r.value });
@@ -352,8 +369,8 @@ export async function renderSettings(el) {
     db.setSetting('cardAlign', app.settings.cardAlign);          // this device only: it is not one of the synced settings
   }));
   // These two are per device too (not in SYNCED_SETTINGS): Decks and Stats read them when they are drawn.
-  for (const key of ['compactDecks', 'statsReadiness', 'ratingFeedback', 'smoothMotion', 'singleKeys']) {
-    $(key).addEventListener('change', e => { app.settings[key] = e.target.checked; db.setSetting(key, e.target.checked); fx.configure(app.settings); configureShortcuts(app.settings); });
+  for (const key of ['compactDecks', 'statsReadiness', 'ratingFeedback', 'smoothMotion', 'singleKeys', 'largeCardText', 'shuffleCards', 'showIntervals']) {
+    $(key).addEventListener('change', e => { app.settings[key] = e.target.checked; db.setSetting(key, e.target.checked); fx.configure(app.settings); configureShortcuts(app.settings); applyCardText(app.settings.largeCardText); });
   }
   $('glossaryUnderline').addEventListener('change', e => { app.settings.glossaryUnderline = e.target.checked; db.setSetting('glossaryUnderline', e.target.checked).then(() => dispatchEvent(new Event('glossary-changed'))); });
   $('glossBtn').addEventListener('click', () => import('./glossary-sheet.js').then(m => m.openGlossary()).catch(err => console.error(err)));
@@ -682,6 +699,7 @@ async function confirmRestore(file) {
     app.settings = await db.getSettings();
     app.settings.theme = applyTheme(app.settings.theme);
     applyCardAlign(app.settings.cardAlign);
+    applyCardText(app.settings.largeCardText);
     fx.configure(app.settings); configureShortcuts(app.settings);
     closeSheet();
     toast(`Restored ${plural(data.cards.length, 'card')}`);
@@ -1281,7 +1299,7 @@ function confirmDeleteAccount() {
 async function wipeThisDevice() {
   clearStashedDraft();            // unsaved card edits kept from leaving a screen
   clearDraft();                   // pasted text on the Import screen belongs to the data that was just wiped
-  const { theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, appBadge, reminderTime, whatsNewSeen } = app.settings;
+  const { theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, largeCardText, shuffleCards, showIntervals, appBadge, reminderTime, whatsNewSeen } = app.settings;
   await db.resetAll();
   await emptyRecentlyDeleted();          // Recently deleted is part of this device's data
   try { await (await import('./own-gate.js')).wipeOwn(); } catch (err) { console.warn('Own model:', (err && err.message) || err); }      // Own's separate database goes too
@@ -1293,10 +1311,13 @@ async function wipeThisDevice() {
   await db.setSetting('ratingFeedback', ratingFeedback);
   await db.setSetting('smoothMotion', smoothMotion);
   await db.setSetting('singleKeys', singleKeys !== false);
+  await db.setSetting('largeCardText', largeCardText === true);          // (the three Modern look-and-feel switches are per device, kept like the theme)
+  await db.setSetting('shuffleCards', shuffleCards === true);
+  await db.setSetting('showIntervals', showIntervals !== false);
   await db.setSetting('appBadge', appBadge === true);
   await db.setSetting('reminderTime', reminderTime || '19:00');
   if (whatsNewSeen) await db.setSetting('whatsNewSeen', whatsNewSeen);          // this device has seen those notes, wiped or not
-  app.settings = { ...db.DEFAULT_SETTINGS, theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, appBadge, reminderTime, whatsNewSeen: whatsNewSeen ?? null };
+  app.settings = { ...db.DEFAULT_SETTINGS, theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, largeCardText, shuffleCards, showIntervals, appBadge, reminderTime, whatsNewSeen: whatsNewSeen ?? null };
   await app.markOnboarded();          // someone resetting has seen the first-run start
   await app.seedSampleDeck();
   refreshBadgeNow();              // the number on the app icon follows the fresh data

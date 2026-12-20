@@ -317,8 +317,11 @@ document.addEventListener('click', e => {
   if (!b) return;
   const open = b.getAttribute('aria-expanded') !== 'true';
   b.setAttribute('aria-expanded', String(open));
-  document.getElementById(b.getAttribute('aria-controls')).hidden = !open;
+  const more = document.getElementById(b.getAttribute('aria-controls'));
+  more.hidden = !open;
   saveFold('card-more', open);
+  // Modern: the fields that just appeared are scrolled into view, with the button at the top of the body (only the body scrolls; the buttons stay).
+  if (open && document.documentElement.dataset.ui === 'modern' && b.closest('dialog')) requestAnimationFrame(() => b.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
 });
 // 'text', 'steps' or 'elements'
 export const answerMode = p => document.querySelector(`input[name="${p}Mode"]:checked`)?.value || 'text';
@@ -479,14 +482,13 @@ export function whyNotAdd(p) {
 // Typing, picking a type, a picture added or removed, boxes drawn: all of them change the form, so it watches the form itself.
 export function watchAdd(p) {
   const form = document.getElementById(p + 'Form'), why = document.getElementById(p + 'Why');
-  const add = document.querySelector(`button[type=submit][form="${p}Form"]`);
-  if (!form || !why || !add) return () => {};
+  const adds = [...document.querySelectorAll(`button[type=submit][form="${p}Form"]`)];      // (Modern has two: Save & add another, Save card)
+  if (!form || !why || !adds.length) return () => {};
   const update = () => {
     const reason = whyNotAdd(p);
     // aria-disabled, not disabled: the button stays focusable, so a keyboard or screen-reader user can reach it and hear
     // the reason (aria-describedby). The submit handler checks the form again, so pressing it does nothing harmful.
-    add.setAttribute('aria-disabled', reason ? 'true' : 'false');
-    add.setAttribute('aria-describedby', why.id);
+    for (const add of adds) { add.setAttribute('aria-disabled', reason ? 'true' : 'false'); add.setAttribute('aria-describedby', why.id); }
     if (why.textContent !== reason) why.textContent = reason;
     why.hidden = !reason;
   };

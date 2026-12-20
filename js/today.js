@@ -2,7 +2,7 @@
 //   - today ring (done out of today's work), day streak, and one big Start button for everything due
 //   - a row per course (top-level deck) with its due and new cards, and one tap to study just that deck
 //   - upcoming exams
-//   - Options (a sheet): which decks, how to answer (flip or type) and Custom study. Nothing from the old
+//   - Options (a sheet; Modern: the Study options button in the queue): which decks, how to answer (flip or type) and Custom study. Nothing from the old
 //     Review setup screen was removed; it all lives there now.
 // Starting a session hands over to review.js through setLaunch() (see study-data.js).
 
@@ -12,9 +12,10 @@ import { dayStart } from './days.js';
 import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday } from './study-data.js';
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
-import { extraNewToday, NEW } from './queue.js';
-import { subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
-import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML } from './ui.js';
+import { buildQueue, cleanLearnOrder, extraNewToday, NEW } from './queue.js';
+import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
+import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
+import { dueForecast } from './stats-calc.js';
 import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { drawCard as drawInstallCard } from './install.js';
 import { drawWhatsNew } from './whats-new.js';
@@ -38,7 +39,7 @@ export async function startStudy(spec = {}) {
   const r = live.resume;
   const going = r && r.day === dayStart() && r.version === db.scheduleVersion() ? r : null;
   if (!going) return launchStudy(spec);
-  if (going.scope === scopeKey(spec.deckIds, spec.kind, spec.days, spec.cardIds)) { navGo(`#/review${going.deckId ? '/' + encodeURIComponent(going.deckId) : ''}`); return; }
+  if (going.scope === scopeKey(spec.deckIds, spec.kind, spec.days, spec.cardIds, spec.subset, spec.minutes)) { navGo(`#/review${going.deckId ? '/' + encodeURIComponent(going.deckId) : ''}`); return; }
   openSheet(`
     <h2 id="sheetTitle">Start over?</h2>
     <p>You have a session in progress (${plural(going.left, 'card')} left). Starting a new one replaces it: your answers so far are saved, but you'll lose this session's undo.</p>
@@ -81,6 +82,18 @@ export async function renderToday(el) {
   let chosen = data.settings.reviewDecks.filter(id => allIds.includes(id));
   let typing = data.settings.reviewTyping;
   const top = data.decks.filter(d => !data.depth.get(d.id));       // courses: decks not inside another deck
+  const modern = document.documentElement.dataset.ui === 'modern';  // Modern (Beta) lays Today out in two columns: queue and decks, then progress, forecast and exams
+  // Share Decks' levels and parent rollup. Due/New still come from the limited study queue.
+  let summaries;
+  if (modern) {
+    const { cardLevel } = await import('./decks.js');
+    if (!el.isConnected) return;
+    summaries = summariesByDeck(data.decks, data.allCards, chainMap(data.decks), {
+      levelOf: card => cardLevel(data.statesById.get(card.id)),
+      hiddenOf: () => false, dueOf: () => false  // unused for coverage
+    });
+  }
+  let fc = null, fcSel = null;                                      // Modern's 7-day forecast (drawn by draw), and the day whose decks are listed
 
   // ----- the screen -----
   const draw = () => {
@@ -91,16 +104,88 @@ export async function renderToday(el) {
     const resume = live.resume && live.resume.day === dayStart() && live.resume.version === db.scheduleVersion() ? live.resume : null;
     const exams = data.decks.map(deck => ({ deck, info: examInfo(deck) })).filter(e => e.info).sort((a, b) => a.info.daysLeft - b.info.daysLeft).slice(0, 3);
     const noExam = coursesWithoutExam();
+    const resumeHTML = resume ? `<div class="resume">
+        <span>${icon('clock')} Session in progress · ${plural(resume.left, 'card')} left</span>
+        <a class="btn small primary" id="resumeBtn" href="#/review${resume.deckId ? '/' + encodeURIComponent(resume.deckId) : ''}">Resume</a></div>` : '';
+    const examsHTML = exams.length ? `
+      <section class="section" aria-labelledby="exTitle">
+        <h2 id="exTitle">Upcoming exams</h2>
+        <div class="exams">${exams.map(({ deck, info }) => `
+          <div class="exam-row" style="--deck:${esc(deck.color)}">
+            <div class="exam-link"><span class="exam-name">${esc(deckPath(data.decks, deck.id))}</span><span class="${badgeClass(info)}${info.daysLeft > 3 && info.daysLeft <= 14 ? ' near' : ''}">${esc(countdown(info))}</span></div>
+            <button class="btn ghost small" type="button" data-prep="${esc(deck.id)}" aria-label="Exam prep for ${esc(deckPath(data.decks, deck.id))}" title="${esc(deckPath(data.decks, deck.id))}"></button>
+            ${newPlanHTML(deck, info, info.daysLeft <= MOCK_DAYS ? `<button class="btn ghost small" type="button" data-mock="${esc(deck.id)}">Take a mock exam</button>` : '')}
+          </div>`).join('')}</div>
+      </section>` : '';
+    const addExamHTML = noExam.length ? `
+      <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : '';
+    // ----- Modern: the queue leads, the decks table under it; progress, forecast and exams in the side column -----
+    const modernBody = () => {
+      const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
+      const optsBtn = `<button class="btn ghost big mt-opts" type="button" id="studyOptsBtn" aria-haspopup="dialog">${icon('sliders')} Study options</button>`;
+      // Filtered: the hero says which decks it counts (Modern only; the queue and the counts are unchanged)
+      const scoped = chosen.length > 0;
+      const picked = data.decks.filter(d => chosen.includes(d.id)).map(d => d.name);
+      const scopeText = !scoped ? '' : chosen.length === 1 ? (picked[0] || '1 deck selected') : `${chosen.length} decks selected`;
+      const showAllBtn = scoped ? `<button class="btn ghost big mt-showall" type="button" id="allDecksBtn" aria-label="Show all decks">Show all</button>` : '';
+      const eyebrow = `<div class="mt-eyebrow-row"><span class="eyebrow">${icon('v10Layers')}Study queue</span>${scoped ? `<span class="mt-scope" title="${esc(picked.join(', ') || scopeText)}">${esc(scopeText)}</span>` : ''}${showAllBtn}</div>`;
+      const where = chosen.length === 1 ? 'this deck' : 'selected decks';
+      const mins = tr.state === 'todo' ? minutesText(c.total, cardMs, c.fresh, learnSteps(c.cards)) : '';
+      const hero = tr.state === 'todo' ? `
+          ${eyebrow}
+          <h2 class="th-big">${plural(c.total, 'card')} to study</h2>
+          <span class="th-sub"><b data-count="due">${c.due.toLocaleString('en')}</b> due · <b data-count="new">${c.fresh.toLocaleString('en')}</b> new</span>
+          <span class="th-time">${icon('clock')} ${esc(mins.replace(/^about/, 'About'))} · ${plural(pickedDecks.length, 'deck')}</span>
+          <div class="mt-hero-acts"><button class="btn primary big" type="button" id="startBtn" aria-label="Start studying ${plural(c.total, 'card')}">Start studying ${icon('arrowright')}</button>${optsBtn}</div>`
+        : `
+          ${eyebrow}
+          <h2 class="th-big">${scoped ? `${tr.state === 'done' ? 'All done in' : 'Nothing due in'} ${where}` : tr.state === 'done' ? 'All done for today' : 'Nothing due today'}</h2>
+          <div class="th-done">
+            <p>${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
+            <div class="mt-hero-acts"><button class="btn primary big th-extra" type="button" id="customLink">Custom study</button>${optsBtn}</div></div>`;
+      const progress = `
+        <section class="card mt-progress" aria-labelledby="mtProgT">
+          <div class="mt-card-head"><h2 id="mtProgT">Progress</h2><a class="mt-icon-link" href="#/stats" aria-label="Open Stats">${icon('chevron')}</a></div>
+          <div class="mt-prog-main">
+            ${ring(tr.frac, 96, 9, tr.state === 'nothing' ? icon('check', 'ring-check') : `<b class="mono">${Math.round(tr.frac * 100)}%</b>`)}
+            <div class="mt-prog-text">${tr.total ? `<b class="mono" aria-label="${tr.done} of ${tr.total} cards done">${tr.done}<span> / ${tr.total}</span></b>` : '<span class="sr-only">Nothing due today</span>'}</div>
+          </div>
+          <button type="button" class="mt-week-btn" id="streakBtn" aria-haspopup="dialog" aria-label="${streak.days} day streak. Open streak details">${weekDotsHTML(streak.week)}</button>
+        </section>`;
+      const deckTable = `
+        <section class="card mt-decks" aria-labelledby="tdTitle">
+          <div class="mt-card-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
+          <div class="mt-thead" aria-hidden="true"><span>Deck</span><span>Due</span><span>New</span><span>Seen</span><span></span></div>
+          ${top.map(mDeckRow).join('')}
+        </section>`;
+      return `
+      ${resumeHTML}
+      <div class="mt-grid">
+        <section class="today-hero mt-hero" aria-label="Today's work">${hero}</section>
+        ${progress}
+        <div class="mt-main">
+          ${rescueHTML()}
+          <div id="whatsNewSlot"></div>
+          <div id="ownNoticeSlot"></div>
+          <div id="installSlot"></div>
+          <div id="remindSlot"></div>
+          ${deckTable}
+        </div>
+        <aside class="mt-side" aria-label="Forecast and exams">
+          ${forecastHTML()}
+          ${exams.length || noExam.length ? `<div class="today-side">${examsHTML}${addExamHTML}</div>` : ''}
+        </aside>
+      </div>`;
+    };
+
     el.innerHTML = `
       <div class="screen-head">
-        <div><h1>Today</h1></div>
-        ${data.decks.length ? `<div class="head-actions"><button class="btn ghost small" type="button" id="optBtn">${icon('sliders')} Options</button></div>` : ''}
+        <div><h1>Today</h1>${modern ? `<span class="sh-sub">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</span>` : ''}</div>
+        ${data.decks.length && !modern ? `<div class="head-actions"><button class="btn ghost small" type="button" id="optBtn">${icon('sliders')} Options</button></div>` : ''}
       </div>
       ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: top.filter(d => d.id !== 'sample').length === 1 ? top.filter(d => d.id !== 'sample')[0].id : '' })
-      : `
-      ${resume ? `<div class="resume">
-        <span>${icon('clock')} Session in progress · ${plural(resume.left, 'card')} left</span>
-        <a class="btn small primary" id="resumeBtn" href="#/review${resume.deckId ? '/' + encodeURIComponent(resume.deckId) : ''}">Resume</a></div>` : ''}
+      : modern ? modernBody() : `
+      ${resumeHTML}
       <section class="today-hero" aria-label="Today's work">
         <div class="th-main">
           ${ring(tr.frac, 84, 8, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
@@ -123,24 +208,14 @@ export async function renderToday(el) {
       <div id="installSlot"></div>
       <div id="remindSlot"></div>
       ${chosen.length ? `<p class="note filtered">Showing ${chosen.length} of ${plural(allIds.length, 'deck')}. <button class="link" type="button" id="allDecksBtn">Show all</button></p>` : ''}
-      ${exams.length || noExam.length ? '<div class="today-side">' : ''}${exams.length ? `
-      <section class="section" aria-labelledby="exTitle">
-        <h2 id="exTitle">Upcoming exams</h2>
-        <div class="exams">${exams.map(({ deck, info }) => `
-          <div class="exam-row" style="--deck:${esc(deck.color)}">
-            <div class="exam-link"><span class="exam-name">${esc(deckPath(data.decks, deck.id))}</span><span class="${badgeClass(info)}${info.daysLeft > 3 && info.daysLeft <= 14 ? ' near' : ''}">${esc(countdown(info))}</span></div>
-            <button class="btn ghost small" type="button" data-prep="${esc(deck.id)}" aria-label="Exam prep for ${esc(deckPath(data.decks, deck.id))}" title="${esc(deckPath(data.decks, deck.id))}"></button>
-            ${newPlanHTML(deck, info, info.daysLeft <= MOCK_DAYS ? `<button class="btn ghost small" type="button" data-mock="${esc(deck.id)}">Take a mock exam</button>` : '')}
-          </div>`).join('')}</div>
-      </section>` : ''}
-      ${noExam.length ? `
-      <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : ''}${exams.length || noExam.length ? '</div>' : ''}
+      ${exams.length || noExam.length ? '<div class="today-side">' : ''}${examsHTML}
+      ${addExamHTML}${exams.length || noExam.length ? '</div>' : ''}
       <section class="section" aria-labelledby="tdTitle">
         <div class="sec-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
         <div class="tdecks">${top.map(d => deckRow(d, new Set(exams.map(e => e.deck.id)))).join('')}</div>
       </section>`}`;
     wire(c);
-    if (tr.state === 'nothing') el.querySelector('.today-hero .ring')?.classList.add('is-full');    // calm, no "you did it" pop when there was nothing to do
+    if (tr.state === 'nothing') el.querySelector('.today-hero .ring, .mt-progress .ring')?.classList.add('is-full');    // calm, no "you did it" pop when there was nothing to do
     else fx.goalRing(el, tr.n, tr.of);
     // One card at a time: what's new (once after an update) goes first, the install and reminder cards wait for the next visit.
     // (Own's note about the scheduler is next in line: it is not drawn, or marked as seen, on a visit that shows what's new.)
@@ -273,6 +348,70 @@ export async function renderToday(el) {
       : `<a class="tdeck done" href="#/deck/${esc(deck.id)}" style="--deck:${esc(deck.color)}" aria-label="${esc(deck.name)}: all done. Open deck">${inner}</a>`;
   };
 
+  // Modern: one course as a table row. The name opens the deck; the Due and New chips start just that part of the deck's session
+  // (the same cards the counts say); the round button studies the lot. A course with no cards offers Add cards.
+  const mDeckRow = deck => {
+    const c = countFor(data, [deck.id]);
+    const { seen, total: size, width, percent } = deckCoverage(summaries.get(deck.id));
+    const chip = (kind, n) => n
+      ? `<button class="md-chip ${kind}" type="button" data-start="${esc(deck.id)}" data-subset="${kind}" aria-label="Study ${esc(deck.name)}: ${n.toLocaleString('en')} ${kind === 'due' ? 'due' : 'new'} ${n === 1 ? 'card' : 'cards'}"><b>${n.toLocaleString('en')}</b></button>`
+      : `<span class="md-zero" role="img" aria-label="${esc(deck.name)}: no ${kind === 'due' ? 'due' : 'new'} cards">–</span>`;
+    const name = `<a class="md-name" href="#/deck/${esc(deck.id)}"><span class="md-title">${esc(deck.name)}</span>
+      <span class="md-meta">${esc([size ? plural(size, 'card') : 'No cards yet', deck.course].filter(Boolean).join(' · '))}</span></a>`;
+    if (!size) return `<div class="mt-row tdeck empty" style="--deck:${esc(deck.color)}">${name}
+      <span class="mt-act"><a class="btn ghost small" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span></div>`;
+    return `<div class="mt-row tdeck${c.total ? '' : ' done'}" style="--deck:${esc(deck.color)}">${name}
+      <span class="md-cell">${chip('due', c.due)}</span><span class="md-cell">${chip('new', c.fresh)}</span>
+      <span class="md-cell md-mast" role="img" aria-label="${esc(deck.name)}: ${seen} of ${size} cards seen" title="${seen} of ${size} cards seen">
+        <span class="md-bar"><i style="width:${width}%"></i></span><b>${esc(percent)}%</b>
+      </span>
+      <span class="mt-act">${c.total
+        ? `<button class="md-play" type="button" data-start="${esc(deck.id)}" aria-label="Study ${esc(deck.name)}: ${plural(c.total, 'card')}" title="Study ${plural(c.total, 'card')}">${icon('play')}</button>`
+        : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}</span></div>`;
+  };
+
+  // Modern: cards due on each of the next 7 days (the same dueForecast as Stats: today includes anything overdue, before daily limits),
+  // and per course (a course counts its subdecks) for the day that is clicked.
+  const forecastHTML = () => {
+    const now = Date.now();
+    const byId = new Map(data.decks.map(d => [d.id, d]));
+    const rootOf = id => ancestors(data.decks, id, byId).pop()?.id;
+    const statesBy = new Map();
+    for (const card of data.cards) {
+      const st = data.statesById.get(card.id), root = rootOf(card.deckId);
+      if (st && root) (statesBy.get(root) || statesBy.set(root, []).get(root)).push(st);
+    }
+    const days = dueForecast([].concat(...statesBy.values()), now);
+    const perDeck = top.map(d => ({ deck: d, days: dueForecast(statesBy.get(d.id) || [], now) }));
+    fc = { days, perDeck, cardMs };
+    const total = days.reduce((n, d) => n + d.count, 0), max = Math.max(1, ...days.map(d => d.count));
+    const label = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short' });
+    const full = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    fc.full = full;
+    return `
+        <section class="card mt-forecast${total ? '' : ' is-empty'}" aria-labelledby="mtFcT">
+          <div class="mt-card-head"><h2 id="mtFcT">Review forecast</h2>${chosen.length ? '<span class="mt-allscope">All decks</span>' : ''}</div>
+          <p class="mf-sub">${total ? `${plural(total, 'card')} due over the next 7 days` : 'Nothing due in the next 7 days'}</p>
+          <div class="mf-chart" role="group" aria-label="Cards due on each of the next 7 days. Pick a day to see its decks.">
+            ${days.map((d, i) => `<button class="mf-day" type="button" data-fday="${i}" aria-pressed="false" aria-label="${esc(full(i))}: ${plural(d.count, 'card')} due">
+              <span class="mf-n" aria-hidden="true">${d.count}</span><span class="mf-col" aria-hidden="true" style="--h:${(d.count / max).toFixed(3)}"></span><span class="mf-l" aria-hidden="true">${esc(label(i))}</span></button>`).join('')}
+          </div>
+          <div class="mf-detail" id="mfDetail"></div>
+        </section>`;
+  };
+  // The line under the chart: tomorrow, or the picked day with its decks.
+  const drawForecastDetail = () => {
+    const box = $('mfDetail');
+    if (!box || !fc) return;
+    const i = fcSel ?? 1, d = fc.days[i];
+    el.querySelectorAll('[data-fday]').forEach(b => b.setAttribute('aria-pressed', String(fcSel !== null && +b.dataset.fday === fcSel)));
+    const when = fcSel === null ? 'Tomorrow' : fc.full(i);
+    const time = d.count ? ` · ${esc(minutesText(d.count, fc.cardMs))}` : '';
+    const rows = fcSel === null ? [] : fc.perDeck.map(x => ({ deck: x.deck, n: x.days[i].count })).filter(x => x.n);
+    box.innerHTML = `<div class="mf-line">${icon('clock')}<span>${esc(when)}</span><b>${plural(d.count, 'card')}${time}</b></div>
+      ${fcSel === null ? '' : rows.length ? `<ul class="mf-decks">${rows.sort((a, b) => b.n - a.n).map(x => `<li style="--deck:${esc(x.deck.color)}"><a href="#/deck/${esc(x.deck.id)}">${esc(x.deck.name)}</a><b>${x.n.toLocaleString('en')}</b></li>`).join('')}</ul>` : '<p class="mf-none">No decks have cards due that day.</p>'}`;
+  };
+
   const wire = c => {
     wireEmptyStart(el);
     $('customLink')?.addEventListener('click', () => openCustomStudy());
@@ -290,10 +429,14 @@ export async function renderToday(el) {
     }));
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
     $('optBtn')?.addEventListener('click', () => openOptions());
+    $('studyOptsBtn')?.addEventListener('click', () => openOptions());
     // The streak opens "Your streak": the freeze, the last 7 days and planned days off (loaded when first needed).
     $('streakBtn')?.addEventListener('click', async () => (await import('./streak-sheet.js')).openStreakSheet({ onChange: () => renderToday(el), returnFocus: 'streakBtn' }));
     $('allDecksBtn')?.addEventListener('click', () => { chosen = []; db.setSetting('reviewDecks', chosen); draw(); });
-    el.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.start], deckId: b.dataset.start })));
+    el.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.start], deckId: b.dataset.start, ...(b.dataset.subset ? { subset: b.dataset.subset } : {}) })));
+    el.querySelectorAll('[data-fday]').forEach(b => b.addEventListener('click', () => { fcSel = fcSel === +b.dataset.fday ? null : +b.dataset.fday; drawForecastDetail(); }));
+    drawForecastDetail();
+    $('mfDetail')?.setAttribute('aria-live', 'polite');      // announce only the day a person picks, not the first line
     el.querySelectorAll('[data-setnew]').forEach(b => b.addEventListener('click', () => askSetNew(b.dataset.setnew)));
     $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], () => renderToday(el), { choices: ids }); });
     el.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.prep], deckId: b.dataset.prep, kind: 'prep' })));
@@ -301,9 +444,43 @@ export async function renderToday(el) {
     el.querySelectorAll('[data-mock]').forEach(b => b.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(b.dataset.mock, { mock: true })));
   };
 
+  // A time budget applies to this launch only. Use Today's existing history
+  // and caps for the preview. Review rebuilds the eligible queue on launch.
+  const openSprint = async event => {
+    const opener = event.currentTarget;
+    const planner = await import('./sprint.js').catch(() => null);
+    if (!opener.isConnected || !$('sheet').open) return;
+    if (!planner) { toast('Could not open study sprints. Check your connection and try again.'); return; }
+    const { SPRINT_MINUTES, startSprint, sprintEstimate } = planner;
+    const now = Date.now();
+    const { cards } = countFor(data, chosen.length ? chosen : allIds);
+    const built = buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft,
+      data.exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
+    const session = startSprint({ ...built, data, minutes: 20, now });
+    const available = Math.ceil((session.sprint.endsAt - now) / 60000);
+    const waiting = !session.queue.length && session.waiting[0]?.due > now;
+    const offers = waiting ? [] : SPRINT_MINUTES.map(minutes => {
+      const endsAt = Math.min(session.sprint.endsAt, now + minutes * 60000);
+      const estimate = sprintEstimate({ ...session, sprint: { ...session.sprint, endsAt } }, now);
+      return `<button type="button" class="btn ghost sprint-choice" data-minutes="${minutes}" ${estimate.cards ? '' : 'disabled'}>
+        <b>${minutes} min</b><span>${estimate.cards ? 'About ' + plural(estimate.cards, 'card') : 'No cards fit'}</span></button>`;
+    });
+    openSheet(`<h2 id="sheetTitle">Start a study sprint</h2>
+      ${available < 20 ? `<p role="status">The study day ends at 4 am. Up to ${plural(available, 'minute')} left.</p>` : ''}
+      ${waiting ? `<p role="status">Next learning step in ${plural(Math.ceil((session.waiting[0].due - now) / 60000), 'minute')}.</p>`
+        : `<div class="sprint-choices">${offers.join('')}</div>`}
+      <div class="sheet-actions"><button type="button" id="sprintBack" class="btn ghost">Back</button></div>`);
+    $('sprintBack').addEventListener('click', () => { openOptions(); $('sprintBtn').focus(); });
+    for (const b of $('sheet').querySelectorAll('[data-minutes]')) b.addEventListener('click', () => {
+      closeSheet();
+      launch({ deckIds: chosen, minutes: Number(b.dataset.minutes) });
+    });
+  };
+
   // ----- Options (a sheet): decks, answer by, custom study -----
   const openOptions = (focusSel) => {
     const first = !$('sheet').open;
+    if (modern) return openModernOptions(first);
     openSheet(`
       <h2 id="sheetTitle">Study options</h2>
       <section class="section">
@@ -325,6 +502,7 @@ export async function renderToday(el) {
           <button type="button" class="tchip" data-typing="1" aria-pressed="${typing}">Typing the answer</button>
         </div>
       </section>
+      <button type="button" id="sprintBtn" class="btn ghost wide">${icon('clock')} Study sprint</button>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="customBtn">Custom study…</button>
         <button class="btn primary" type="button" id="optDone">Done</button>
@@ -344,9 +522,112 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       openOptions(`[data-typing="${b.dataset.typing}"]`);
     }));
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+    $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
     if (focusSel) sheet.querySelector(focusSel)?.focus();
+  };
+  // Modern: a compact dialog. Decks are a searchable multi-select (a combobox with a listbox that stays open while ticking),
+  // Answer mode is a two-way segmented control, and Custom study is a navigation row. It saves exactly what the chips did.
+  const openModernOptions = first => {
+    const dcOf = d => countFor(data, [d.id]);
+    const all = countFor(data, allIds);
+    const items = [{ id: '', name: 'All decks', due: all.due, fresh: all.fresh }, ...data.decks.map(d => { const k = dcOf(d); return { id: d.id, name: d.name, path: deckPath(data.decks, d.id), color: d.color, depth: data.depth.get(d.id), course: d.course || '', due: k.due, fresh: k.fresh }; })];
+    openSheet(`
+      <h2 id="sheetTitle">Study options</h2>
+      <div class="so-dialog">
+        <div class="so-field">
+          <span class="so-label" id="soDecksLbl">Decks</span>
+          <div class="so-combo" id="soCombo">
+            <button type="button" id="deckPick" class="so-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="deckList" aria-labelledby="soDecksLbl soVal"><span class="so-val" id="soVal"></span>${icon('down')}</button>
+            <div class="so-pop" id="soPop" hidden>
+              <div class="so-search">${icon('search')}<input id="deckFind" type="search" autocomplete="off" spellcheck="false" aria-label="Search decks" aria-controls="deckList" aria-autocomplete="list"></div>
+              <ul class="so-list" id="deckList" role="listbox" aria-multiselectable="true" aria-label="Decks"></ul>
+              <p class="so-none" id="soNone" role="status" hidden>No decks match</p>
+            </div>
+          </div>
+        </div>
+        <div class="so-field">
+          <span class="so-label" id="soModeLbl">Answer mode</span>
+          <div class="so-seg" id="modeChips" role="group" aria-labelledby="soModeLbl">
+            <button type="button" data-typing="0" aria-pressed="${!typing}">Flip cards</button>
+            <button type="button" data-typing="1" aria-pressed="${typing}">Type answers</button>
+          </div>
+        </div>
+        <div class="so-rule" role="separator"></div>
+        <button type="button" class="so-row" id="sprintBtn">Study sprint ${icon('chevron')}</button>
+        <button type="button" class="so-row" id="customBtn">Custom study ${icon('chevron')}</button>
+      </div>
+      <div class="sheet-actions"><button class="btn primary" type="button" id="optDone">Done</button></div>`);
+    const sheet = $('sheet');
+    if (first) sheet.addEventListener('close', () => $('studyOptsBtn')?.focus(), { once: true });
+    const combo = $('soCombo'), trig = $('deckPick'), pop = $('soPop'), find = $('deckFind'), list = $('deckList');
+    let act = 0, shown = items;
+    const isOn = it => it.id ? chosen.includes(it.id) : !chosen.length;
+    const summary = () => !chosen.length ? 'All decks' : chosen.length === 1 ? (data.decks.find(d => d.id === chosen[0])?.name || 'All decks') : `${chosen.length} decks`;
+    const drawTrigger = () => { $('soVal').textContent = summary(); $('soVal').title = chosen.length > 1 ? chosen.map(id => data.decks.find(d => d.id === id)?.name).filter(Boolean).join(', ') : summary(); };
+    const drawList = () => {
+      const q = find.value.trim().toLowerCase();
+      shown = items.filter(it => !q || `${it.name} ${it.path || ''} ${it.course || ''}`.toLowerCase().includes(q));
+      act = Math.max(0, Math.min(act, shown.length - 1));
+      list.innerHTML = shown.map((it, i) => `<li role="option" id="soOpt${i}" data-deck="${esc(it.id)}"${it.id ? '' : ' data-all'} aria-selected="${isOn(it)}"${i === act ? ' class="act"' : ''} aria-label="${esc(`${it.name}, ${it.due} due, ${it.fresh} new`)}">
+        <span class="so-tick" aria-hidden="true">${icon('check')}</span>
+        ${it.id ? `<i class="dot" aria-hidden="true" style="background:${esc(it.color)}"></i>` : ''}
+        <span class="so-name" aria-hidden="true"${it.path && it.depth ? ` title="${esc(it.path)}"` : ''}>${esc(it.name)}</span>
+        <small class="so-n mono" aria-hidden="true">${it.due} due · ${it.fresh} new</small></li>`).join('');
+      $('soNone').hidden = !!shown.length;
+      find.setAttribute('aria-activedescendant', shown.length ? 'soOpt' + act : '');
+    };
+    const setAct = i => {
+      if (!shown.length) return;
+      list.children[act]?.classList.remove('act');
+      act = (i + shown.length) % shown.length;
+      const li = list.children[act]; li.classList.add('act');
+      find.setAttribute('aria-activedescendant', li.id);
+      li.scrollIntoView({ block: 'nearest' });
+    };
+    const toggle = i => {
+      const it = shown[i]; if (!it) return;
+      chosen = !it.id ? [] : chosen.includes(it.id) ? chosen.filter(x => x !== it.id) : [...chosen, it.id];
+      pick(); act = i;
+      $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+      list.querySelectorAll('[role=option]').forEach((li, k) => li.setAttribute('aria-selected', isOn(shown[k])));
+      drawTrigger();
+    };
+    const setOpen = (open, back = true) => {
+      if (open === !pop.hidden) return;
+      pop.hidden = !open; trig.setAttribute('aria-expanded', String(open));
+      combo.classList.toggle('open', open);
+      if (open) { find.value = ''; act = Math.max(0, items.findIndex(isOn)); drawList(); find.focus(); list.children[act]?.scrollIntoView({ block: 'nearest' }); }
+      else if (back) trig.focus();
+    };
+    drawTrigger();
+    trig.addEventListener('click', () => setOpen(pop.hidden));
+    trig.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true); } });
+    find.addEventListener('input', () => { act = 0; drawList(); });
+    find.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAct(act + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setAct(act - 1); }
+      else if (e.key === 'Home' && !find.value) { e.preventDefault(); setAct(0); }
+      else if (e.key === 'End' && !find.value) { e.preventDefault(); setAct(shown.length - 1); }
+      else if (e.key === 'Enter' || (e.key === ' ' && !find.value)) { e.preventDefault(); toggle(act); }
+    });
+    // Escape closes the list first (and the dialog stays), then focus goes back to the field.
+    combo.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); setOpen(false); } });
+    list.addEventListener('mousedown', e => e.preventDefault());
+    list.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) toggle([...list.children].indexOf(li)); });
+    combo.addEventListener('focusout', e => { if (!pop.hidden && !combo.contains(e.relatedTarget)) setOpen(false, false); });
+    sheet.addEventListener('pointerdown', e => { if (!pop.hidden && !combo.contains(e.target)) setOpen(false, false); });
+    sheet.querySelectorAll('[data-typing]').forEach(b => b.addEventListener('click', () => {
+      typing = b.dataset.typing === '1';
+      db.setSetting('reviewTyping', typing);
+      sheet.querySelectorAll('[data-typing]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+    $('sprintBtn').addEventListener('click', openSprint);
+    $('customBtn').addEventListener('click', () => openCustomStudy());
+    $('optDone').addEventListener('click', closeSheet);
   };
   // Remember the deck choice, and update the Today screen behind the sheet.
   const pick = () => { db.setSetting('reviewDecks', chosen); draw(); };
@@ -398,7 +679,9 @@ export async function renderToday(el) {
         <b>Cards I forgot today</b>
         <button class="btn primary small" type="button" id="csForgotBtn" ${forgot.queue.length ? '' : 'disabled'}>${forgot.queue.length ? `Review ${plural(forgot.queue.length, 'card')}` : 'None today'}</button>
       </div>
+      ${modern ? '<div class="sheet-actions"><button class="btn primary" type="button" id="csDone">Done</button></div>' : ''}
       `);
+    $('csDone')?.addEventListener('click', closeSheet);      // (Modern: the standard footer; the sections above keep their own buttons)
 
     const drawAhead = () => {
       const n = customQueue('ahead', data, cards, days).queue.length;

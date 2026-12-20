@@ -198,7 +198,7 @@ export function typedOrds(model, fields = null) {
   };
   (model?.templates || []).forEach((t, i) => {
     const ord = Number.isInteger(t?.ord) ? t.ord : i;
-    const want = model.cloze ? names[0] : ord === 0 ? names[1] : ord === 1 ? names[0] : null;
+    const want = model.cloze ? names[clozeFieldIndex(model)] : ord === 0 ? names[1] : ord === 1 ? names[0] : null;
     const open = [];
     for (const m of String(t?.qfmt ?? '').matchAll(/\{\{([^}]*)\}\}/g)) {
       const raw = m[1].trim();
@@ -218,6 +218,24 @@ const conditionOnly = (model, name) => {
   const uses = (model.templates || []).flatMap(t => [...templateUses(t.qfmt), ...templateUses(t.afmt)]).filter(u => u.name === String(name).trim());
   return uses.length > 0 && uses.every(u => u.cond);
 };
+
+// The field a cloze note type blanks out: the one its card template names with {{cloze:Name}} (the Text field is not always the first).
+// The question side first, then the answer side; a {{type:cloze:Name}} box counts last. 0 when no template names a field of the type.
+export function clozeFieldIndex(model) {
+  const names = (model?.fields || []).map(f => String(f).trim());
+  const find = (fmt, typed) => {
+    for (const m of String(fmt ?? '').matchAll(/\{\{([^}]*)\}\}/g)) {
+      const parts = m[1].trim().split(':').map(x => x.trim());
+      if (!parts.slice(0, -1).includes('cloze') || (parts[0] === 'type') !== typed) continue;
+      const at = names.indexOf(parts[parts.length - 1]);
+      if (at >= 0) return at;
+    }
+    return -1;
+  };
+  const t = model?.templates || [];
+  for (const typed of [false, true]) for (const key of ['qfmt', 'afmt']) for (const x of t) { const at = find(x?.[key], typed); if (at >= 0) return at; }
+  return 0;
+}
 
 // Cloze helpers live in cloze.js; they're re-exported here for the importer and its tests.
 export { clozeNumbers, clozeCard };
@@ -327,7 +345,7 @@ export const isEnhancedNote = (model = {}) => {
   return /image occlusion enhanced/i.test(model.name || '') || (names.includes('question mask') && names.includes('original mask'));
 };
 // media: the package's files { info(name) → { size, type } | null } (anki-read.js); without it every sound with a known ending is taken as present.
-export function notesToImport(notes, models, reviews = new Map(), media = null) {
+export function notesToImport(notes, models, reviews = new Map(), media = null, holds = new Map()) {
   const rows = [], tags = [], decks = [], ankiIds = [], pictures = [], occluded = [], clozes = [], noteExtras = [], guids = [], occlusions = [], sounds = [];
   const typeAt = new Set();      // row indexes of cards that ask for the answer to be typed
   const templatedAt = new Set();      // row indexes of cards drawn from their note type's card template
@@ -335,6 +353,8 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
   const siblingAt = new Map();      // row index → { noteKey, ord } for a card of a templated note with several cards
   const revAt = new Map(), namesAt = new Map(), detailsAt = new Map(), splitAt = new Map(), infoAt = new Map();      // by row index (filled for the rows that have them)
   const soundFiles = new Map();          // name → { size, type } of every sound that can be kept
+  const missingPics = new Set();          // names of the pictures the cards point at that are not in the package
+  const emptyCards = [];                  // the Anki deck of each card left out because its template draws an empty front or back
   const verdicts = new Map();
   const judge = name => {
     if (!verdicts.has(name)) {
@@ -386,8 +406,9 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
   const enhancedSeen = new Set();
   for (const [index, note] of notes.entries()) {
     const model = models.get(String(note.mid)) || { name: '', fields: [], cloze: false };
+    const clozeAt = model.cloze ? clozeFieldIndex(model) : 0;          // (a cloze note type's text is not always its first field)
     // <details><summary>Name</summary>…</details> sections in the back fields are note fields of their own (Study Sprint's own export writes them).
-    const parts = note.fields.map((f, i) => (i === 0 ? { rest: f, fields: [] } : parseDetails(f)));
+    const parts = note.fields.map((f, i) => (i === clozeAt ? { rest: f, fields: [] } : parseDetails(f)));
     const text = parts.map(p => ankiMath(htmlToMarks(p.rest)));       // bold, italics and lists kept as marks
     const details = parts.flatMap((p, i) => p.fields.map(d => ({ name: htmlToText(d.name).trim(), text: ankiMath(htmlToMarks(d.html)).trim(), at: i })));
     if (isEnhancedNote(model)) {
@@ -411,7 +432,7 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
     // template's front and back, as text (sides). Not when a side would come out empty: then it is laid out from columns, as before.
     // A note type with several card templates brings every card the note has in Anki, each from its own template (a card whose front
     // or back comes out empty is left out, as Anki leaves out a card with an empty front).
-    const nums = clozeNumbers(note.fields[0] ?? '');
+    const nums = clozeNumbers(note.fields[clozeAt] ?? '');
     const shown = !model.cloze && !nums.length && !isOcclusionNote(note, model) ? templateShown(String(note.mid), model) : null;
     let drawn = null;          // [{ ord, template, q, a, front, back, cut }] for a templated note
     if (shown) {
@@ -423,12 +444,14 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
         if (![q, a].every(x => x.text.trim() || imageNames(x.html).length || soundNames(x.html).length)) return null;
         return { ord, template, q: q.html, a: a.html, front: cap(q.text), back: cap(a.text), cut: (q.text.length > MAX_TEXT) + (a.text.length > MAX_TEXT) };
       }).filter(Boolean);
+      const all = cardNumbers(model, note).length;
       if (!drawn.length) drawn = null;
+      else for (let k = drawn.length; k < all; k++) emptyCards.push(note.deck || '');
     }
     const shownAll = drawn ? shownFields(model, drawn.map(c => c.template)) : null;          // the fields any brought card shows
     // One picture per side: the first in the front field, and the first in the other fields for the back (a templated card: the first
     // on its front and on its back).
-    const picNames = sides => ({ front: sides ? imageNames(sides.q) : imageNames(note.fields[0]), back: sides ? imageNames(sides.a) : note.fields.slice(1).flatMap(imageNames) });
+    const picNames = sides => ({ front: sides ? imageNames(sides.q) : imageNames(note.fields[clozeAt]), back: sides ? imageNames(sides.a) : note.fields.filter((_, i) => i !== clozeAt).flatMap(imageNames) });
     const picsOf = (drawn || [null]).map(picNames);
     if (picsOf.some(p => p.front.length > 1 || p.back.length > 1)) extraImages++;
     const noteTags = (note.tags || []).map(t => t.toLowerCase());
@@ -465,25 +488,28 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
       // Cloze text is in the first field. Turn it to text first so hidden answers lose their formatting too.
       // The note's main extra is the field named Back Extra or Extra (else the second field); every other non-empty field can be kept
       // as a folded section with its name (item A). With that switched off they are all joined into one extra block, as before.
-      const mainAt = fieldIndex(model, 'back extra', fieldIndex(model, 'extra', 1)) || 1;
+      const named = fieldIndex(model, 'back extra', fieldIndex(model, 'extra', -1));
+      const mainAt = named >= 0 && named !== clozeAt ? named : clozeAt === 1 ? 0 : 1;
       const others = [];
-      let pics = 0;
+      let pics = 0;          // fields left out because they held only pictures (the first picture of the note's other fields comes along: see picture below)
+      const picAt = note.fields.findIndex((f, i) => i !== clozeAt && hasImage(f));          // the field the back picture comes from
       text.forEach((t, i) => {
-        if (i === 0) return;
+        if (i === clozeAt) return;
         if (i !== mainAt) {
           if (t.trim()) others.push({ name: model.fields?.[i] ?? `Field ${i + 1}`, text: t.trim() });
-          else if (hasImage(note.fields[i])) pics++;
+          else if (hasImage(note.fields[i]) && i !== picAt) pics++;
         }
         for (const d of details.filter(x => x.at === i)) if (d.text) others.push({ name: d.name || `Field ${i + 1}`, text: d.text });
       });
-      const extra = [...text.slice(1).map(t => t.trim()), ...details.map(d => (d.text ? `${d.name}\n${d.text}` : ''))].filter(Boolean).join('\n');
+      const extra = [...text.filter((_, i) => i !== clozeAt).map(t => t.trim()), ...details.map(d => (d.text ? `${d.name}\n${d.text}` : ''))].filter(Boolean).join('\n');
       const kept = cleanFields(others);
       const noteKey = String(note.id ?? index);
-      const noteSounds = soundsOf(note, [0]);          // the Text field's sounds are on the front, the rest on the back (every card of the note shares them)
+      const picture = { front: picsOf[0].front[0] || null, back: picsOf[0].back[0] || null };          // one picture a side, as for other notes
+      const noteSounds = soundsOf(note, [clozeAt]);          // the Text field's sounds are on the front, the rest on the back (every card of the note shares them)
       for (const n of nums) {
-        const { front, back } = clozeCard(text[0], n);
-        rows.push([front, back]); tags.push(noteTags); decks.push(note.deck || ''); pictures.push(pics); occluded.push(false);
-        clozes.push({ noteKey, n, text: text[0] }); occlusions.push(null); noteExtras.push(extra); guids.push(note.guid || null); sounds.push(noteSounds);
+        const { front, back } = clozeCard(text[clozeAt], n);
+        rows.push([front, back]); tags.push(noteTags); decks.push(note.deck || ''); pictures.push(picture); occluded.push(false);
+        clozes.push({ noteKey, n, text: text[clozeAt] }); occlusions.push(null); noteExtras.push(extra); guids.push(note.guid || null); sounds.push(noteSounds);
         if (typedOrds(model, note.fields).size > 0) typeAt.add(rows.length - 1);
         ankiIds.push(note.cards?.[n - 1] ?? null);      // blank number n is Anki card number n - 1
         if (kept.fields.length) splitAt.set(rows.length - 1, { extra: (text[mainAt] ?? '').trim(), fields: kept.fields });
@@ -536,6 +562,7 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
       }
     }
   }
+  if (media) for (const p of pictures) for (const name of [p?.front, p?.back]) if (name && !media.info(name)) missingPics.add(name);
   const width = Math.max(2, ...rows.map(r => r.length));
   const padded = rows.map(r => Array.from({ length: width }, (_, i) => r[i] ?? ''));
   // One ordinary note type: use its field names. Otherwise number them.
@@ -547,7 +574,7 @@ export function notesToImport(notes, models, reviews = new Map(), media = null) 
   const typeIns = all.map(i => typeAt.has(i));
   const withReverse = [...ankiIds, ...reversed.map(r => r?.ankiId ?? null)];          // a reverse card's history comes along too
   const used = new Map(withReverse.filter(id => id && reviews.get(id)?.length).map(id => [id, reviews.get(id)]));
-  return { columns, rows: padded, tags, decks, images, extraImages, pictures, occluded, clozes, occlusions, noteExtras, guids, sounds, soundFiles, ankiIds, reviews: used, progress: progressOf(withReverse, used),
+  return { columns, rows: padded, tags, decks, images, extraImages, pictures, missingPictures: missingPics, emptyCards, occluded, clozes, occlusions, noteExtras, guids, sounds, soundFiles, ankiIds, reviews: used, holds: new Map(withReverse.filter(id => id && holds.get(id)).map(id => [id, holds.get(id)])), progress: progressOf(withReverse, used),
     templated: all.map(i => templatedAt.has(i)), spareFields: all.map(i => spareAt.get(i) || null), siblings: all.map(i => siblingAt.get(i) || null),
     reversed, typeIns, fieldNames: all.map(i => namesAt.get(i) || null), detailFields: all.map(i => detailsAt.get(i) || null), extraSplits: all.map(i => splitAt.get(i) || null), fieldInfo: all.map(i => infoAt.get(i) || null),
     format: { id: 'anki', label: 'from the Anki deck' }, headerSkipped: false };
@@ -585,6 +612,68 @@ export function fieldReport(result) {
   return out;
 }
 
+// Does a card with this review history end up new? Yes when nothing that counts as a review comes after its last "Forget"
+// (so it shows no progress, though the history is kept). Pure: the same reading replayHistory makes, without the scheduler.
+export function endsNew(entries) {
+  let any = false;
+  for (const e of entries || []) {
+    if (isReset(e)) any = false;
+    else if (countsAsReview(e)) any = true;
+  }
+  return !any;
+}
+
+// The counts the import shows before anything is saved (Anki files). Everything is a plain number, 0 when there is nothing to say.
+//   result  what notesToImport made (after the deck picker)
+//   o       what the preview knows about the cards: add (the Anki card id, or null, of each card that will be added), update (cards
+//           updated in place), same (already up to date), kept (held back because edited here), history (the progress switch is on),
+//           sounds (the sounds switch is on), missingSide (cards skipped for a missing side), duplicates,
+//           fill (the Anki card of each matched card that gets the file's history, see matchedProgress), keptProgress (matched cards that keep
+//           their own progress although the file's history differs)
+// progress  added cards that start from their Anki history (not one that ends new after a Forget)
+// fresh     added cards that start new, counted only when the file has history to bring
+// progressAdded  matched cards with no progress here that get the file's history (not one that ends new after a Forget)
+// keptProgress   matched cards that have progress here, and keep it (the file's history for them differs)
+// suspended      added cards that were suspended in Anki (they come in suspended; buried ones come in buried for the day)
+// skipped   left out or brought in less than whole: a missing side, a plain picture card from an occlusion note that can't be read, a
+//           card type that doesn't come in, a card whose template draws an empty side (skippedBy has each part)
+export function importTally(result, o = {}) {
+  const add = o.add || [];
+  const has = result.progress?.cards > 0;
+  const reviews = result.reviews || new Map();
+  const progress = o.history === false || !has ? 0 : add.filter(id => id && reviews.get(id)?.length && !endsNew(reviews.get(id))).length;
+  const progressAdded = o.history === false || !has ? 0 : (o.fill || []).filter(id => id && reviews.get(id)?.length && !endsNew(reviews.get(id))).length;
+  const suspended = add.filter(id => id && result.holds?.get(id) === 'suspended').length;
+  const skippedBy = { missingSide: o.missingSide || 0, occluded: (result.occluded || []).filter(Boolean).length, moreTypes: fieldReport(result).more, emptyCards: (result.emptyCards || []).length };
+  const pics = new Set();
+  for (const p of result.pictures || []) for (const name of [p?.front, p?.back]) if (name && result.missingPictures?.has(name)) pics.add(name);
+  return { add: add.length, update: o.update || 0, upToDate: o.same || 0, kept: o.kept || 0, progress, fresh: has ? add.length - progress : 0, progressAdded, keptProgress: o.history === false || !has ? 0 : o.keptProgress || 0, suspended,
+    skipped: Object.values(skippedBy).reduce((a, b) => a + b, 0), skippedBy, duplicates: o.duplicates || 0,
+    missingSounds: o.sounds === false ? 0 : soundReport(result).missing, missingPictures: pics.size };
+}
+
+// Re-import: which matched (already saved) cards get the file's history. The rule: a matched card with no schedule and no review log
+// here gets its Anki history replayed exactly as a new card would; a matched card with any progress here is never touched.
+//   matches   [{ id: the saved card's id, ankiId: its Anki card }]
+//   progress  Set of saved card ids that have a schedule or a review log here
+//   reviews   the file's history by Anki card id (result.reviews)
+//   times     optional: Map saved id -> Set of the review times it has here; with it, `kept` lists the cards with progress here whose
+//             file history has a review this card does not have (they keep what they have)
+// Returns { fill: matches to replay, kept: matches that keep their own progress although the file differs }.
+export function matchedProgress(matches, { progress = new Set(), reviews = new Map(), times = null } = {}) {
+  const fill = [], kept = [];
+  for (const m of matches || []) {
+    const entries = m.ankiId && reviews.get(m.ankiId);
+    if (!entries?.some(countsAsReview)) continue;
+    if (!progress.has(m.id)) fill.push(m);
+    else if (times) {
+      const here = times.get(m.id);
+      if (entries.some(e => countsAsReview(e) && !here?.has(e.timestamp))) kept.push(m);
+    }
+  }
+  return { fill, kept };
+}
+
 // How many rows have review history, and how many reviews that is.
 function progressOf(ankiIds, reviews) {
   let cards = 0, count = 0;
@@ -596,15 +685,22 @@ function progressOf(ankiIds, reviews) {
 }
 const isAnswer = e => e.ease >= 1 && e.ease <= 4;
 
-// What Anki's own FSRS code makes of the history rows (rslib: revlog/mod.rs and scheduler/fsrs/params.rs):
-//   cram     an answer in a filtered deck that doesn't touch the schedule (type 3, factor 0): ignored
-//   reset    "Forget" (type 4, factor 0): the card is new again, so the history before it no longer counts.
-//            A manual change that leaves the card with no gap at all (ivl 0) is a reset too: that is how earlier
-//            versions of this app read it, and some exports carry a factor on those rows.
-// Everything else with a button (1-4) is a real review. Changes made by hand ("Set due date") are skipped.
+// How the history rows (Anki's revlog table) are read. Anki writes five kinds of row, in its `type` column:
+//   0 learning   1 review   2 relearning   3 filtered deck (cram)   4 manual   5 rescheduled (newer Anki, e.g. FSRS "reschedule cards")
+// A real answer has a button (ease 1-4) and a type 0, 1, 2 or 3. Rows of type 4 and 5 are bookkeeping: they carry no button (ease 0).
+//   cram        an answer in a filtered deck that doesn't touch the schedule (type 3, factor 0): ignored
+//   Forget      type 4 with no ease and no factor (factor 0, gap 0): Anki cleared the card back to new, so the history before it no
+//               longer counts for the schedule (the older reviews stay in the log). Rows with no factor column at all (very old
+//               exports) are told apart by their gap: 0 = Forget.
+//   Set due     type 4 with a factor above 0 (the card keeps its ease and gets a new gap): "Set due date" moved the card by hand.
+//   Reschedule  type 5: Anki moved the card's due date by itself.
+//   Set due and Reschedule rows are skipped: they don't count as reviews and they don't wipe the history before them. The due
+//   date comes from the scheduler here (FSRS over the real answers), never from what the row says.
+// Every other row with a button is a real review.
 export const isCram = e => e.type === 3 && e.factor === 0;
-export const isReset = e => e.ease === 0 && e.type === 4 && (e.factor === 0 || e.ivl === 0);
-export const countsAsReview = e => isAnswer(e) && !isCram(e);
+export const isReset = e => e.ease === 0 && e.type === 4 && (e.factor === 0 || (e.factor == null && !e.ivl));
+export const isManual = e => e.type === 4 || e.type === 5;
+export const countsAsReview = e => isAnswer(e) && !isCram(e) && !isManual(e);
 
 // FSRS-6's default weights w8, w9, w10 (the same ts-fsrs 5.4.2 uses): how fast a Good answer grows the stability.
 const W8 = 1.8722, W9 = 0.1666, W10 = 0.796;
@@ -677,7 +773,7 @@ export function onlyDeck(result, deck) {
   const pick = list => list.filter((_, i) => keep[i]);
   const ankiIds = pick(result.ankiIds || []);
   const reversed = pick(result.reversed || []);
-  return { ...result, reversed, typeIns: pick(result.typeIns || []), fieldNames: pick(result.fieldNames || []), templated: pick(result.templated || []), siblings: pick(result.siblings || []), spareFields: pick(result.spareFields || []), detailFields: pick(result.detailFields || []), extraSplits: pick(result.extraSplits || []), fieldInfo: pick(result.fieldInfo || []), rows: pick(result.rows), tags: pick(result.tags), decks: pick(result.decks), pictures: pick(result.pictures || []), occluded: pick(result.occluded || []), clozes: pick(result.clozes || []), occlusions: pick(result.occlusions || []), noteExtras: pick(result.noteExtras || []), guids: pick(result.guids || []), sounds: pick(result.sounds || []), ankiIds,
+  return { ...result, reversed, typeIns: pick(result.typeIns || []), fieldNames: pick(result.fieldNames || []), templated: pick(result.templated || []), siblings: pick(result.siblings || []), spareFields: pick(result.spareFields || []), detailFields: pick(result.detailFields || []), extraSplits: pick(result.extraSplits || []), fieldInfo: pick(result.fieldInfo || []), rows: pick(result.rows), tags: pick(result.tags), decks: pick(result.decks), pictures: pick(result.pictures || []), emptyCards: (result.emptyCards || []).filter(d => d === deck || d.startsWith(deck + '::')), occluded: pick(result.occluded || []), clozes: pick(result.clozes || []), occlusions: pick(result.occlusions || []), noteExtras: pick(result.noteExtras || []), guids: pick(result.guids || []), sounds: pick(result.sounds || []), ankiIds,
     progress: progressOf([...ankiIds, ...reversed.map(r => r?.ankiId ?? null)], result.reviews || new Map()) };
 }
 

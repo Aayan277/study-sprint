@@ -5,4 +5,5 @@ try {
   if (m !== 'light' && m !== 'dark') m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   if (['neon', 'onyx', 'kuro'].indexOf(t.skin) >= 0) m = 'dark';
   document.documentElement.setAttribute('data-theme', m);
+  if (t.ui === 'modern' || t.ui === 'clinical') document.documentElement.setAttribute('data-ui', 'modern');      // (a saved "clinical" is read as Modern, as in the app)
 } catch (e) { /* stays dark */ }

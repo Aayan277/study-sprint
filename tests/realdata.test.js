@@ -1,5 +1,6 @@
 // Tests for tests/realdata/lib.mjs (scoring FSRS models on real review logs). Tiny made-up users only: the dataset is never needed here.
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { toHistories, truncate, eval6, eval7, auc, Metrics, headRates, evalConst, insideRepo } from './realdata/lib.mjs';
 import { buildHistories } from '../js/fsrs-data.js';
@@ -147,6 +148,10 @@ test('base rate: constant per set, clamped, AUC 0.5; paths inside the repo are r
   assert.equal(k.long.n, 1);
   assert.equal(k.same.n, 1);
   assert.equal(auc([0.8, 0.8, 0.8], [1, 0, 1]), 0.5);
-  assert.ok(insideRepo(new URL('../results/x.jsonl', import.meta.url).pathname));
+  // insideRepo receives a filesystem path, including spaces in the checkout name.
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  assert.ok(insideRepo(root));
+  assert.ok(insideRepo(fileURLToPath(new URL('../results/x.jsonl', import.meta.url))));
+  assert.ok(!insideRepo(root.slice(0, -1) + '-other'));
   assert.ok(!insideRepo('/tmp/some/other/place'));
 });

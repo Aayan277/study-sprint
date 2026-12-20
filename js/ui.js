@@ -56,16 +56,17 @@ export function toast(msg, { link = null, hold = false, ms = 0 } = {}) {
   const t = $('toast');
   if (toastLeave) { window.removeEventListener('hashchange', toastLeave); toastLeave = null; }      // an older held toast must not hide this one
   t.textContent = msg;
-  announceToast(link ? `${msg} ${link.label}` : msg);
-  if (link) {
+  const links = [].concat(link || []);          // one link, or several (a held toast can have Settings and Undo)
+  announceToast(links.length ? `${msg} ${links.map(l => l.label).join(' ')}` : msg);
+  for (const l of links) {
     const a = document.createElement('a');
-    a.href = link.href; a.textContent = link.label; a.className = 'toast-link';
-    if (link.onClick) a.addEventListener('click', e => { e.preventDefault(); clearTimeout(toastTimer); hideToast(); link.onClick(); });
+    a.href = l.href; a.textContent = l.label; a.className = 'toast-link';
+    if (l.onClick) a.addEventListener('click', e => { e.preventDefault(); clearTimeout(toastTimer); hideToast(); l.onClick(); });
     t.append(' ', a);
   }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, hold ? 600000 : ms || (link ? 7000 : 2600));
+  toastTimer = setTimeout(hideToast, hold ? 600000 : ms || (links.length ? 7000 : 2600));
   if (hold) { toastLeave = () => { hideToast(); toastLeave = null; }; window.addEventListener('hashchange', toastLeave, { once: true }); }
 }
 
@@ -112,6 +113,9 @@ const ICON_PATHS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
+  v10Layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />',
+  v10Heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />',
+  v10Zap: '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" />',
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   circle: '<circle cx="12" cy="12" r="6"/>',
   sub: '<path d="M6 4v9a3 3 0 0 0 3 3h9M14 12l4 4-4 4"/>',
@@ -123,11 +127,20 @@ const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  folderPlus: '<path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',      // Modern's + menu: New deck (Lucide folder-plus), not the layers glyph the Decks tab uses
   snow: '<path d="M12.0 3.0L12.0 21.0M4.2 7.5L19.8 16.5M4.2 16.5L19.8 7.5"/><path d="M12.0 5.6L10.5 7.4M12.0 5.6L13.5 7.4M6.5 8.8L7.3 11.1M6.5 8.8L8.8 8.4M6.5 15.2L8.8 15.6M6.5 15.2L7.3 12.9M12.0 18.4L13.5 16.6M12.0 18.4L10.5 16.6M17.5 15.2L16.7 12.9M17.5 15.2L15.2 15.6M17.5 8.8L15.2 8.4M17.5 8.8L16.7 11.1"/>',
   flag: '<path d="M6 21V4.5M6 5h11.5l-2.2 3.8 2.2 3.7H6"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7a1 1 0 0 1 .7.3l7.6 7.6a1 1 0 0 1 0 1.4l-7.7 7.7a1 1 0 0 1-1.4 0l-7.6-7.6a1 1 0 0 1-.3-.7z"/><circle cx="8.2" cy="8.2" r="1.2"/>',
-  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  // Modern's Review (js/review.js): the scratchpad, the four ratings, the "More below" arrow and the finish tick
+  scratch: '<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.5 3.5a2.1 2.1 0 0 1 3 3L12 16l-4 1 1-4z"/>',
+  again: '<path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5"/>',
+  hard: '<path d="M4.3 18.5a9 9 0 1 1 15.4 0"/><path d="M12 14l3.5-4"/>',
+  easy: '<path d="M2.5 12.5l4.5 4.5L16.5 7.5"/><path d="M11 15.5l1.5 1.5L21.5 7.5"/>',
+  arrowright: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  arrowdown: '<path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/>',
+  done: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'
 };
 export const icon = (name, cls = '') =>
   `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -140,7 +153,7 @@ export function streakHTML(streak, { button = false, chip = false } = {}) {
   const kept = streak.studiedToday;
   const asChip = button || chip;
   // On Today (and at the end of a session) the streak is a one-line chip: the flame, the number, a snowflake (the Original style
-  // shows it only when a freeze was used: css/styles.css hides a "ready" pill; Clinical keeps it), and on Today a chevron. "Kept for today"
+  // shows it only when a freeze was used: css/styles.css hides a "ready" pill in Original; Modern keeps it), and on Today a chevron. "Kept for today"
   // (the amber flame says it) and the freeze words stay for screen readers; the nudge for a streak not yet kept stays visible.
   const used = !!streak.freeze.usedOn;
   const pill = sub ? `<span class="frz-pill${used ? ' used' : ''}"${button ? ` title="${esc(sub)}"` : ''}>${icon('snow')}${asChip ? `<span class="chip-sr">${esc(sub)}</span>` : esc(sub)}</span>` : '';

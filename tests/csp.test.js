@@ -24,7 +24,7 @@ test('index.html has a Content-Security-Policy, in the head before any script or
 test('the script-src fingerprints are exactly those of the inline scripts in index.html', () => {
   const listed = policy['script-src'].filter(s => s.startsWith("'sha256-")).sort();
   const actual = inlineScripts(html).map(hash).sort();
-  assert.equal(actual.length, 3, 'expected the theme script, the import map and the Clinical loader');
+  assert.equal(actual.length, 3, 'expected the theme script, the import map and the Modern loader');
   assert.deepEqual(listed, actual, 'an inline script in index.html changed: put these in the CSP script-src instead: ' + actual.join(' '));
 });
 

@@ -33,11 +33,11 @@ const sheetOpen = p => p.evaluate(() => document.getElementById('sheet').open);
 const sheetTitle = p => p.evaluate(() => document.getElementById('sheetTitle')?.textContent || '');
 const openTestSheet = p => p.evaluate(async () => (await import('./js/ui.js')).openSheet('<h2 id="sheetTitle">Test sheet</h2><p>Hello</p><div class="sheet-actions"><button class="btn primary" type="button" id="shDone">Done</button></div>'));
 
-for (const style of ['original', 'clinical']) {
+for (const style of ['original', 'modern']) {
   const tag = `[${style}] `;
   const p = await open();
   await p.goto(URL + '#/today'); await p.waitForSelector('#screen .view h1, #screen .view');
-  if (style === 'clinical') await p.evaluate(() => { document.documentElement.dataset.ui = 'clinical'; });
+  if (style === 'modern') await p.evaluate(() => { document.documentElement.dataset.ui = 'modern'; });
   await p.waitForTimeout(500);
   const L0 = await len(p);
 

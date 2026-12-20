@@ -6,12 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { W7_DEFAULT, W7_BOUNDS, clipWeights7, curve7, forgettingCurve7, nextInterval7, initState7, nextState7 } from '../js/fsrs7-model.js';
 import { plan7 } from '../js/fsrs7-sched.js';
 import { mulberry32 } from '../js/fsrs-fit.js';
 
-const local = process.env.TS_FSRS_BETA_PATH || new URL('../node_modules/ts-fsrs-beta/dist/index.mjs', import.meta.url).pathname;
+const local = process.env.TS_FSRS_BETA_PATH || fileURLToPath(new URL('../node_modules/ts-fsrs-beta/dist/index.mjs', import.meta.url));
 const skip = existsSync(local) ? false : 'ts-fsrs 6.0.0-beta.14 is not installed';
 if (skip) console.warn('\n*** ts-fsrs-beta not installed: the FSRS-7 parity tests are SKIPPED. Run `npm install` (ts-fsrs-beta is a devDependency). ***\n');
 const root = () => pathToFileURL(local).href;

@@ -57,7 +57,7 @@ await p.goto('http://localhost:8123/#/deck/sample'); await p.waitForSelector('.c
 await p.locator('.crow').nth(2).click(); await p.waitForSelector('#ceBack');
 ok(await p.evaluate(() => document.querySelector('#ceBack').isContentEditable), 'computer: a Word-style box');
 await p.click('#ceBack');
-await p.keyboard.press('Control+a'); await p.keyboard.type('Removing something ');
+await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.type('Removing something ');
 await p.keyboard.press('Control+b'); await p.keyboard.type('unpleasant'); await p.keyboard.press('Control+b');
 await p.keyboard.type(' to make a behavior ');
 await p.keyboard.press('Control+i'); await p.keyboard.type('more'); await p.keyboard.press('Control+i');
@@ -75,9 +75,9 @@ await p.screenshot({ path: SP + '/fmt-desktop.png' });
 await p.click('button[type=submit][form=ceForm]'); await p.waitForTimeout(400);
 ok((await card(p, 'sample-2')).back === 'Removing something **unpleasant** to make a behavior *more* likely.', 'saved as marks: ' + (await card(p, 'sample-2')).back);
 // the bullet button in the Word-style box
-await p.click('#ceBack'); await p.keyboard.press('Control+a'); await p.keyboard.type('one');
+await p.click('#ceBack'); await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.type('one');
 await p.click('[data-fmt=list][data-for=ceBack]');
-await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.type('two');
+await p.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End'); await p.keyboard.press('Enter'); await p.keyboard.type('two');
 await p.click('button[type=submit][form=ceForm]'); await p.waitForTimeout(400);
 ok((await card(p, 'sample-2')).back === '- one\n- two', 'bullet list saved as marks: ' + JSON.stringify((await card(p, 'sample-2')).back));
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
