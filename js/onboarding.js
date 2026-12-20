@@ -114,7 +114,7 @@ function drawAdd(el, api) {
       ${stepBar(2)}
       <h1 tabindex="-1">Add cards</h1>
       <div class="wl-goals">
-        <div id="goalLabel">What brings you here? <span class="muted">(optional)</span></div>
+        <div id="goalLabel">What brings you here?</div>
         <div class="chips" role="group" aria-labelledby="goalLabel">
           ${Object.entries(GOALS).map(([id, goal]) => `<button class="tchip" type="button" data-goal="${id}" aria-pressed="${flow.goal === id}">${goal.label}</button>`).join('')}
         </div>

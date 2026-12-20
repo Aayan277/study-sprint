@@ -53,7 +53,7 @@ await openImport('anki-sched-new.apkg');
 await pickBio();
 await page.click('#saveBtn'); await page.waitForSelector('#toast:not([hidden])', { timeout: 20000 });
 const t = await page.textContent('#toast');
-ok(/Couldn't sync first, so Anki progress wasn't added to cards you already had/.test(t), 'toast warns: ' + t);
+ok(/after syncing to add it/.test(t) && /Couldn't sync first, so Anki progress wasn't added to cards you already had/.test(t), 'toast warns: ' + t);
 ok(!/Anki progress added to/.test(t), 'toast does not claim progress was added');
 let d = await deckData('Bio');
 ok(Object.values(d).every(x => !x.state && !x.logs.length), 'no Anki history was written to the cards already here');

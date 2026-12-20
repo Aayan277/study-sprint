@@ -9,8 +9,8 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
   { version: '4.74', items: [
-    'A new Beta style, Modern, in Settings → Appearance, with a top bar on a computer. It replaces Clinical.',
-    'In Modern: Large card text, Shuffle cards, Show review intervals, and Retry difficult cards after a session.',
+    'A new Beta style, Modern, in Settings → Appearance, replacing Clinical: Large card text, Shuffle cards, review intervals and Retry difficult cards.',
+    'Timed study sprints from Today, and Practice Test starts with typed answers, with self-marked tests and retries of what you missed.',
     'Anki import shows what comes along before you save, keeps suspended cards suspended, and Undo keeps cards you studied.',
   ] },
   { version: '4.73', items: [

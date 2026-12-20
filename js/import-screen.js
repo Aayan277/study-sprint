@@ -1626,7 +1626,7 @@ async function save() {
     const left = [...tooBigNotes(tooBig), tooLargeNote(tooLarge, 'out'), tooLargeNote(bigUpdates, 'unchanged'),
       held && `${plural(held, 'card')} you edited here ${held === 1 ? 'was' : 'were'} left as ${held === 1 ? 'it is' : 'they are'}`,
       gone && `${plural(gone, 'card')} ${gone === 1 ? 'was' : 'were'} deleted meanwhile and left out`,
-      unsynced && "Couldn't sync first, so Anki progress wasn't added to cards you already had. Import again when online to add it"].filter(Boolean);
+      unsynced && "Couldn't sync first, so Anki progress wasn't added to cards you already had. Import again after syncing to add it"].filter(Boolean);
     const said = left.length ? `${added}. ${left.join('. ')}` : added;
     // Undo takes out exactly what this import added (and puts back the cards it changed), then shows the deck list.
     const undoable = cards.length || updated || filled.length;
