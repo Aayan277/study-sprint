@@ -46,8 +46,10 @@ await p.click('#wlGo'); await p.waitForSelector('.today-hero');
 // an empty deck (made here, since the start no longer makes one)
 const deckId = await p.evaluate(async () => { const db = await import('./js/db.js'); const id = db.newId(); await db.saveDeck({ id, name: 'Cell Biology', course: '', color: '#46A758', parentId: '', created: Date.now() }); return id; });
 await p.reload(); await p.waitForSelector('.today-hero');
-const row = await p.evaluate(() => { const r = [...document.querySelectorAll('.tdeck')].find(x => x.textContent.includes('Cell Biology')); return { cls: r.className, t: r.textContent, href: r.getAttribute('href'), tick: !!r.querySelector('.td-go .ico[viewBox] path[d="M5 12.5l4.5 4.5L19 7.5"]') }; });
-ok(/fr-emptydeck/.test(row.cls) && !/done/.test(row.cls) && /Add cards/.test(row.t) && /No cards yet/.test(row.t) && !row.tick, 'an empty deck on Today shows "+ Add cards", not a green done tick');
+// (a new install is in Modern: the deck is a table row whose Add cards button links to Import)
+ok(await p.getAttribute('html', 'data-ui') === 'modern', 'the first run ends in Modern');
+const row = await p.evaluate(() => { const r = [...document.querySelectorAll('.tdeck')].find(x => x.textContent.includes('Cell Biology')); const a = r.querySelector('a[href^="#/import/"]'); return { cls: r.className, t: r.textContent, href: a?.getAttribute('href'), tick: !!r.querySelector('.md-play.done') }; });
+ok(/empty/.test(row.cls) && !/done/.test(row.cls) && /Add cards/.test(row.t) && /No cards yet/.test(row.t) && !row.tick, 'an empty deck on Today shows "+ Add cards", not a green done tick');
 ok(row.href === '#/import/' + deckId, 'and it links to Import for that deck');
 await p.context().close();
 

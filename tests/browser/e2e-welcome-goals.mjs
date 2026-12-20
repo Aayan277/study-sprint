@@ -17,9 +17,10 @@ try {
     };
     await p.goto('http://localhost:8123/');
     await p.waitForSelector('#wlNext');
-    if (modern) {
+    assert.equal(await p.getAttribute('html', 'data-ui'), 'modern', 'a new install starts in Modern');
+    if (!modern) {          // this case checks Classic: switch to it
       await p.evaluate(async () => {
-        const theme = { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false };
+        const theme = { ui: 'original', skin: 'ocean', mode: 'dark', oled: false };
         localStorage.setItem('study-sprint-theme', JSON.stringify(theme));
         await (await import('./js/db.js')).setSetting('theme', theme);
       });

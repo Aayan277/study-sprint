@@ -23,7 +23,7 @@ for (const [w, h] of [[375, 740], [1280, 800]]) {
   const n = await p.locator('details.help-q').count();
   ok(n >= 12, tag + `at least 12 questions (${n})`);
   ok(await p.locator('details.help-q[open]').count() === 0, tag + 'all start closed');
-  ok(await p.locator('section.help-sec h2').count() === 4, tag + 'four sections with headings');
+  ok(await p.locator('section.help-sec h2').count() === 7, tag + 'seven sections with headings');
   const heights = await p.$$eval('details.help-q > summary', els => els.map(e => e.getBoundingClientRect().height));
   ok(Math.min(...heights) >= 44, tag + 'every question is at least 44px tall: ' + Math.min(...heights));
   await p.goto(APP + '#/help/ratings');
@@ -34,7 +34,7 @@ for (const [w, h] of [[375, 740], [1280, 800]]) {
   // every answer has a unique id and opens from its deep link
   const ids = await p.$$eval('details.help-q', els => els.map(e => e.id.slice(2)));
   ok(new Set(ids).size === ids.length, tag + 'every Help id is unique');
-  for (const id of ['cloze', 'maths', 'typing', 'steps', 'subdecks', 'deck-options', 'read-aloud', 'export', 'deck-ring', 'exam-date', 'adding', 'tags', 'play-scoring', 'stats-terms', 'stats-calendar', 'fit-check', 'stats-layout', 'device-only', 'shortcuts', 'accuracy', 'advanced', 'reminders', 'glossary', 'custom-study', 'review-counts', 'compare', 'tools', 'reverse', 'anki-import', 'health-check', 'optimize', 'streak-freeze', 'readiness', 'retention-planner', 'sheets'])
+  for (const id of ['cloze', 'steps', 'subdecks', 'export', 'exam-date', 'adding', 'tags', 'play-scoring', 'stats-terms', 'device-only', 'shortcuts', 'advanced', 'reminders', 'glossary', 'custom-study', 'compare', 'reverse', 'anki-import', 'streak-freeze', 'sheets', 'own-model', 'own-trust-test', 'learn-order', 'shuffle', 'keep-media', 'recently-deleted', 'catch-up', 'test-counts', 'play', 'scheduling'])
     ok(ids.includes(id), tag + `Help has "${id}"`);
   await p.goto(APP + '#/help/device-only'); await p.waitForSelector('#h-device-only[open]');
   ok(await p.locator('details.help-q[open]').count() === 1, tag + '#/help/device-only opens only that answer');
@@ -58,7 +58,7 @@ for (const [w, h] of [[375, 740], [1280, 800]]) {
   // the answers hold what the shortened screen lines used to say
   const ans = async id => (await p.textContent('#h-' + id)).replace(/\s+/g, ' ');
   ok(/Anyone with the link/.test(await ans('sheets')) && /column A|Column A/.test(await ans('sheets')) && /back/.test(await ans('sheets')), tag + 'sheets: Anyone with the link, column A front and B back');
-  ok(/Daily limits are shared/.test(await ans('subdecks')) && /sync/.test(await ans('anki-import')) && /backups/.test(await ans('anki-import')) && /60 new cards/.test(await ans('exam-date')) && /right now/.test(await ans('readiness')), tag + 'subdecks, anki-import, exam-date and readiness hold the sentences moved off the screens');
+  ok(/Daily limits are shared/.test(await ans('subdecks')) && /Anki progress/.test(await ans('anki-import')) && /backups/.test(await ans('anki-import')) && /60 new cards/.test(await ans('exam-date')) && /Readiness today/.test(await ans('stats-terms')), tag + 'subdecks, anki-import, exam-date and stats-terms hold the sentences moved off the screens');
   // search: type a word, only matching answers stay, sections without a match hide, the empty state says so
   ok(await p.locator('#helpQ').getAttribute('aria-label') === 'Search help' && await p.locator('#helpQ').isVisible(), tag + 'Help has a labelled search box');
   await p.fill('#helpQ', 'streak');

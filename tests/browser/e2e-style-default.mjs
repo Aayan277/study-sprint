@@ -1,0 +1,50 @@
+// The style a device opens in: a brand-new install starts in Modern; an install that already has cards keeps Classic (its stored
+// default), and a style picked before the first run is finished is kept. Settings lists Modern first, then Classic, with no Beta tag.
+import { realChromium as chromium } from './pw.mjs';
+const APP = 'http://localhost:8123/';
+const browser = await chromium.launch();
+const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
+const errors = [];
+const fresh = async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, serviceWorkers: 'block', isMobile: true, hasTouch: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errors.push(e.message));
+  return { ctx, p };
+};
+const ui = p => p.getAttribute('html', 'data-ui');
+const savedUi = p => p.evaluate(async () => (await (await import('./js/db.js')).get('settings', 'theme'))?.ui);
+
+// 1. a brand-new install
+{
+  const { ctx, p } = await fresh();
+  await p.goto(APP); await p.waitForSelector('#wlNext');
+  await p.waitForFunction(() => document.documentElement.dataset.ui === 'modern');
+  ok(await savedUi(p) === 'modern', 'a new install starts in Modern, and saves it');
+  // a style picked before finishing the first run is kept when the app reopens
+  await p.evaluate(async () => { const t = await import('./js/themes.js'); const db = await import('./js/db.js'); await db.setSetting('theme', t.applyTheme({ ...(await db.getSettings()).theme, ui: 'original' })); });
+  await p.reload(); await p.waitForSelector('#wlNext'); await p.waitForTimeout(300);
+  ok(await ui(p) === 'original' && await savedUi(p) === 'original', 'Classic picked on the welcome screen is kept after reopening');
+  await ctx.close();
+}
+// 2. an install from before (cards, no saved theme): stays Classic
+{
+  const { ctx, p } = await fresh();
+  await p.goto(APP + '?skipOnboarding'); await p.waitForSelector('#screen .view *');
+  await p.evaluate(async () => {
+    const db = await import('./js/db.js'); const d = await db.openDB();
+    await new Promise(r => { const tx = d.transaction('settings', 'readwrite'); tx.objectStore('settings').delete('theme'); tx.objectStore('settings').delete('onboarded'); tx.oncomplete = r; });
+    localStorage.clear();
+  });
+  await p.goto(APP); await p.waitForSelector('#screen .view *'); await p.waitForTimeout(300);
+  ok(!(await p.$('#wlNext')), 'an install with cards does not see the first run');
+  ok(await ui(p) === 'original', 'an install that already has cards keeps Classic: ' + await ui(p));
+  // Settings: Modern first, then Classic, no Beta
+  await p.goto(APP + '#/settings'); await p.waitForSelector('#uiChips');
+  const chips = (await p.locator('#uiChips label').allInnerTexts()).map(t => t.trim());
+  ok(JSON.stringify(chips) === JSON.stringify(['Modern', 'Classic']), 'Settings lists Modern, then Classic: ' + chips);
+  ok(await p.isChecked('#uiChips input[value=original]'), 'Classic is the one picked');
+  await ctx.close();
+}
+console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
+if (errors.length) process.exitCode = 1;
+await browser.close();
