@@ -19,7 +19,8 @@ for (const [file, label] of [['anki-new.apkg', 'new format'], ['anki-legacy.apkg
   const found = await page.textContent('#found');
   // 6 notes: 4 basic (one reversed type) + 1 cloze with 2 numbers + 1 with sound = 7 rows
   ok(found.includes('Found 7 cards, from the Anki deck'), `${label}: ${found}`);
-  ok(found.includes('1 note has pictures, which come along too'), `${label}: picture note mentioned`);
+  ok(!found.includes('come along too') && (await page.textContent('#ankiSumText')).includes('Keeps pictures'), `${label}: the summary line says pictures are kept (the Found line no longer does)`);
+  ok((await page.textContent('#tally')).replace(/\s+/g, ' ').trim().startsWith('Add · 8'), `${label}: tally: ` + (await page.textContent('#tally')).replace(/\s+/g, ' '));
   const f = await fronts();
   ok(f.includes('Classical conditioning') && f.includes('Neuron') && f.includes('The […] handles planning and Broca is for speech.') && f.includes('The frontal lobe handles planning and [speech area] is for speech.'), `${label}: fronts incl. cloze and sound stripped ` + JSON.stringify(f));
   const backs = await page.$$eval('.prow textarea[data-side=back]', t => t.map(x => x.value));

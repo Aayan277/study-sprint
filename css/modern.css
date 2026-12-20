@@ -1158,6 +1158,9 @@ html[data-ui="modern"] main[data-route="import"] .pcells{align-items:start}
 html[data-ui="modern"] main[data-route="import"] .pcells textarea{min-height:44px}
 html[data-ui="modern"] main[data-route="import"] #pvTitle{margin:var(--s-5) 0 2px!important;font-size:var(--m-fs-h2)}
 html[data-ui="modern"] main[data-route="import"] .found{font-size:var(--m-fs-small)}
+html[data-ui="modern"] main[data-route="import"] .tally{font-size:var(--m-fs-small);margin:0 0 var(--s-3)}
+html[data-ui="modern"] main[data-route="import"] .tally li{background:var(--surface-sunken);border-color:var(--m-edge);font-weight:var(--m-w-label)}
+html[data-ui="modern"] main[data-route="import"] .tally .warn{background:none;border-color:currentColor}
 html[data-ui="modern"] main[data-route="import"] .plist{background:none;box-shadow:none;border-radius:0;border-top:1px solid var(--line)}
 html[data-ui="modern"] main[data-route="import"] .prow + .prow{box-shadow:inset 0 1px 0 var(--line)}
 html[data-ui="modern"] main[data-route="import"] .pcells textarea{background:var(--surface-sunken);border:1px solid var(--control);border-radius:var(--r-sm);padding:9px 11px;font-size:var(--m-fs-small)}

@@ -44,7 +44,8 @@ for (const file of ['anki-replay-new.apkg', 'anki-replay-legacy.apkg']) {
   await load(file);
   const found = await page.textContent('#found');
   ok(found.includes('Found 5 cards'), `${file}: 3 ordinary notes + 1 image-occlusion note with 2 boxes = 5 cards: ${found.slice(0, 60)}`);
-  ok(/1 image-occlusion note makes these cards: one card per box/.test(found) && !/later update/.test(found) && !/plain picture card/.test(found), `${file}: the preview says one card per box`);
+  ok(!/image-occlusion note/.test(found) && !/later update/.test(found) && !/plain picture card/.test(found), `${file}: the Found line has no occlusion prose`);
+  ok((await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).join('|').startsWith('Add · 5'), `${file}: the tally adds 5 cards: ` + await page.locator('#tally').innerText());
   ok(!(await page.innerText('#screen')).includes('image-occlusion:') && !(await page.innerText('#screen')).includes('[…]'), `${file}: no broken [...] or mask code in the preview`);
   ok((await page.textContent('#progInfo')).startsWith('10 reviews on 3 cards'), `${file}: progress counts 10 reviews (the cram miss is not one): ` + await page.textContent('#progInfo'));
   await page.selectOption('#deckSel', '__new'); await page.fill('#newName', name); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 });

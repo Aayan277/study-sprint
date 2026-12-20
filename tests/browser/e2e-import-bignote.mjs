@@ -1,0 +1,43 @@
+// The big-collection heads-up after an import used to hide the Undo link. Now the toast has Settings and Undo, and Undo takes the import out.
+// (The 50,000-card mark is turned down to 3 cards above what is saved now, for this test, by rewriting js/quota.js on its way into the page.)
+import fs from 'node:fs';
+import { chromium } from './pw.mjs';
+import { fakeSupabase } from './fake-supabase.mjs';
+const SP = process.argv[2];
+const browser = await chromium.launch();
+const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
+const errors = [];
+const APP = 'http://localhost:8123/';
+const fake = fakeSupabase();
+const ctx = await browser.newContext({ viewport: { width: 375, height: 740 }, serviceWorkers: 'block' });
+await ctx.route('https://lakxeftzlpvydzulxrbi.supabase.co/**', fake.handle);
+const page = await ctx.newPage();
+page.on('pageerror', e => errors.push(`pageerror ${e.stack}`));
+page.on('console', m => { if (m.type() === 'error' && !/status of (400|401|422|429|404)|Sync failed|Failed to load resource/.test(m.text())) errors.push(`console ${m.text()}`); });
+await page.goto(APP + '#/decks'); await page.waitForSelector('.deck');
+await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])');
+await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
+const mark = 3 + await page.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')).length);
+await page.route('**/js/quota.js*', async route => {
+  const text = fs.readFileSync(new URL('../../js/quota.js', import.meta.url), 'utf8');
+  await route.fulfill({ contentType: 'text/javascript', headers: { 'cache-control': 'no-store' }, body: text.replace('CARDS_WARN = 50000', `CARDS_WARN = ${mark}`) });
+});
+const count = () => page.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')).length);
+await page.goto(APP + '#/decks'); await page.reload(); await page.waitForSelector('.deck');
+await page.goto(APP + '#/import'); await page.waitForSelector('#tab-file'); await page.click('#tab-file');
+await page.setInputFiles('#fileIn', SP + '/files/anki-new.apkg');
+await page.waitForFunction(() => document.querySelector('#found')?.textContent.includes('Anki'), null, { timeout: 30000 });
+await page.waitForSelector('#preview[data-guids]'); if (await page.isVisible('#updRow')) await page.click('#updateOld');
+await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'Big one'); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 });
+const added = await count();
+const toast = await page.textContent('#toast');
+ok(added >= 3 && toast.includes('You have') && toast.includes('cards. That still works'), 'the big-collection heads-up shows: ' + toast.slice(0, 100));
+ok(await page.locator('#toast a.toast-link', { hasText: 'Settings' }).count() === 1 && await page.locator('#toast a.toast-link', { hasText: 'Undo' }).count() === 1, 'the toast has both a Settings link and an Undo link');
+await page.waitForTimeout(3000);
+ok(!(await page.isHidden('#toast')), 'the heads-up is still up after the screen changed');
+await page.click('#toast a.toast-link:has-text("Undo")');
+await page.waitForFunction(() => /Import undone/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 15000 });
+ok(await count() === mark - 3 && /#\/decks/.test(page.url()), 'Undo took the imported cards out and went to the deck list');
+console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
+await browser.close();

@@ -44,7 +44,7 @@ let page = await open({ width: 375, height: 760 }, 'dark', true);
 await load(page, 'anki-verbs-legacy.apkg');
 const found = await page.textContent('#found');
 ok(found.includes('Found 2 cards'), 'two notes make two cards: ' + found.slice(0, 50));
-ok(found.includes("Cards follow the deck's own card layout."), 'the preview says the cards follow the deck\'s own layout');
+ok(!found.includes('card layout') && (await page.locator('#tally li').count()) >= 1, 'the Found line no longer explains the card layout; the tally has the counts: ' + await page.locator('#tally').innerText());
 ok(await page.isHidden('#cols'), 'the Front / Back column picker is hidden (it would mislead)');
 ok(await page.isHidden('#fieldsRow'), 'no "Keep the other fields" switch: every field is on the card');
 ok(await page.isHidden('#swapBtn'), 'and no Swap front and back');
@@ -106,7 +106,7 @@ page = await fresh({ width: 1280, height: 800 }, 'light', false); await review(p
 page = await open({ width: 375, height: 760 }, 'dark', true);
 await load(page, 'anki-verbs-mixed-legacy.apkg');
 const mixed = await page.textContent('#found');
-ok(mixed.includes("2 cards follow the deck's own card layout; Front and Back above apply to the rest."), 'mixed deck: the preview says which cards follow the layout: ' + mixed.replace(/\s+/g, ' ').slice(0, 160));
+ok(!mixed.includes('card layout') && (await page.textContent('#tally')).replace(/\s+/g, ' ').trim() === 'Add · 3', 'mixed deck: the tally adds 3 cards: ' + mixed.replace(/\s+/g, ' ').slice(0, 160));
 ok(await page.isVisible('#cols'), 'the Front / Back picker is there for the rest');
 await page.selectOption('#frontCol', '1'); await page.selectOption('#backCol', '0');
 await page.waitForTimeout(200);
