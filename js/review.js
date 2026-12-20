@@ -1165,7 +1165,7 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('dialog.occ-view[open], dialog.occ-ed[open]')) return;      // the zoom viewer and the box editor have their own keys
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('.gl-pop')) return;      // a glossary popover has its own keys (Escape, Space and Enter close it)
-  if (e.key === ' ' && e.target.closest?.('.rv-back [tabindex="0"]')) return;      // a focused scroll pane (Modern's split card): Space scrolls it, it doesn't reveal or rate
+  if (e.key === ' ' && e.target.closest?.('#flash.split .rv-back > :is(.flash-recap, .flash-ans)[tabindex="0"]')) return;      // a focused scroll pane (Modern's split card): Space scrolls it, it doesn't reveal or rate
   const inInput = e.target.matches('input, textarea, select');
   if (e.key === 'Escape' && e.target.id === 'typeIn') { e.preventDefault(); e.target.blur(); return; }      // out of the answer box: the single keys work again
   const onButton = onControl(e, 'flash');   // Enter or Space on a focused button should press that button, not flip or rate

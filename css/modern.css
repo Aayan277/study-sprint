@@ -751,7 +751,7 @@ html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-ans:not(.flas
 html[data-ui="modern"] main[data-route="review"] .rv-card:not(.split) .rv-back > .flash-recap.small + .flash-ans::before{text-align:left}
 /* type: the question, big and centred; a long one is read, so it is smaller and left-aligned */
 html[data-ui="modern"] main[data-route="review"] .flash-front{font-size:38px;font-weight:600;letter-spacing:-.035em;line-height:1.32;text-align:center;color:var(--text)}
-html[data-ui="modern"] main[data-route="review"] html[data-ui="modern"] main[data-route="review"] .flash-front.long{font-size:30px;font-weight:580}
+html[data-ui="modern"] main[data-route="review"] .flash-front.long{font-size:30px;font-weight:580}
 html[data-ui="modern"] main[data-route="review"] .flash-front.xlong{font-size:1.375rem;font-weight:500;letter-spacing:normal;line-height:1.55;text-align:left}
 html[data-ui="modern"] main[data-route="review"] .rv-back > .flash-recap{
   margin:0;font-size:32.4px;font-weight:600;letter-spacing:-.035em;line-height:1.32;color:var(--text);text-align:center}
