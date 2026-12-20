@@ -52,18 +52,17 @@ export const SECTIONS = [
       <p>An exam date is optional. Add one with <b>Add exam date</b> on Today, on a deck’s page, or in <b>Edit deck</b>. Cards in that deck and its subdecks are then scheduled to return before the date, reviews become a little stricter in the last two weeks, and <b>Exam prep</b> revisits cards you haven’t seen lately. Clear the date to turn this off.</p>
       <p>If Today shows more than 60 new cards a day to be ready in time, starting sooner makes each day lighter. A subdeck without its own date uses its parent’s.</p>` },
     { id: 'custom-study', q: 'What is Custom study?', a: `
-      <p>Open <b>Options</b> on Today, then <b>Custom study…</b>, for extra work beyond today’s cards:</p>
+      <p>Open <b>Study options</b> on Today (<b>Options</b> in Classic), then <b>Custom study</b>, for extra work beyond today’s cards:</p>
       <ul>
-        <li><b>Study sprint</b>: 5, 10 or 20 minutes of today’s cards.</li>
         <li><b>More new cards today</b>: raise today’s new-card limit.</li>
         <li><b>Postpone reviews</b>: push chosen reviews to later.</li>
         <li><b>Review ahead</b>: study cards that are not due yet.</li>
         <li><b>Exam prep</b>: revisit cards you haven’t seen lately (needs an exam date).</li>
         <li><b>Cards I forgot today</b>: go over them again.</li>
       </ul>
-      <p>Options also lets you choose which decks to study and whether you flip or type your answers.</p>` },
+      <p>Study options also lets you choose which decks to study, whether you flip or type your answers, and <b>Study sprint</b>: 5, 10 or 20 minutes of today’s cards.</p>` },
     { id: 'typing', q: 'Can I type answers instead of flipping?', a: `
-      <p>Yes, and the app shows which letters were wrong. For one session, choose Today → <b>Options</b> → Answer by → <b>Typing the answer</b>. To keep it, turn on <b>Type the answers</b> in a deck’s Edit deck sheet, or set <b>Answer by</b> on a card. Cloze, image-occlusion and elements cards always flip.</p>` },
+      <p>Yes, and the app shows which letters were wrong. For one session, choose Today → <b>Study options</b> → Answer mode → <b>Type answers</b> (in Classic: <b>Options</b> → <b>Typing the answer</b>). To keep it, turn on <b>Type the answers</b> in a deck’s Edit deck sheet, or set <b>Answer by</b> on a card. Cloze, image-occlusion and elements cards always flip.</p>` },
     { id: 'compare', q: 'What is Compare?', a: `
       <p>When two cards keep getting mixed up, Compare shows them side by side and can add a card that sets them apart. It is offered at the end of a session, in the leech helper and on a card’s page in Browse. <b>Not confused</b> hides the pair until you mix them up twice more.</p>` },
     { id: 'shortcuts', q: 'What are the keyboard shortcuts?', a: `
@@ -71,7 +70,7 @@ export const SECTIONS = [
       <p>If voice control or a switch triggers them by accident, turn off <b>Single-key shortcuts</b> in Settings → Study. This setting applies to this device only.</p>` },
     { id: 'stats-terms', q: 'What do the numbers in Stats mean?', a: `
       <ul>
-        <li><b>Young</b> and <b>Mature</b>: cards with under or over 21 days of estimated memory strength.</li>
+        <li><b>Young</b> and <b>Mature</b>: cards with under 21 days, or 21 days or more, of estimated memory strength.</li>
         <li><b>Retention</b>: how often you remembered a card when it came due. Multiple choice is not counted, because it can be guessed.</li>
         <li><b>Difficulty</b>: the scheduler’s estimate for each card, from 1 (easy) to 10 (hard).</li>
         <li><b>Accuracy</b> on the finish screen counts every rating except Again.</li>
@@ -133,7 +132,7 @@ export const SECTIONS = [
   ] },
   { title: 'Settings', items: [
     { id: 'modern-style', q: 'What are the Modern and Classic styles?', a: `
-      <p><b>Modern</b> is the default look. <b>Classic</b> is the previous look. Switch at any time under Settings → Appearance → More settings → <b>Style</b>. It changes only how the app looks, never your cards or schedules, and applies to this device only.</p>
+      <p><b>Modern</b> is the look new installs start with. <b>Classic</b> is the previous look. Switch at any time under Settings → Appearance → More settings → <b>Style</b>. It changes only how the app looks, never your cards or schedules, and applies to this device only.</p>
       <p>In Modern, the Due and New numbers on Today and Decks are buttons that study just those cards, and the <b>Review forecast</b> shows the next 7 days. At the end of a session, <b>Retry difficult cards</b> repeats the cards you pressed Again or Hard on.</p>` },
     { id: 'steps', q: 'How do I enter learning steps?', a: `
       <p><b>Learning steps</b> are the short gaps while a card is new. <b>Relearning steps</b> are the gaps after you press Again on a review. Type gaps separated by spaces, using <b>m</b> for minutes, <b>h</b> for hours and <b>d</b> for days, for example <b>1m 10m</b> or <b>30m 1d</b>. <b>Reset</b> restores the default.</p>` },

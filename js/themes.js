@@ -2,8 +2,8 @@
 // this file switches between them and draws the picker in Settings.
 //
 // A theme is four choices:
-//   ui    the style of the whole app (stored on <html data-ui="...">): 'original' (the default) or 'modern' (Beta), a midnight
-//         look with DM Sans (css/modern.css, which only acts under html[data-ui="modern"]). A saved 'clinical' (the style
+//   ui    the style of the whole app (stored on <html data-ui="...">): 'modern' (a new install starts here), a midnight
+//         look with DM Sans (css/modern.css, which only acts under html[data-ui="modern"]), or 'original' (named Classic on screen; the stored default). A saved 'clinical' (the style
 //         that Modern replaced) is read as 'modern'.
 //   skin  which accent color set (stored on <html data-skin="...">): violet (the default), ocean, forest, ember, rose
 //   mode  'auto' (the default: follows the device's light/dark setting), 'light' or 'dark'.
@@ -20,7 +20,7 @@ export const SKINS = {
   rose:   { name: 'Rose',   note: 'Bright pink' }
 };
 
-// The two styles: [id, name, isBeta], in the order Settings lists them. Modern (css/modern.css) is what a new install starts with;
+// The two styles: [id, name], in the order Settings lists them. Modern (css/modern.css) is what a new install starts with;
 // Classic is the app as it always looked (its id stays 'original', so saved choices and backups keep working).
 export const UIS = [['modern', 'Modern'], ['original', 'Classic']];
 // 'clinical' was the style Modern replaced: it is read as Modern, wherever it comes from (a saved theme, a restored backup).

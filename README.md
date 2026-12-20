@@ -24,10 +24,10 @@ Flashcards that come back right before you forget. Spaced repetition, timed prac
 
 - **Spaced repetition.** Reviews are scheduled with FSRS-6. Today shows everything due behind one Start button, with a time estimate based on your own pace.
 - **Exam dates.** Give a deck an exam date and its cards come back before it. Exam prep covers what you have not seen lately.
-- **Timed sessions and practice.** Study sprints of 5, 10 or 20 minutes; Play rounds (Classic, Survival and Lightning) for quick practice; and Practice Test with typed answers, self-marked tests and retries of missed questions.
+- **Timed sessions and practice.** Study sprints of 5, 10 or 20 minutes; timed Play rounds for quick practice; and Practice Test with typed answers, self-marked tests and retries of missed questions.
 - **Bring your cards.** Import Anki decks (.apkg), Quizlet exports, CSV, Excel, PDFs and slides, or paste notes and check a preview before saving. Anki import shows what comes along first and keeps suspended cards. Cloze cards and image occlusion are built in.
 - **Stats.** Retention, a year-long study calendar, hardest cards, recurring misses, and a readiness ring for each deck.
-- **Two looks.** Modern is the default; Classic is the earlier style. Switch under Settings → Appearance → Style.
+- **Two looks.** Modern is the default; Classic is the earlier style. Switch under Settings → Appearance → More settings → Style.
 - **No ads.** It works offline, and an account is optional.
 
 ## Get it on your phone
@@ -42,7 +42,7 @@ On a computer, open it in Chrome or Edge and use the install button in the addre
 
 Your decks and progress are stored in your browser, on your device. Nothing leaves it unless you sign in. An optional account, under Settings → Sync, keeps your decks in step across devices. There are no ads, no analytics and no selling of data.
 
-The home-screen app and a browser tab can keep separate storage, particularly on iPhone, so choose one to use. Export a backup now and then under Settings → Back up; to move to a new device, import it there.
+The home-screen app and a browser tab can keep separate storage, particularly on iPhone, so choose one to use. Export a backup now and then under Settings → Your data; to move to a new device, import it there.
 
 Read the full [Privacy](https://aayan277.github.io/study-sprint/privacy.html) and [Terms](https://aayan277.github.io/study-sprint/terms.html) pages.
 

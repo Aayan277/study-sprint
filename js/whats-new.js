@@ -9,7 +9,7 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
   { version: '4.75', items: [
-    'New installs now start in the Modern style, which is no longer a Beta. The previous look is called Classic, under Settings → Appearance → Style.',
+    'New installs now start in the Modern style, which is no longer a Beta. The previous look is called Classic, in Settings → Appearance.',
   ] },
   { version: '4.74', items: [
     'A new Beta style, Modern, in Settings → Appearance, replacing Clinical: Large card text, Shuffle cards, review intervals and Retry difficult cards.',
