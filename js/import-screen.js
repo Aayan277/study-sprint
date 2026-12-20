@@ -1540,14 +1540,24 @@ async function save() {
     }
     let withHistory = 0;
     const states = [], logs = [];
+    let unsynced = false;      // signed in, but the sync before the fill didn't finish
     let fillIds = [];          // matched cards with no progress here: they take the file's history, as a new card would (db.addImport checks again as it saves)
     if (replay) {
       const decksNow = [...await db.getDecks(), ...newDecks];
       // A matched card with any progress here (a schedule or a review) is never touched.
       if (plans.length) {
-        // Signed in and online: sync first (at most 10 s, so the save never looks stuck), so a card studied on another device counts as having progress here and is left alone.
-        if (navigator.onLine) try { const sync = await import('./sync.js'); if (await sync.account()) await Promise.race([sync.syncNow(), new Promise(r => setTimeout(r, 10000))]); } catch { /* no sync: the stamp in db.addImport still lets real progress win */ }
-        const { fill } = matchedProgress(plans.map(p => ({ id: p.id, ankiId: p.ankiId })), { progress: await db.progressIds(), reviews: S.result.reviews });
+        // Signed in: sync first (at most 10 s, so the save never looks stuck), so a card studied on another device counts as having progress here
+        // and is left alone. If that sync can't finish (offline, an error, too slow), cards you already had get no Anki history this time:
+        // their reviews from another device may not be here yet. Not signed in: there is no other device, so they fill as usual.
+        try {
+          const sync = await import('./sync.js');
+          if (await sync.account()) {
+            const r = navigator.onLine ? await Promise.race([sync.syncNow(), new Promise(ok => setTimeout(() => ok(null), 10000))]) : null;
+            if (!r?.ok) unsynced = true;          // (said only if a card would have taken history: see below)
+          }
+        } catch { /* no sync module: not signed in */ }
+        let { fill } = matchedProgress(plans.map(p => ({ id: p.id, ankiId: p.ankiId })), { progress: await db.progressIds(), reviews: S.result.reviews });
+        if (unsynced) { unsynced = fill.length > 0; fill = []; }
         const deckOf = new Map(plans.map(p => [p.id, p.deckId]));
         for (const m of fill) {
           const { state, logs: cardLogs } = replay({ id: m.id, deckId: deckOf.get(m.id) }, S.result.reviews.get(m.ankiId), decksNow);
@@ -1601,7 +1611,8 @@ async function save() {
     const added = `${did.join(', ') || 'Nothing was changed'}${withHistory ? `, ${withHistory} with Anki progress` : ''}${soundsSkipped ? `. ${plural(soundsSkipped, 'sound')} couldn't be kept` : ''}`;
     const left = [...tooBigNotes(tooBig), tooLargeNote(tooLarge, 'out'), tooLargeNote(bigUpdates, 'unchanged'),
       held && `${plural(held, 'card')} you edited here ${held === 1 ? 'was' : 'were'} left as ${held === 1 ? 'it is' : 'they are'}`,
-      gone && `${plural(gone, 'card')} ${gone === 1 ? 'was' : 'were'} deleted meanwhile and left out`].filter(Boolean);
+      gone && `${plural(gone, 'card')} ${gone === 1 ? 'was' : 'were'} deleted meanwhile and left out`,
+      unsynced && "Couldn't sync first, so Anki progress wasn't added to cards you already had. Import again when online to add it"].filter(Boolean);
     const said = left.length ? `${added}. ${left.join('. ')}` : added;
     // Undo takes out exactly what this import added (and puts back the cards it changed), then shows the deck list.
     const undoable = cards.length || updated || filled.length;
