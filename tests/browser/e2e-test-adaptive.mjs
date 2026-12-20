@@ -36,7 +36,18 @@ try {
     await p.click('label:has(input[value=adaptive])');
     assert.match(await p.textContent('#ptSummary'), /Adaptive/);
     assert.ok(await p.evaluate(() => document.querySelector('#ptForm').scrollWidth <= document.querySelector('#ptForm').clientWidth + 1));
-    await p.click('#ptStart');
+    await p.evaluate(() => {
+      document.querySelector('#ptStart').click();
+      document.querySelector('#ptCancel').click();
+    });
+    await open();
+    assert.equal(await run(), null);
+    await p.click('label:has(input[value=adaptive])');
+    // Check synchronously while Adaptive is still waiting on card states.
+    assert.equal(await p.evaluate(() => {
+      document.querySelector('#ptStart').click();
+      return document.querySelector('#ptForm').inert && !document.querySelector('#ptCancel').closest('[inert]');
+    }), true);
     await p.waitForSelector('#tInput');
     const first = await run();
     assert.equal(first.cfg.order, 'adaptive');

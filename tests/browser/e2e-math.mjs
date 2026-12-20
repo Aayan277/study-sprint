@@ -188,8 +188,8 @@ const seed = page => page.evaluate(async long => {
   await page.click('#brAdd'); await page.waitForSelector('#acForm');
   ok(await page.locator('#acFront[data-rich]').count() === 1, 'Desktop: the editor is the Word-style box');
   await page.click('#acFront'); await page.keyboard.type('Speed is v');
-  await page.keyboard.press('Shift+Home'); await page.keyboard.type('x');   // replace the line with a single x selected next
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('x');   // replace the line with a single x selected next
+  await page.keyboard.press('ControlOrMeta+A');
   await page.click('#acForm [data-fmt=math][data-for=acFront]');
   const txt = await page.evaluate(() => document.getElementById('acFront').textContent);
   ok(txt === '$x$', 'Desktop: the sum button wraps the selection in $ signs in the rich box (' + txt + ')');

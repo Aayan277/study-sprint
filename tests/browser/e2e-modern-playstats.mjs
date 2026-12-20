@@ -69,4 +69,3 @@ for (const [w, h] of [[1440, 900], [1280, 720]]) for (const mode of ['dark', 'li
 }
 ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 await browser.close();
-

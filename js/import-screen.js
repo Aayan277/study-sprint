@@ -169,7 +169,6 @@ export async function renderImport(el, arg) {
     <section id="preview" class="section" hidden aria-labelledby="pvTitle">
       <h2 id="pvTitle" tabindex="-1" style="margin-top:22px">Preview</h2>
       <p class="found" id="found" aria-live="polite"></p>
-      <details id="sugMissed" hidden style="overflow-wrap:anywhere"><summary></summary><ul></ul></details>
       <p class="note err-note" id="sugNote" role="status" hidden></p>
       <div class="sug-bar" id="sugBar" hidden>
         <label class="field"><span>Show</span><select id="sugKind"></select></label>
@@ -182,6 +181,7 @@ export async function renderImport(el, arg) {
           <button class="link" type="button" id="sugExit">Read it as cards instead</button>
         </div>
       </div>
+      <details id="sugMissed" hidden style="overflow-wrap:anywhere"><summary></summary><ul></ul></details>
       <div class="cols" id="cols" hidden>
         <label class="field"><span>Front</span><select id="frontCol"></select></label>
         <label class="field"><span>Back</span><select id="backCol"></select></label>

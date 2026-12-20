@@ -142,6 +142,11 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
     lapsesOf: c => stateOf(c)?.lapses || 0
   });
   if (!questions.length) { toast('No questions fit these choices'); return false; }
+  // The last await must precede the ownership check and the synchronous save.
+  // A cancel or another tab's answer during the settings write must win.
+  try { await savePrefs(deckId, cfg); }
+  catch { toast('Could not remember these settings for next time.'); }
+  if (!active()) return false;
   const started = Date.now();
   const run = newRun(cfg, questions, deckId, started);
   if (store.savedRunId() !== expected || (replacing && !store.currentCopy(replacing))) {
@@ -150,8 +155,6 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   }
   saveRun(run, newState(run, started));
   if (!store.persistent) toast('This browser blocks storage, so a reload would end this test.', { ms: 5000 });
-  try { await savePrefs(deckId, cfg); }
-  catch { toast('Could not remember these settings for next time.'); }
   if (!stay) navGo(`#/test/${encodeURIComponent(deckId)}`);
   return true;
 }
@@ -426,12 +429,22 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       const latest = inProgress();
       if (latest?.run.id !== saved?.run.id) { draw(); return; }
       const start = async () => {
-        const button = $('ptStart');
-        button.disabled = true;
+        // Building choices can take several frames. Keep Cancel available in the
+        // separate sheet footer, but freeze the submitted settings until we finish.
+        const button = $('ptStart'), form = $('ptForm');
+        const active = () => button.isConnected && $('sheet').open && location.hash === route;
+        button.disabled = form.inert = true;
+        form.setAttribute('aria-busy', 'true');
         prefs[id] = cfg;
-        const started = await beginTest(id, cfg, { stay: !!onStart, data: loaded, prepared, replacing: latest?.state,
-          active: () => button.isConnected && $('sheet').open });
-        if (!started) { button.disabled = false; return; }
+        try {
+          if (!await beginTest(id, cfg, { stay: !!onStart, data: loaded, prepared, replacing: latest?.state, active })) return;
+        } catch {
+          toast('Could not start the test. Please try again.');
+          return;
+        } finally {
+          button.disabled = form.inert = false;
+          form.removeAttribute('aria-busy');
+        }
         closeSheet();
         onStart?.(id);
       };

@@ -1,5 +1,6 @@
 // The trust test (opt-in experiment): the trust rule (own-plan.js, applied in srs.js rate()), the arms (own-trust.js), the results table,
 // and the engine room's switch (own-core.js setTrust). Like own-plan.test.js, rate() needs ts-fsrs (see tests/sim/loader.mjs).
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -8,7 +9,7 @@ import { dayStart } from '../js/days.js';
 import { TRUST_RATIO, trustUsesOwn, planFits, clampOwnDays, orderOwnDays } from '../js/own-plan.js';
 import { trustArm, trustEligible, trustArmFor, trustAvailable, trustResults } from '../js/own-trust.js';
 
-const local = process.env.TS_FSRS_PATH || new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url).pathname;
+const local = process.env.TS_FSRS_PATH || fileURLToPath(new URL('../node_modules/ts-fsrs/dist/index.mjs', import.meta.url));
 const skip = existsSync(local) ? false : 'ts-fsrs 5.4.2 is not installed';
 if (!skip) register('./sim/loader.mjs', import.meta.url);
 const DAY = 86400000, NOW = new Date(2026, 9, 12, 10).getTime();
