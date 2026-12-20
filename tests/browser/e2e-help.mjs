@@ -92,7 +92,7 @@ for (const [w, h] of [[375, 740], [1280, 800]]) {
 }
 
 // No sideways scroll at 320px, both styles, with every answer open
-for (const [ui, mode] of [['original', 'light'], ['clinical', 'dark']]) {
+for (const [ui, mode] of [['original', 'light'], ['modern', 'dark']]) {
   const p = await open(320, 640);
   await p.evaluate(async ([ui, mode]) => { const t = await import('./js/themes.js'); const db = await import('./js/db.js'); const th = { ui, skin: 'violet', mode, oled: false }; await db.setSetting('theme', th); t.applyTheme(th); }, [ui, mode]);
   await p.goto(APP + '#/help'); await p.waitForSelector('h1:has-text("Help")');

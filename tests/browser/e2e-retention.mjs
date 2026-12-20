@@ -1,5 +1,5 @@
 // The health check ("Check how well it fits you"), "Ignore reviews before", the retention helper ("Help me choose") and the
-// Retention vs target rows in Stats. At 375 and 1440 wide, in Original dark and light and in Clinical dark and light.
+// Retention vs target rows in Stats. At 375 and 1440 wide, in Original dark and light and in Modern dark and light.
 // Screenshots: retention-<w>-<look>-{health,helper,stats}.png (helper chart on desktop light, health check on a phone in dark).
 // Run with: node tests/browser/run.mjs e2e-retention
 import { chromium, deckMenu, sheetSettled } from './pw.mjs';
@@ -11,12 +11,12 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) pro
 
 const open = async (w, h, ui, mode) => {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: mode, serviceWorkers: 'block', isMobile: w < 800, hasTouch: w < 800 });
-  await ctx.addInitScript(([ui, mode]) => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui, skin: ui === 'clinical' ? 'ocean' : 'violet', mode })); localStorage.setItem('study-sprint-rail', '0'); } catch { /* fine */ } }, [ui, mode]);
+  await ctx.addInitScript(([ui, mode]) => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui, skin: ui === 'modern' ? 'ocean' : 'violet', mode })); localStorage.setItem('study-sprint-rail', '0'); } catch { /* fine */ } }, [ui, mode]);
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push('pageerror ' + e.message));
   p.on('console', m => { if (m.type() === 'error') errors.push('console ' + m.text()); });
   await p.goto(URL + '#/decks'); await p.waitForSelector('.deck');
-  await p.evaluate(async ([ui, mode]) => { const db = await import('./js/db.js'); await db.setSetting('theme', (await import('./js/themes.js')).applyTheme({ ui, skin: ui === 'clinical' ? 'ocean' : 'violet', mode, oled: false })); }, [ui, mode]);
+  await p.evaluate(async ([ui, mode]) => { const db = await import('./js/db.js'); await db.setSetting('theme', (await import('./js/themes.js')).applyTheme({ ui, skin: ui === 'modern' ? 'ocean' : 'violet', mode, oled: false })); }, [ui, mode]);
   return p;
 };
 const sideways = (p, tag) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth).then(v => ok(v, `${tag}: no sideways scroll`));
@@ -64,7 +64,7 @@ const settingsPage = async p => {
   await p.waitForSelector('#healthOpen');
 };
 
-const LOOKS = [[375, 780, 'original', 'dark'], [1440, 900, 'original', 'light'], [375, 780, 'clinical', 'light'], [1440, 900, 'clinical', 'dark']];
+const LOOKS = [[375, 780, 'original', 'dark'], [1440, 900, 'original', 'light'], [375, 780, 'modern', 'light'], [1440, 900, 'modern', 'dark']];
 for (const [w, h, ui, mode] of LOOKS) {
   const tag = `${w} ${ui} ${mode}`;
   const look = `${w}-${ui}-${mode}`;

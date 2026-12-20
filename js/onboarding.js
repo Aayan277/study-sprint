@@ -99,6 +99,13 @@ function drawPitch(el, api) {
   $('wlSignIn').addEventListener('click', () => api.finish());       // the link goes to Settings
 }
 
+// The choice only shapes this setup. Only explicit deck settings are saved.
+const GOALS = {
+  language: { label: 'Languages', action: 'Create a language deck', name: 'Japanese', front: 'ありがとう', back: 'Thank you', tags: 'greetings' },
+  school: { label: 'School', action: 'Create a class deck', name: 'Cell Biology', front: 'What do ribosomes make?', back: 'Proteins', tags: 'week1' },
+  personal: { label: 'Self-study', action: 'Create a personal deck', name: 'Photography', front: 'What does shutter speed control?', back: 'How long the sensor is exposed to light', tags: 'basics' }
+};
+
 // ----- 2. add cards -----
 function drawAdd(el, api) {
   el.innerHTML = `
@@ -106,7 +113,15 @@ function drawAdd(el, api) {
       <div class="wl-top"><button class="back" type="button" id="wlBack">‹ Back</button><button class="link" type="button" id="wlSkip">Skip</button></div>
       ${stepBar(2)}
       <h1 tabindex="-1">Add cards</h1>
+      <div class="wl-goals">
+        <div id="goalLabel">What brings you here?</div>
+        <div class="chips" role="group" aria-labelledby="goalLabel">
+          ${Object.entries(GOALS).map(([id, goal]) => `<button class="tchip" type="button" data-goal="${id}" aria-pressed="${flow.goal === id}">${goal.label}</button>`).join('')}
+        </div>
+      </div>
       <div class="wl-opts">
+        <button class="wl-opt fr-first" type="button" id="wlCreate">
+          <span class="wl-opt-t"></span>${icon('chevron')}</button>
         <button class="wl-opt fr-first" type="button" id="wlSample">
           <span class="wl-opt-t">Try it with sample cards</span>${icon('chevron')}</button>
         <button class="wl-opt" type="button" id="wlPaste">
@@ -116,6 +131,33 @@ function drawAdd(el, api) {
       </div>
       <p class="wl-foot"><button class="link" type="button" id="wlLater">I'll add cards later</button></p>
     </div>`;
+  const create = $('wlCreate'), options = el.querySelector('.wl-opts');
+  let opening = false;
+  const goals = el.querySelectorAll('[data-goal]');
+  const choose = id => {
+    flow.goal = id;
+    const goal = GOALS[id];
+    goals.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.goal === id)));
+    if (goal) options.prepend(create);
+    else create.remove();
+    create.querySelector('span').textContent = goal?.action || '';
+    $('wlSample').classList.toggle('fr-first', !goal);
+  };
+  choose(flow.goal);
+  goals.forEach(b => b.addEventListener('click', () => choose(flow.goal === b.dataset.goal ? null : b.dataset.goal)));
+  create.addEventListener('click', async () => {
+    const id = flow.goal, example = GOALS[id];
+    if (!example || opening) return;
+    opening = true;
+    try {
+      const { openDeckEditor } = await import('./decks.js');
+      if (!create.isConnected || id !== flow.goal) return;
+      await openDeckEditor(null, saved => {
+        if (create.isConnected) firstDeck(el, api, saved, example);
+      }, { welcomeGoal: id, nameExample: example.name });
+    } catch { toast('Could not open the deck editor. Try again.'); }
+    finally { opening = false; }
+  });
   $('wlBack').addEventListener('click', () => { flow.step = 'pitch'; draw(el, api); });
   $('wlSkip').addEventListener('click', () => leave(api, '#/today'));
   $('wlLater').addEventListener('click', () => leave(api, '#/today'));
@@ -128,6 +170,43 @@ function drawAdd(el, api) {
     await api.seedSample();
     await api.finish();
     navGo('#/welcome/review/sample');
+  });
+}
+
+// A real deck, so its first review uses the same answer mode and scheduling
+// as every subsequent review. Keep paste and file import available here too.
+function firstDeck(el, api, deck, example) {
+  const id = encodeURIComponent(deck.id);
+  el.innerHTML = `<div class="welcome">
+    <div class="wl-top"><span class="brand">${MARK} Study Sprint</span><button class="link" type="button" id="wlToday">Today</button></div>
+    <h1 tabindex="-1" class="wl-deck-title">${esc(deck.name)}</h1>
+    <div class="wl-opts">
+      <button class="btn primary wide" id="wlReview" type="button" hidden>Start studying</button>
+      <button class="wl-opt fr-first" id="wlCard" type="button"><span class="wl-opt-t">Add your first card</span>${icon('plus')}</button>
+      <a class="wl-opt" href="#/import/${id}/paste"><span class="wl-opt-t">Paste your notes</span>${icon('paste')}</a>
+      <a class="wl-opt" href="#/import/${id}/file"><span class="wl-opt-t">Import a file or Anki deck</span>${icon('chevron')}</a>
+    </div>
+    <p class="wl-foot"><a href="#/deck/${id}">See the deck</a></p></div>`;
+  scrollTo(0, 0);
+  el.querySelector('h1').focus({ preventScroll: true });
+  const add = $('wlCard'), review = $('wlReview');
+  let opening = false;
+  $('wlToday').addEventListener('click', () => leave(api));
+  review.addEventListener('click', () => leave(api, `#/review/${id}`));
+  add.addEventListener('click', async () => {
+    if (opening) return;
+    opening = true;
+    try {
+      const [{ openAddCard }, decks] = await Promise.all([import('./browse.js'), db.getDecks()]);
+      if (!add.isConnected) return;
+      if (!decks.some(d => d.id === deck.id)) return leave(api);
+      openAddCard({ decks, deckId: deck.id, example, refresh: () => {
+        review.hidden = false;
+        add.classList.remove('fr-first');
+        add.querySelector('span').textContent = 'Add another card';
+      } });
+    } catch { toast('Could not open the card editor. Try again.'); }
+    finally { opening = false; }
   });
 }
 

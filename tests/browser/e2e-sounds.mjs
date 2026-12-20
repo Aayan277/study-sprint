@@ -73,8 +73,8 @@ for (const [file, deckName] of [['anki-sound-new.apkg', 'Sounds new'], ['anki-so
   await page.waitForSelector('#preview[data-guids]'); if (await page.isVisible('#updRow')) await page.click('#updateOld');          // (the same notes are imported more than once on purpose: as new cards each time)
   const found = await page.textContent('#found');
   ok(found.includes('Found 8 cards') || found.includes('Found 9 cards'), `${file}: ${found.slice(0, 80)}`);
-  ok(found.includes('4 notes have sounds, which come along too.'), `${file}: the summary says how many notes have sounds`);
-  ok(found.includes("3 sounds weren't imported: 1 is bigger than 1 MB, 1 isn't in the file, 1 is a format the app can't keep."), `${file}: the sounds not imported are counted by reason (${found.replace(/.*(\d sounds? w)/s, '$1').slice(0, 120)})`);
+  ok(!found.includes('come along too') && (await page.textContent('#ankiSumText')).includes('Keeps') && (await page.textContent('#ankiSumText')).includes('sounds'), `${file}: the summary line says sounds are kept`);
+  ok((await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).includes('Missing sounds · 1') && found.includes("2 sounds weren't imported: 1 is bigger than 1 MB, 1 is a format the app can't keep.") && !found.includes("isn't in the file"), `${file}: the tally counts the missing sound; the Found line counts the others by reason (${found.replace(/.*(\d sounds? w)/s, '$1').slice(0, 120)})`);
   ok(await page.isVisible('#soundRow') && (await page.textContent('#soundRow')).includes('Bring sounds') && /About \d+ KB$/.test((await page.textContent('#soundRow')).trim()) && !(await page.textContent('#soundRow')).includes('Kept on this device'), `${file}: the Bring sounds switch shows the size`);
   ok(await page.isChecked('#ankiSounds'), `${file}: Bring sounds starts on`);
   soundRowTexts.push(await page.textContent('#soundInfo'));
@@ -105,7 +105,7 @@ await page.waitForSelector('#preview[data-guids]'); if (await page.isVisible('#u
 await page.waitForFunction(() => document.querySelector('#found')?.textContent.includes('Anki'), null, { timeout: 30000 });
 await page.uncheck('#ankiSounds');
 const off = await page.textContent('#found');
-ok(off.includes('Sounds are left out (Bring sounds is off).') && !off.includes('come along too') && !off.includes("weren't imported"), 'switch off: "Sounds are left out (Bring sounds is off)."');
+ok((await page.textContent('#ankiSumText')).includes('Leaves out sounds') && !off.includes('come along too') && !off.includes("weren't imported") && !((await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())).some(t => t.startsWith('Missing sounds')), 'switch off: the summary line says "Leaves out sounds", and the tally has no missing sounds');
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'No sounds'); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 });
 const noSnd = await deckRows('No sounds');
 ok(noSnd.length >= 7 && noSnd.every(c => !c.frontSounds && !c.backSounds), 'switch off: no card got a sound');
@@ -423,7 +423,7 @@ await page.setInputFiles('#fileIn', SP + '/exports/with-sounds.apkg');
 await page.waitForSelector('#preview[data-guids]'); if (await page.isVisible('#updRow')) await page.click('#updateOld');          // (the same notes are imported more than once on purpose: as new cards each time)
 await page.waitForFunction(() => document.querySelector('#found')?.textContent.includes('Anki'), null, { timeout: 30000 });
 const again = await page.textContent('#found');
-ok(again.includes('4 notes have sounds, which come along too.') && !again.includes("weren't imported"), `Export → import: the sounds are still there (${again.slice(0, 140)})`);
+ok((await page.textContent('#ankiSumText')).includes('sounds') && !again.includes("weren't imported") && !((await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())).some(t => t.startsWith('Missing sounds')), `Export → import: the sounds are still there (${again.slice(0, 140)})`);
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'Round trip'); await page.click('#saveBtn'); await page.waitForSelector('.crow', { timeout: 30000 }).catch(async e => { console.log('FAIL round trip save: ' + (await toastText()) + ' ' + page.url()); console.log((await page.textContent('main')).slice(0, 600)); await page.screenshot({ path: SP + '/dbg-trip.png' }); throw e; });
 const trip = await deckRows('Round trip'), orig = await deckRows('Sounds new');
 const tdog = trip.find(c => c.front === 'dog'), odog = orig.find(c => c.front === 'dog'), tcat = trip.find(c => c.front === 'cat'), ocat = orig.find(c => c.front === 'cat');

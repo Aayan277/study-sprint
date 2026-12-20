@@ -24,6 +24,8 @@ await go('#/play', '#startBtn');
 ok(await page.title() === 'Play · Study Sprint' && (await focusInfo()).text === 'Play', 'Play: title and focus');
 await go('#/decks', '.deck-open');
 await page.click('.deck-open'); await page.waitForSelector('.crow');
+// app.js defers focus until the frame after the deck has rendered.
+await page.waitForFunction(() => document.activeElement === document.querySelector('#screen h1'));
 const deckName = await page.textContent('h1');
 ok(await page.title() === `${deckName} · Study Sprint` && (await focusInfo()).text === deckName, 'a deck: its name is the title, and the heading has focus');
 ok((await focusInfo()).scrollY === 0, 'focus moved without scrolling the page');

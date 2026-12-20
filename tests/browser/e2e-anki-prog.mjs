@@ -30,9 +30,15 @@ const load = async file => {
 await load('anki-sched-new.apkg');
 ok(await page.isVisible('#progRow') && await page.isChecked('#ankiProg'), 'progress switch shown, on by default');
 ok((await page.textContent('#progInfo')).startsWith('10 reviews on 3 cards'), 'progress info: ' + await page.textContent('#progInfo'));
+const tallyOf = async () => (await page.locator('#tally li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
+ok(JSON.stringify(await tallyOf()) === JSON.stringify(['Add · 5', 'With Anki progress · 2', 'Start fresh · 3']), 'tally: 5 added, 2 with progress, 3 start fresh (Forget and never-reviewed): ' + await tallyOf());
+ok(await page.getAttribute('#tally', 'aria-label') === 'Import summary' && !(await page.locator('#tally .warn').count()), 'tally is a labelled list with no warnings here');
+await page.click('#ankiProg');
+ok(JSON.stringify(await tallyOf()) === JSON.stringify(['Add · 5', 'Start fresh · 5']), 'progress off: all 5 start fresh: ' + await tallyOf());
+await page.click('#ankiProg');
 await page.screenshot({ path: SP + '/anki-prog.png' });
 await page.selectOption('#deckSel', '__new'); await page.fill('#newName', 'Bio new'); await page.click('#saveBtn'); await page.waitForSelector('.crow');
-ok((await page.textContent('#toast')).includes('3 with Anki progress'), 'toast: ' + await page.textContent('#toast'));
+ok((await page.textContent('#toast')).includes('2 with Anki progress'), 'toast counts only cards that are not new after a Forget: ' + await page.textContent('#toast'));
 let d = await deckData('Bio new');
 const m = d['Mitochondria'];
 ok(m.state?.state === 2 && m.logs.length === 5 && m.logs.every(l => l.source === 'anki'), 'Mitochondria: in review with 5 Anki reviews');
@@ -67,5 +73,6 @@ ok(Object.values(d).every(x => !x.state && !x.logs.length), 'switch off: all new
 // a file without progress hides the switch
 await load('anki-new.apkg');
 ok(!(await page.isVisible('#progRow')) && (await page.textContent('#found')).includes('Include scheduling information'), 'no history: switch hidden, tip shown');
+ok(!(await page.locator('#tally li', { hasText: /Start fresh|progress/ }).count()), 'no history: no progress or start-fresh items');
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();

@@ -10,7 +10,7 @@ const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
 const errors = [];
 const APP = 'http://localhost:8123/';
-const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, clinical: { ui: 'clinical', skin: 'ocean', mode: 'dark', oled: false } };
+const THEMES = { original: { ui: 'original', skin: 'indigo', mode: 'dark', oled: false }, modern: { ui: 'modern', skin: 'ocean', mode: 'dark', oled: false } };
 const FOLDS = ['study-sprint-fold-card-more', 'study-sprint-fold-test-custom'];
 
 async function open(viewport, mobile, theme) {
@@ -41,7 +41,7 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
   const p = await open(vp, mobile, theme);
 
   // ---------- the + button ----------
-  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn');
+  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn');
   if (mobile) {
     const box = await p.locator('#addBtn').boundingBox();
     ok(await visible(p, '#addBtn') && Math.round(box.width) === 44 && Math.round(box.height) === 44 && await p.getAttribute('#addBtn', 'aria-label') === 'Add cards', `${T}: Today has a 44x44 "+" named "Add cards"`);
@@ -50,7 +50,7 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
     ok(await visible(p, '#addBtn'), `${T}: Decks has the "+"`);
     await p.goto(APP + '#/settings'); await p.waitForSelector('#playCounts');
     ok(!(await visible(p, '#addBtn')), `${T}: Settings does not`);
-    await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn');
+    await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn');
     // the deck used last: Chemistry
     await p.evaluate(() => localStorage.setItem('study-sprint-import-last', 'chem'));
     await p.click('#addBtn'); await p.waitForSelector('#acForm');
@@ -163,12 +163,12 @@ for (const [styleName, theme] of Object.entries(THEMES)) for (const [size, vp, m
   await shared(false);
 
   // one home per action
-  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn'); await p.click('#optBtn'); await p.click('#customBtn'); await p.waitForSelector('#csPostBtn');
+  await p.goto(APP + '#/today'); await p.waitForSelector('#optBtn, #studyOptsBtn'); await p.click('#optBtn, #studyOptsBtn'); await p.click('#customBtn'); await p.waitForSelector('#csPostBtn');
   ok(!(await p.$('#csTagBtn')) && !/By tag or question ID/.test(await p.textContent('#sheet')), `${T}: Custom study has no "By tag or question ID"`);
   await closeSheet(p);
-  await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#deckMore'); await p.click('#deckMore');
+  await p.goto(APP + '#/deck/bio'); await p.waitForSelector('#deckMore, .dw-side'); const modernDeck = await p.evaluate(() => document.documentElement.dataset.ui === 'modern'); if (!modernDeck) await p.click('#deckMore');      // (Modern has no ⋯ menu: its Organise panel is always open)
   ok(!(await p.$('#autoTag')), `${T}: the deck's ⋯ menu has no Suggest tags`);
-  await p.keyboard.press('Escape');
+  if (!modernDeck) await p.keyboard.press('Escape');
   await p.click('#brTags');
   ok(await visible(p, '#toolTagStudy') && await visible(p, '#toolAutoTag'), `${T}: Browse → Tools has both Find by tag or question ID and Suggest tags`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${T}: no sideways scroll`);

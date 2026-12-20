@@ -231,9 +231,13 @@ function readCollection(db) {
   // A note's deck is the deck of its first card. Each note also keeps its cards' ids by card number (ord),
   // so their review history can be matched up: ord 0 is the front → back card, and for cloze notes
   // ord n - 1 is blank number n.
-  const deckOfNote = new Map(), cardsOfNote = new Map();
-  for (const [id, nid, did, ord] of q('SELECT id, nid, did, ord FROM cards ORDER BY ord DESC')) {
-    deckOfNote.set(nid, did);
+  // A card in a filtered deck (odid is not 0) lives in its filtered deck (did) for now: its own deck is odid.
+  // queue says whether the card is suspended (-1) or buried (-2 by Anki, -3 by hand); anki.js notesToImport turns that into `holds`.
+  const deckOfNote = new Map(), cardsOfNote = new Map(), holds = new Map();
+  for (const [id, nid, did, ord, queue, odid] of q('SELECT id, nid, did, ord, queue, odid FROM cards ORDER BY ord DESC')) {
+    deckOfNote.set(nid, odid || did);
+    if (queue === -1) holds.set(String(id), 'suspended');
+    else if (queue === -2 || queue === -3) holds.set(String(id), 'buried');
     if (!cardsOfNote.has(nid)) cardsOfNote.set(nid, {});
     cardsOfNote.get(nid)[ord] = String(id);
   }
@@ -259,7 +263,7 @@ function readCollection(db) {
     deck: deckNames.get(String(deckOfNote.get(id))) || '',
     cards: cardsOfNote.get(id) || {}
   }));
-  return { notes, models, reviews };
+  return { notes, models, reviews, holds };
 }
 
 // Installed app only: when online and idle, load the four Anki libraries once through the service worker, which saves them, so

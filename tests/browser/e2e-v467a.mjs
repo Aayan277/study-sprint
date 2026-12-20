@@ -25,7 +25,7 @@ const heights = p => p.evaluate(() => [...document.querySelectorAll('.btn:not(.b
   .map(b => ({ h: b.getBoundingClientRect().height, t: (b.id || b.className) + ':' + b.textContent.trim().slice(0, 16) }))
   .filter(x => x.h < 80));   // single-line buttons only
 
-for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark']) {
+for (const ui of ['original', 'modern']) for (const mode of ['light', 'dark']) {
   const tag = `${ui} ${mode} 1440`;
   const { p, ctx } = await open(1440, 900, ui, mode);
   const bad = [];
@@ -46,7 +46,7 @@ for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark'])
   await ctx.close();
 }
 
-// Start sits at the right edge of the top card (Original), full width on a phone, still in its column in Clinical
+// Start sits at the right edge of the top card (Original), full width on a phone, still in its column in Modern
 for (const [w, h] of [[1440, 900], [1024, 768]]) for (const mode of ['light', 'dark']) {
   const { p, ctx } = await open(w, h, 'original', mode);
   const r = await p.evaluate(() => { const hero = document.querySelector('.today-hero'), cs = getComputedStyle(hero), hb = hero.getBoundingClientRect(), b = document.getElementById('startBtn').getBoundingClientRect();
@@ -61,9 +61,9 @@ for (const [w, h] of [[1440, 900], [1024, 768]]) for (const mode of ['light', 'd
   await ctx.close();
 }
 {
-  const { p, ctx } = await open(1440, 900, 'clinical', 'light');
+  const { p, ctx } = await open(1440, 900, 'modern', 'light');
   const r = await p.evaluate(() => { const hb = document.querySelector('.today-hero').getBoundingClientRect(), b = document.getElementById('startBtn').getBoundingClientRect(); return b.left > hb.left + hb.width / 2; });
-  ok(r, 'clinical 1440: Start is still in the right column');
+  ok(r, 'modern 1440: Start is still in the right column');
   await ctx.close();
 }
 
@@ -73,7 +73,7 @@ const sw = p => p.evaluate(() => { for (const d of document.querySelectorAll('ma
     const s = r.querySelector('.switch').getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(r.querySelector(':scope > span'));
     const t = [...rg.getClientRects()].filter(x => x.width); const l = Math.min(...t.map(x => x.left)), rt = Math.max(...t.map(x => x.right));
     return { sr: s.right, sl: s.left, tl: l, tr: rt, name: (r.textContent || '').trim().slice(0, 20) }; }); });
-for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark']) {
+for (const ui of ['original', 'modern']) for (const mode of ['light', 'dark']) {
   const { p, ctx } = await open(1440, 900, ui, mode);
   await go(p, '#/settings', '#advanced');
   const rows = await sw(p);
@@ -81,7 +81,7 @@ for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark'])
   ok(rows.length >= 5 && !badL.length, `${ui} ${mode} 1440: ${rows.length} switches sit just left of their label${badL.length ? ': ' + badL.slice(0, 3).map(r => r.name).join(' | ') : ''}`);
   await ctx.close();
 }
-for (const ui of ['original', 'clinical']) {
+for (const ui of ['original', 'modern']) {
   const { p, ctx } = await open(390, 844, ui, 'light', true);
   await go(p, '#/settings', '#advanced');
   const rows = await sw(p), bad = rows.filter(r => !(r.sl >= r.tr - .5));

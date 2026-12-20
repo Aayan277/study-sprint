@@ -14,7 +14,7 @@ import { commitDeck, examDateError, openExamSheet } from './exam-sheet.js';
 import { SPEECH_LANGS } from './speech.js';
 import { leftOutNote, fetchMissingFor } from './lazy-media.js';
 import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps } from './sched-settings.js';
-import { summariesByDeck, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
+import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
 import { go as navGo, up } from './nav.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
 
@@ -111,6 +111,7 @@ const savedSort = () => { try { const v = localStorage.getItem(SORT_KEY); return
 
 export async function renderLibrary(el) {
   const today = await loadAll(), list = loadDecks(today);
+  const modern = document.documentElement.dataset.ui === 'modern';      // Modern draws one table-style list (the Compact deck list setting is for Original)
   const compact = today.settings.compactDecks !== false;
   const leeches = today.allCards.filter(c => (c.tags || []).includes('leech')).length;      // cards you keep forgetting, waiting for a fix
   const top = list.filter(x => x.depth === 0);            // counts already include subdecks
@@ -170,6 +171,45 @@ export async function renderLibrary(el) {
     </details>`;
   };
   const matches = (item, q) => `${item.deck.name} ${item.deck.course || ''}`.toLowerCase().includes(q);
+  // Modern (Beta): a table row per deck, subdecks underneath it (folded until opened: remembered on this device). The chevron is only on a deck
+  // that really has subdecks, the name opens the deck, and the Due and New chips start just that part of today's session. Zero is a quiet dash.
+  const mchip = (deck, kind, n) => n
+    ? `<button class="md-chip ${kind}" type="button" data-study="${esc(deck.id)}" data-subset="${kind}" aria-label="Study ${esc(deck.name)}: ${n.toLocaleString('en')} ${kind === 'due' ? 'due' : 'new'} ${n === 1 ? 'card' : 'cards'}"><b>${n.toLocaleString('en')}</b></button>`
+    : `<span class="md-zero" role="img" aria-label="${esc(deck.name)}: no ${kind === 'due' ? 'due' : 'new'} cards">–</span>`;
+  const mrow = (item, q = '', showAll = false) => {
+    const { deck, stats, depth } = item, c = cnt(deck.id), go = c.total;
+    const selfHit = showAll || !q || matches(item, q);
+    const hit = k => matches(k, q) || view.hits?.get(k.deck.id) || inside(list, k.deck.id).some(x => matches(x, q) || view.hits?.get(x.deck.id));
+    const kids = inside(list, deck.id).filter(k => k.depth === depth + 1 && (selfHit || hit(k)));
+    const open = q ? true : foldOpen('deck-' + deck.id);
+    const { seen, total: size, width, percent } = deckCoverage(stats);
+    const info = examInfo(deck), hits = view.hits?.get(deck.id);
+    const meta = stats.total
+      ? [plural(stats.total, 'card'), kids.length ? plural(kids.length, 'subdeck') : ''].filter(Boolean).map(esc).join(' · ')
+      : 'No cards yet';
+    return `<div class="md-node deck" data-depth="${depth}">
+      <div class="md-row" style="--deck:${esc(deck.color)};--depth:${depth}">
+        ${kids.length ? `<button class="md-tw" type="button" data-mfold="${esc(deck.id)}" aria-expanded="${open}" aria-controls="md-kids-${esc(deck.id)}" aria-label="${open ? 'Hide' : 'Show'} subdecks of ${esc(deck.name)}">${icon('chevron')}</button>` : '<span class="md-tw-gap" aria-hidden="true"></span>'}
+        <button class="md-name" type="button" data-open="${esc(deck.id)}" title="${esc(deck.name)}">
+          <span class="md-title">${esc(deck.name)}</span>
+          <span class="md-meta">${deck.course ? `<span class="deck-code">${esc(deck.course)}</span> · ` : ''}${meta}${info ? ` · <span class="${badgeNear(info)}">${esc(countdown(info))}</span>` : ''}${hits ? ` · <span class="hit"><b>${hits.toLocaleString('en')}</b> matching</span>` : ''}</span>
+        </button>
+        ${stats.total ? `<span class="md-cell md-due-c">${mchip(deck, 'due', c.due)}</span>
+        <span class="md-cell md-new-c">${mchip(deck, 'new', c.fresh)}</span>
+        <span class="md-cell md-mast"><span class="md-bar" role="img" aria-label="${esc(deck.name)}: ${seen} of ${size} cards seen" title="${seen} of ${size} cards seen"><i style="width:${width}%"></i></span><b aria-hidden="true">${esc(percent)}%</b></span>`
+        : `<span class="md-cell md-empty-c"><a class="md-addcards" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span>`}
+        <span class="md-acts">
+          <button class="md-ib" type="button" data-edit="${esc(deck.id)}" aria-label="Edit ${esc(deck.name)}">${icon('more')}</button>
+          ${stats.total ? `<a class="md-ib" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')}</a>` : ''}
+          ${!stats.total ? ''
+            : go ? `<button class="md-play" type="button" data-study="${esc(deck.id)}" aria-label="Study ${esc(deck.name)}: ${plural(go, 'card')}" title="Study ${plural(go, 'card')}">${icon('play')}</button>`
+              : `<span class="md-play done" role="img" aria-label="${esc(deck.name)}: done for today" title="Done for today">${icon('check')}</span>`}
+        </span>
+      </div>
+      ${kids.length ? `<div class="md-kids" id="md-kids-${esc(deck.id)}"${open ? '' : ' hidden'}${q ? ' data-forced' : ''}>${kids.map(k => mrow(k, q, selfHit)).join('')}</div>` : ''}
+    </div>`;
+  };
+
   // The courses to show, in the chosen order (the numbers are today's: the same ones Today and the play button use).
   const shown = () => {
     const q = view.query.trim().toLowerCase();
@@ -182,29 +222,32 @@ export async function renderLibrary(el) {
       az: (a, b) => a.deck.name.localeCompare(b.deck.name, undefined, { sensitivity: 'base', numeric: true })
     }[view.sort];
     const rows = top.filter(x => !q || matches(x, q) || view.hits?.get(x.deck.id) || inside(list, x.deck.id).some(k => matches(k, q)));
-    return { q, rows: compact ? rows.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(a => a[0]) : rows };
+    return { q, rows: compact || modern ? rows.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(a => a[0]) : rows };
   };
+
+  const toolsHTML = list.length ? `<div class="deck-tools">
+      ${modern ? `<div class="md-links"><a class="link" href="#/browse">${icon('layers')} Browse cards</a>${leeches ? `<a class="link" href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</div>` : ''}
+      <label class="deck-search">${icon('search')}<input id="deckSearch" type="search" placeholder="Search ${plural(list.length, 'deck')}" aria-label="Search decks" autocomplete="off"></label>
+      <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
+    </div>` : '';
 
   el.innerHTML = `
     <div class="screen-head">
-      <div><h1>Decks</h1></div>
+      <div><h1>Decks</h1>${modern && list.length ? `<span class="sh-sub">${plural(list.length, 'deck')} · ${plural(sum('total'), 'card')}</span>` : ''}</div>
       <div class="head-actions">
-        <a class="btn ghost small" href="#/import">Import</a>
-        <button class="btn primary small" type="button" id="newDeck">+ New deck</button>
+        <a class="btn ghost small" href="#/import">${modern ? icon('upload') + ' ' : ''}Import</a>
+        <button class="btn primary small" type="button" id="newDeck">${modern ? icon('plus') + ' New deck' : '+ New deck'}</button>
       </div>
     </div>
-    ${compact ? (list.length ? `<div class="deck-tools">
-      <label class="deck-search">${icon('search')}<input id="deckSearch" type="search" placeholder="Search ${plural(list.length, 'deck')}" aria-label="Search decks" autocomplete="off"></label>
-      <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
-    </div>` : '') : `<div class="dsum" aria-label="All decks">
+    ${compact || modern ? (list.length && !modern ? toolsHTML : '') : `<div class="dsum" aria-label="All decks">
       <span><b class="mono">${todayAll.due.toLocaleString('en')}</b> due today</span>
       <span><b class="mono">${todayAll.fresh.toLocaleString('en')}</b> new today</span>
       <span><b class="mono">${sum('total').toLocaleString('en')}</b> cards</span>
       <a class="link" href="#/today">Today ${icon('chevron')}</a>
     </div>`}
-    ${list.length ? `<div class="decks${compact ? ' compact' : ''}" id="deckGrid"></div><p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
+    ${list.length ? (modern ? `<div class="mdecks-panel">${toolsHTML}<div class="mdecks" id="deckGrid"></div></div>` : `<div class="${'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div>`) + `<p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
     : emptyStartHTML()}
-    ${list.length ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
+    ${list.length && !modern ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
   `;
 
   // The tiles are drawn from the search text and the sort, so both just redraw this part.
@@ -213,7 +256,7 @@ export async function renderLibrary(el) {
     if (!grid?.isConnected) return;
     const { q, rows } = shown();
     const firstDue = view.sort === 'due' ? rows.find(x => cnt(x.deck.id).total) : null;
-    grid.innerHTML = rows.map(x => tile(x, q, x === firstDue)).join('');
+    grid.innerHTML = modern ? (rows.length ? '<div class="md-head" aria-hidden="true"><span></span><span>Deck</span><span>Due</span><span>New</span><span>Seen</span><span></span></div>' : '') + rows.map(x => mrow(x, q)).join('') : rows.map(x => tile(x, q, x === firstDue)).join('');
     const total = view.hits ? top.reduce((n, x) => n + (view.hits.get(x.deck.id) || 0), 0) : 0;
     const html = total ? `<button class="link" type="button" id="showHits">Show ${total.toLocaleString('en')} matching ${total === 1 ? 'card' : 'cards'}</button>` : '';
     if (hitsLive && hitsLive.dataset.src !== html) { hitsLive.dataset.src = html; hitsLive.innerHTML = html; }      // only when it changed, so sort clicks are not announced again
@@ -255,9 +298,16 @@ export async function renderLibrary(el) {
   }));
   // One listener for all the tiles, so redrawing them needs no re-wiring.
   grid?.addEventListener('click', e => {
-    const open = e.target.closest('[data-open]'), study = e.target.closest('[data-study]'), edit = e.target.closest('[data-edit]');
-    if (open) navGo(`#/deck/${open.dataset.open}`);
-    else if (study) startStudy({ deckIds: [study.dataset.study], deckId: study.dataset.study });
+    const open = e.target.closest('[data-open]'), study = e.target.closest('[data-study]'), edit = e.target.closest('[data-edit]'), tw = e.target.closest('[data-mfold]');
+    if (tw) {         // Modern: the chevron folds that deck's subdecks (remembered, unless a search forced them open)
+      const kids = tw.closest('.md-node').querySelector(':scope > .md-kids'), now = tw.getAttribute('aria-expanded') !== 'true';
+      kids.hidden = !now;
+      tw.setAttribute('aria-expanded', String(now));
+      tw.setAttribute('aria-label', `${now ? 'Hide' : 'Show'} subdecks of ${tw.getAttribute('aria-label').replace(/^(Show|Hide) subdecks of /, '')}`);
+      if (!('forced' in kids.dataset)) saveFold('deck-' + tw.dataset.mfold, now);
+    }
+    else if (open) navGo(`#/deck/${open.dataset.open}`);
+    else if (study) startStudy({ deckIds: [study.dataset.study], deckId: study.dataset.study, ...(study.dataset.subset ? { subset: study.dataset.subset } : {}) });
     else if (edit) openDeckEditor(list.find(x => x.deck.id === edit.dataset.edit).deck, () => renderLibrary(el));
   });
   // 'toggle' doesn't bubble, so it is caught on the way down. A fold the search opened is not remembered.
@@ -291,7 +341,7 @@ export async function renderDeck(el, deckId) {
   const shared = sharedLimitNote(today, deck, kids, item.depth, counts);
 
   const prepBtn = soon ? `<button class="btn ${reviewFirst ? 'ghost' : 'primary'} small" type="button" id="prepBtn">Exam prep</button>` : '';
-  const reviewBtn = s.total ? `<a class="btn ${reviewFirst ? 'primary' : 'ghost'} small" id="reviewBtn" href="#/review/${esc(deck.id)}" aria-label="Review${counts.total ? `, ${plural(counts.total, 'card')}` : ''}">Review</a>` : '';
+  const reviewBtn = s.total ? `<a class="btn ${reviewFirst && (counts.total || document.documentElement.dataset.ui !== 'modern') ? 'primary' : 'ghost'} small" id="reviewBtn" href="#/review/${esc(deck.id)}" aria-label="Review${counts.total ? `, ${plural(counts.total, 'card')}` : ''}">Review</a>` : '';
   el.innerHTML = `
     <button class="back" type="button" id="back">‹ <span class="back-t">${parent ? esc(parent.name) : 'Decks'}</span></button>
     <div class="screen-head" style="--deck:${esc(deck.color)}">
@@ -300,7 +350,7 @@ export async function renderDeck(el, deckId) {
         ${exam ? `<p class="exam-line"><span class="${badgeNear(exam)}">${esc(countdown(exam))}</span>${soon ? '' : ' <button class="link exam-line-link" type="button" id="prepBtn">Exam prep</button>'}${exam.daysLeft <= MOCK_DAYS && s.total ? ' <button class="link exam-line-link" type="button" id="mockBtn">Take a mock exam</button>' : ''}</p>`
           : `<p class="exam-line"><button class="exam-chip" type="button" id="addExam">${icon('calendar')} Add exam date</button></p>`}</div>
       <div class="head-actions">
-        ${reviewFirst && s.total && document.documentElement.dataset.ui !== 'clinical' ? reviewBtn + prepBtn : prepBtn + reviewBtn}
+        ${reviewFirst && s.total ? reviewBtn + prepBtn : prepBtn + reviewBtn}
         ${s.total ? '<button class="btn ghost small" type="button" id="testBtn">Practice test</button>' : '<a class="btn ghost small" href="#/import/' + esc(deck.id) + '">Import</a>'}
         <div class="more-wrap">
           <button class="icon-btn more-btn" type="button" id="deckMore" aria-haspopup="menu" aria-expanded="false" aria-controls="deckMenu" aria-label="More for ${esc(deck.name)}">${icon('more')}</button>
@@ -325,6 +375,7 @@ export async function renderDeck(el, deckId) {
       <a class="dt-all" href="#/decks">All decks ${icon('chevron')}</a>
     </aside>
   `;
+  if (document.documentElement.dataset.ui === 'modern') modernWorkspace(el, s);
   drawDeckTree(list, deckId, today);
   wireDeckMenu(el);
   $('back').addEventListener('click', () => { up(parent ? `#/deck/${parent.id}` : '#/decks'); });
@@ -344,6 +395,52 @@ export async function renderDeck(el, deckId) {
   }));
   // The card list: search, filter, sort, edit, suspend and more. Its changes update the counts above.
   await mountBrowser($('browser'), { deckId, data: today, onChange: () => refreshCounts(el, deckId) });
+  // Modern: Add card sits in the page header, as in V10 (the same button, so it opens the same editor).
+  const add = $('brAdd'), top = el.querySelector('.dw-head .head-actions');
+  if (add && top && el.querySelector('.dw-side')) { add.classList.replace('ghost', 'primary'); add.innerHTML = `${icon('plus')} Add card`; add.setAttribute('aria-label', 'Add card'); top.append(add); }
+}
+
+// Modern (Beta): the V10 workspace, cards on the left and panels on the right. Nothing is re-made: the page above is drawn as usual and its
+// buttons (same ids, same handlers) are moved into the panels, so every action keeps working and only appears where V10 puts it.
+function modernWorkspace(el, s) {
+  const q = sel => el.querySelector(sel);
+  const head = q('.screen-head'), acts = q('.head-actions'), menu = q('#deckMenu'), line = q('.exam-line');
+  if (!head || !acts) return;
+  head.classList.add('dw-head');
+  head.prepend($('back'));
+  // "126 cards · Exam in 5d" under the name (the badge is a copy for the eye; the real one stays in the Exam prep panel)
+  const badge = line?.querySelector('.exam-badge')?.cloneNode(true);
+  const meta = document.createElement('p');
+  meta.className = 'dw-meta';
+  meta.textContent = plural(s.total, 'card');
+  if (badge) { badge.setAttribute('aria-hidden', 'true'); meta.append(' · ', badge); }
+  head.querySelector('h1').after(meta);
+  const panel = (cls, title, ico, nodes) => {
+    const p = document.createElement('section');
+    p.className = 'dw-panel ' + cls;
+    p.innerHTML = `<h2 class="dw-title">${icon(ico)}<span>${title}</span></h2>`;
+    const body = document.createElement('div');
+    body.className = 'dw-body';
+    body.append(...nodes.filter(Boolean));
+    p.append(body);
+    return p;
+  };
+  const study = [q('.deck-summary'), ...[...acts.children].filter(x => x.matches('#reviewBtn, #testBtn'))];
+  const exam = [line, q('#prepBtn.btn')];
+  const organise = [acts.querySelector('a.btn:not([id])'), ...['#addSub', '#importHere', '#exportDeck', '#shareDeck'].map(sel => menu?.querySelector(sel))];      // (an empty deck has an Import link where a deck with cards has Practice test)
+  for (const b of organise) if (b) { b.removeAttribute('role'); b.removeAttribute('tabindex'); b.className = 'dw-link'; }
+  const options = menu?.querySelector('#editDeck');
+  if (options) { options.removeAttribute('role'); options.removeAttribute('tabindex'); options.className = 'btn ghost small'; }
+  for (const b of [...study.slice(1), q('#prepBtn.btn')]) b?.classList.remove('small');
+  const side = document.createElement('aside');
+  side.className = 'dw-side';
+  side.setAttribute('aria-label', 'Deck panels');
+  const subs = q('.subdecks-page');
+  if (subs) subs.querySelector('h2')?.insertAdjacentHTML('afterbegin', icon('grid'));
+  side.append(...[subs, panel('dw-study', 'Study this deck', 'layers', study), panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
+  q('#browser').after(side);      // (after the list in the DOM, so Tab follows the picture: list, then panels; they stack below it on a narrow window)
+  q('.more-wrap')?.remove();
+  if (options) acts.prepend(options);
 }
 
 // "Shared limit: 20 due today" (or '' when they don't).
@@ -432,6 +529,8 @@ async function refreshCounts(el, deckId) {
   if (!box) return;
   const today = await loadAll(), list = loadDecks(today);
   const item = list.find(x => x.deck.id === deckId);
+  const meta = el.querySelector('.dw-meta');
+  if (item && meta) meta.firstChild.textContent = plural(item.stats.total, 'card');      // Modern's header count
   if (item && box.isConnected) { box.innerHTML = summaryHTML(item.stats, countFor(today, [deckId])); box.hidden = !item.stats.total; }
 }
 
@@ -586,8 +685,14 @@ function readStudyOptions() {
 
 // ---------- create / rename / recolor / move / delete ----------
 // deck = null means "make a new deck" (parentId: inside that deck). onDone is called after any change.
-export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
+// Edit deck, Modern: the read-aloud, sound and typing settings sit in one labelled group (Original keeps them as plain rows).
+const audioGroup = rows => document.documentElement.dataset.ui === 'modern'
+  ? `<div class="deck-group" role="group" aria-labelledby="deckAudioH"><h3 class="deck-group-h" id="deckAudioH">Sound and answers</h3>${rows}</div>` : rows;
+
+export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal = '', nameExample = 'Cell Biology' } = {}) {
   const isNew = !deck;
+  const language = isNew && welcomeGoal === 'language';
+  const academic = !isNew || !welcomeGoal || welcomeGoal === 'school';
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
   const parentNow = isNew ? parentId : deck.parentId || '';
   let color = deck?.color || decks.find(d => d.id === parentNow)?.color || DECK_COLORS[Math.floor(Math.random() * DECK_COLORS.length)];
@@ -600,12 +705,15 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     <h2 id="sheetTitle">${isNew ? 'New deck' : 'Edit deck'}</h2>
     <form id="deckForm" class="sheet-in" style="padding:0" novalidate>
       <label class="field"><span>Name</span>
-        <input id="deckName" maxlength="80" required placeholder="e.g. Cell Biology" value="${esc(deck?.name || '')}" aria-describedby="deckErr"></label>
+        <input id="deckName" maxlength="80" required placeholder="e.g. ${esc(nameExample)}" value="${esc(deck?.name || '')}" aria-describedby="deckErr"></label>
       <p class="err" id="deckErr" role="alert" hidden></p>
-      <label class="field"><span>Course code <span class="opt-tag">(optional)</span></span>
+      ${language ? `<label class="field"><span>Read aloud in</span>
+        <select id="deckTts" class="select">${SPEECH_LANGS.map(([code, name]) => `<option value="${code}">${esc(name)}</option>`).join('')}</select></label>
+        <label class="adv-row switch-row"><span>Type the answers</span><input id="deckTypeIn" type="checkbox" class="switch"></label>` : ''}
+      ${academic ? `<label class="field"><span>Course code <span class="opt-tag">(optional)</span></span>
         <input id="deckCourse" maxlength="20" placeholder="e.g. BIOL 201" value="${esc(deck?.course || '')}" autocapitalize="characters"></label>
       <label class="field"><span>Exam date <span class="opt-tag">(optional)</span></span>
-        <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>
+        <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>` : ''}
       ${places.length ? `<label class="field"><span>Inside</span>
         <select id="deckParent" class="select"><option value="">Nothing (a top-level deck)</option>${places.map(c => `<option value="${esc(c.id)}" ${c.id === parentNow ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : '<input type="hidden" id="deckParent" value="">'}
       <div class="field"><span id="colorLabel">Color</span>
@@ -613,14 +721,14 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
           ${DECK_COLORS.map(c => `<button type="button" class="swatch" style="--c:${c}" data-color="${c}" aria-pressed="${c === color}" aria-label="Color ${c}"></button>`).join('')}
         </div></div>
       ${isNew ? '' : studyOptionsHTML(deck)}
-      ${isNew ? '' : `<label class="field"><span>Read aloud in</span>
+      ${isNew ? '' : audioGroup(`<label class="field"><span>Read aloud in</span>
         <select id="deckTts" class="select">${SPEECH_LANGS.map(([code, name]) => `<option value="${code}" ${(deck.ttsLang || '') === code ? 'selected' : ''}>${esc(code || !parentNow ? name : 'Same as the deck it’s inside')}</option>`).join('')}</select></label>
       <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Read cards aloud automatically</b></span>
         <input id="deckTtsAuto" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).ttsAuto ? 'checked' : ''}></label>
       <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Play sounds automatically</b></span>
         <input id="deckSoundAuto" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).soundAuto ? 'checked' : ''}></label>
       <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Type the answers</b></span>
-        <input id="deckTypeIn" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).typeAnswers ? 'checked' : ''}></label>`}
+        <input id="deckTypeIn" type="checkbox" class="switch" ${effectiveDeck(decks, deck.id).typeAnswers ? 'checked' : ''}></label>`)}
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="deckCancel">Cancel</button>
         <button class="btn primary" type="submit">${isNew ? 'Create deck' : 'Save'}</button>
@@ -648,10 +756,10 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     for (const f of ['deckName', 'deckExam', 'deckLs', 'deckRs', 'deckMax']) if ($(f)) clearFieldError($(f), $('deckErr'));
     if (!name) { showFieldError($('deckName'), $('deckErr'), 'Give the deck a name.'); return; }
     // A date that was already saved is left alone; a new one is checked (blank clears it).
-    const newExam = $('deckExam').value;
+    const newExam = $('deckExam')?.value || '';
     const examProblem = newExam !== (deck?.examDate || '') ? examDateError(newExam) : '';
     if (examProblem) { showFieldError($('deckExam'), $('deckErr'), examProblem); return; }
-    const course = $('deckCourse').value.trim();
+    const course = $('deckCourse')?.value.trim() || '';
     const parentId = $('deckParent').value;
     // Read aloud automatically: a subdeck only stores it when it differs from the deck it's inside.
     const auto = !!$('deckTtsAuto')?.checked;
@@ -672,7 +780,9 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     if (saving) return;                // a double-click or a second Enter: the first save is already running
     saving = true;
     const saved = isNew
-      ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...($('deckExam').value ? { examDate: $('deckExam').value } : {}) }
+      ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...(newExam ? { examDate: newExam } : {}),
+          ...(language && $('deckTts').value ? { ttsLang: $('deckTts').value } : {}),
+          ...(language && typeAnswers !== null ? { typeAnswers } : {}) }
       : { ...deck, name, course, color, parentId, newPerDay, reviewPerDay: options.reviewPerDay, options: options.options,
         examDate: $('deckExam')?.value || null, ttsLang: $('deckTts')?.value || '', ttsAuto, soundAuto, typeAnswers };
     // A new exam date (its own, or from the deck it's moved into) brings forward the cards scheduled after it: see
@@ -680,7 +790,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '' } = {}) {
     let moved;
     try { ({ moved } = await commitDeck(saved, decks, { isNew })); } catch (err) { saving = false; throw err; }
     closeSheet();
-    toast(isNew ? `Created “${name}”` : moved ? `Deck saved. ${plural(moved, 'card')} brought forward to before the exam` : 'Deck saved');
+    if (!welcomeGoal) toast(isNew ? `Created “${name}”` : moved ? `Deck saved. ${plural(moved, 'card')} brought forward to before the exam` : 'Deck saved');
     onDone(saved);
   });
 

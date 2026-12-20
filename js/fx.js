@@ -15,9 +15,7 @@
 //   - A failure in here must never break studying, so every entry point catches its own errors.
 
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
-// The Clinical style is plain and calm: it has no pulses, pops, count-ups, confetti or sliding screens, so every effect
-// here treats it like "reduce motion" (the final values simply show). Nothing else in this file needs to know.
-export const reduced = () => RM.matches || document.documentElement.dataset.ui === 'clinical';
+export const reduced = () => RM.matches;
 
 // The two switches in Settings → Appearance (this device only). app.js calls configure() whenever they change.
 export const flags = { rating: true, smooth: true };
@@ -66,7 +64,7 @@ export const rated = safe('rated', (rating, card, btn) => {
   if (!flags.rating || reduced() || !card || !btn) return;
   const b = btn.getBoundingClientRect(), f = card.getBoundingClientRect();
   const ring = make('fx-ring', {}, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
-  const ivl = make('fx-ivl', { textContent: btn.querySelector('span')?.textContent || '' }, { left: b.left + b.width / 2 + 'px', top: b.top - 4 + 'px' });
+  const ivl = make('fx-ivl', { textContent: btn.querySelector('.mono')?.textContent || '' }, { left: b.left + b.width / 2 + 'px', top: b.top - 4 + 'px' });
   const ghost = make('fx-ghost');                   // just the card's shape: no copy of the card, no text
   ghost.setAttribute('aria-hidden', 'true');
   Object.assign(ghost.style, { left: f.left + 'px', top: f.top + 'px', width: f.width + 'px', height: f.height + 'px' });
@@ -125,7 +123,7 @@ export function countUp(el, ms = 650, delay = 0, from = 0) {
 // Fills from the value last shown today to the value now (not from empty on every visit), counts the number along,
 // and when today is done turns green with a halo and a check that pops.
 export const goalRing = safe('goalRing', (view, answered, goal) => {
-  const ring = view.querySelector('.today-hero .ring');
+  const ring = view.querySelector('.today-hero .ring, .mt-progress .ring');
   if (!ring) return;
   const fg = ring.querySelector('.ring-fg');
   const frac = goal ? Math.min(1, answered / goal) : 0;

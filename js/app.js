@@ -4,7 +4,7 @@
 // That way the phone's back gesture and the browser's back button work as expected.
 
 import * as db from './db.js';
-import { applyTheme, syncBrowserBar, skinButtonsHTML, applyCardAlign, accentTitle } from './themes.js';
+import { applyTheme, syncBrowserBar, skinButtonsHTML, applyCardAlign, applyCardText } from './themes.js';
 import { renderToday } from './today.js';
 import { addSampleDeck } from './sample.js';
 import { initInstall, isInstalled } from './install.js';
@@ -25,7 +25,7 @@ import { initUpdates, showUpdateRequired } from './update.js';
 import { fetchMinClient, rememberMinClient, cachedMinClient, isTooOld, holdSync, syncHeld, setSyncGate } from './app-config.js';
 
 // Shown in Settings → About, so you can tell whether your phone has the newest version.
-const APP_VERSION = '4.73';
+const APP_VERSION = '4.74';
 
 let settings = { ...db.DEFAULT_SETTINGS };
 let updates = null;       // the update watcher (js/update.js), set up with the service worker at the bottom of this file
@@ -280,6 +280,8 @@ function wireGear() {
     }
     catch { toast("Couldn't open this. Check your connection and try again."); }
   });
+  // The desktop + menu (Modern, js/sidebar.js) saved a card: the screen behind is drawn again.
+  addEventListener('ss:added', () => { if (['today', 'decks', 'deck', 'browse'].includes(currentRoute)) route(); });
   // Tapping the Play tab on a Play screen that is already showing (e.g. the results) starts a fresh setup:
   // the address does not change, so there is no hashchange to do it.
   document.addEventListener('click', e => {
@@ -424,7 +426,6 @@ async function start() {
     if (r) r.checked = true;
     const u = document.querySelector(`input[name="ui"][value="${e.detail.ui}"]`);
     if (u) u.checked = true;
-    const h = $('thTitle'); if (h) h.textContent = accentTitle(e.detail.ui);          // "Theme" in Original, "Accent colour" in Clinical
     const s = $('skins'); if (s) s.innerHTML = skinButtonsHTML(e.detail.skin);      // Settings' previews follow the new style and light/dark
   });
   try {
@@ -436,6 +437,7 @@ async function start() {
   await pinOldTheme();
   settings.theme = applyTheme(settings.theme);
   applyCardAlign(settings.cardAlign);
+  applyCardText(settings.largeCardText);
   fx.configure(settings); configureShortcuts(settings);
   const firstRun = await checkFirstRun();
   setSyncGate(syncHeld(APP_VERSION) || isTooOld(APP_VERSION, cachedMinClient()));      // closed before sync starts if this version is known to be too old (checkMinClient, below, asks the server)

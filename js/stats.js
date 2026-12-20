@@ -16,7 +16,7 @@ import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { isOcclusion, occLabel } from './occlusion.js';
 import { imgHTML } from './media.js';
 import { isHidden } from './browse-logic.js';
-import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, YOUNG_DAYS } from './stats-calc.js';
+import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, RET_MIN_N, YOUNG_DAYS } from './stats-calc.js';
 import { formatInterval } from './queue.js';
 import { plainText, mathHTML } from './format.js';
 import { normaliseLayout, visibleOrder, pairRows, widths, cardInfo } from './stats-layout.js';
@@ -40,6 +40,8 @@ let onPhoneChange = null;
 PHONE.addEventListener('change', () => { try { onPhoneChange?.(); } catch { /* screen is gone */ } });
 
 let deckFilter = 'all';    // kept while the app is open
+let period = 30;           // Modern's 7 / 30 / 90 day switch (kept while the app is open); Original always uses 30
+const PERIODS = [7, 30, 90];
 let selected = null;       // card shown in the mastery detail panel
 // Edit mode (js/stats-edit.js): { el, mod, session } while the Stats screen `el` is being edited. It belongs to that screen: a
 // redraw of another screen's box starts without it, and the session ends itself when the screen leaves the page.
@@ -105,10 +107,11 @@ const RS_PERIODS = [7, 30, 90];
 const RS_MIN = 0.5;       // the scale of the dots runs from 50% to 100%
 const rsPos = v => +((Math.min(1, Math.max(RS_MIN, v)) - RS_MIN) / (1 - RS_MIN)).toFixed(4);   // 0 to 1 along the track; the CSS keeps it inside the track's ends
 const RS_MARK = { on: '✓', under: '▼', over: '▲' };
-function retSplitHTML(res, hasLogs) {
+function retSplitHTML(res, hasLogs, modern) {
   if (!hasLogs) return '<p class="muted">Nothing due in the last 90 days yet.</p>';
   const rowHTML = (label, b, target) => {
     if (!b.n) return `<div class="rs-row"><span class="rs-name">${label}</span><span class="rs-track" aria-hidden="true"></span><span class="rs-val muted">No reviews</span></div>`;
+    if (modern && b.n < RET_MIN_N) return `<div class="rs-row"><span class="rs-name">${label}</span><span class="rs-track" aria-hidden="true"></span><span class="rs-val">${b.ok} of ${b.n} remembered</span></div>`;
     const rate = b.ok / b.n;
     const v = retentionVerdict(b, target);            // the same verdict as the health check
     const kind = v.verdict === 'few' ? 'on' : v.verdict;
@@ -292,24 +295,34 @@ export async function renderStats(el) {
   const allDays = logs.days;
   const pickedDays = inside ? await logs.deckDays(ids, allCards.length) : allDays;
   if (!el.isConnected) return;
-  const recent = ids ? logs.recent.filter(l => ids.has(l.cardId)) : logs.recent;
+  // The days the retrospective cards cover: Modern's switch (7, 30 or 90); Original is always 30. 30 days or fewer are already read; 90 adds
+  // the older stretch the retention split reads (kept in the same cache), never rescaled from 30.
+  const modern = document.documentElement.dataset.ui === 'modern';
+  const days = modern && PERIODS.includes(period) ? period : 30;
+  let periodLogs = logs.recent;
+  if (days > 30) {
+    const since = daysAgoStart(days - 1);
+    periodLogs = (await logs.older()).filter(l => l.timestamp >= since).concat(logs.recent);
+    if (!el.isConnected) return;
+  }
+  const recent = ids ? periodLogs.filter(l => ids.has(l.cardId)) : periodLogs;
   const planned = restDaySet(settings), idle = idleDaySet(settings);
   const rest = new Set([...planned, ...idle]);          // (a day with nothing due is as safe as a day off)
   const streak = streakFromDays(allDays, now, { rest: planned, idle });
   // Each card's figures are worked out only when the card is shown (Customise Stats can hide any of them).
   const D = lazyValues({
-    ret: () => retention(recent, now),
-    perDay: () => reviewsPerDay(recent, now),
+    ret: () => retention(recent, now, days),
+    perDay: () => reviewsPerDay(recent, now, days),
     forecast: () => dueForecast(cardStates, now),
-    hardest: () => hardestCards(cards, statesById, recent, now),
-    reviewable: () => D.hardest.filter(h => !isHidden(h.card, now)),       // "Review these" skips suspended and buried cards
+    hardest: () => hardestCards(cards, statesById, recent, now, 10, days),
+    patterns: () => recallPatterns(cards.filter(c => !isHidden(c, now)), recent, now, days),
     leechCount: () => cards.filter(c => (c.tags || []).includes('leech')).length,
-    total30: () => D.perDay.reduce((n, d) => n + d.total, 0),
+    totalDays: () => D.perDay.reduce((n, d) => n + d.total, 0),
     // The whole past year, with empty squares before the first study day. wireCalendar swaps in the short version (from the first study
     // month) when the year does not fit the card at a normal square size (a phone, a half-width card).
     cal: () => calendarFromDays(pickedDays, now, 53, { rest }),
-    buttons: () => buttonCounts(recent, now),
-    hours: () => hourly(recent, now),
+    buttons: () => buttonCounts(recent, now, days),
+    hours: () => hourly(recent, now, days),
     bands: () => difficultyBands(cardStates)
   });
   const cardStates = cards.map(c => statesById.get(c.id));
@@ -356,22 +369,57 @@ export async function renderStats(el) {
   };
   const editing = !!edit && edit.el === el;
   const customBtn = editing ? '' : `<button type="button" class="btn ghost stats-custom" id="editBtn">${icon('edit')}<span>Edit</span></button>`;
-  const scopeHTML = scoped ? `
-    <div class="stats-scope">
+  // Modern only: the 7 / 30 / 90 day switch, a group of buttons (aria-pressed) that sits with Edit on the right.
+  const periodHTML = modern ? `<div class="stats-period" role="group" aria-label="Time period">${PERIODS.map(n =>
+    `<button type="button" class="period-btn" data-period="${n}" aria-pressed="${n === days}">${n} days</button>`).join('')}</div>` : '';
+  const deckCtl = scoped ? `
       <button type="button" class="pick-btn" id="sDeckBtn" aria-haspopup="dialog" aria-label="Show stats for: ${esc(deckFilter === 'all' ? 'All decks' : deckPath(decks, deckFilter))}. Change deck">
-        ${icon('search')}${course ? `<i class="dot" style="background:${esc(course.color)}"></i>` : ''}<span>${esc(deckFilter === 'all' ? 'All decks' : deckPath(decks, deckFilter))}</span>${icon('down')}</button>
-      ${customBtn}
-    </div>` : `
-    <div class="filter-row">
+        ${icon('search')}${course ? `<i class="dot" style="background:${esc(course.color)}"></i>` : ''}<span>${esc(deckFilter === 'all' ? 'All decks' : deckPath(decks, deckFilter))}</span>${icon('down')}</button>` : `
       <select id="sDeck" class="select" aria-label="Show stats for">
         <option value="all">All decks</option>
         ${deckChoices(decks).map(d => `<option value="${esc(d.id)}" ${d.id === deckFilter ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}
-      </select>
+      </select>`;
+  const scopeHTML = modern ? `
+    <div class="stats-scope">${deckCtl}
+      <div class="stats-end">${periodHTML}${customBtn}</div>
+    </div>` : scoped ? `
+    <div class="stats-scope">${deckCtl}
+      ${customBtn}
+    </div>` : `
+    <div class="filter-row">${deckCtl}
       ${customBtn}
     </div>`;
 
   // The cards, each drawn only when it is shown (Customise Stats: js/stats-layout.js). Their order and widths come from the
   // saved layout; the markup of each card is unchanged.
+  // Keep the existing lifetime ranking as the default. All views use
+  // the same card previews and the same cap on the size of a drill.
+  let hardView = 'all';
+  const hardRows = () => hardView === 'all' ? D.hardest : D.patterns[hardView].slice(0, 10);
+  const drillIds = () => hardRows().filter(h => !isHidden(h.card, now)).map(h => h.card.id);
+  const hardDetail = h => {
+    if (hardView === 'all') return `${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in ${days} days` : ''}`;
+    if (hardView === 'improving') return `Missed on ${h.missed} days · recalled on the last ${h.sinceMiss} study days`;
+    const last = h.sinceMiss ? 'recalled last time' : `last miss ${shortDate(dayStart(h.lastMiss))}`;
+    return `Missed on ${h.missed} of ${h.attempts} review days · ${last}`;
+  };
+  const hardContent = () => {
+    const rows = hardRows();
+    if (!rows.length) return '<p class="muted">No hard cards yet.</p>';
+    return `<ol class="hard-list" id="hardList">${rows.map((h, i) => `
+      <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${hardRow(h.card)}
+        <div class="n">${hardDetail(h)}</div></li>`).join('')}</ol>
+      ${rows.length > HARD_SHOWN ? `<button class="btn ghost small hard-all" type="button" id="hardAll" aria-expanded="false" aria-controls="hardList">Show all ${rows.length}</button>` : ''}`;
+  };
+  const hardViews = () => {
+    const { repeat, improving } = D.patterns;
+    if (!repeat.length && !improving.length) return '';
+    const view = (key, label) => `<button type="button" class="tchip" data-pattern="${key}" aria-pressed="${key === hardView}">${label}</button>`;
+    return `<div class="chips hard-views" role="group" aria-label="Card history">
+      ${view('all', 'Overall')}
+      ${repeat.length ? view('repeat', 'Repeat misses') : ''}
+      ${improving.length ? view('improving', 'Improving') : ''}</div>`;
+  };
   const parts = {
     streak: () => `
       <div class="card pc-streak">
@@ -380,28 +428,32 @@ export async function renderStats(el) {
         ${weekDotsHTML(streak.week)}
         <p class="frz-note"><button class="link" type="button" id="planRest">Plan a day off</button></p>
       </div>`,
-    retention: () => `
+    retention: () => modern && D.ret.total > 0 && D.ret.total < RET_MIN_N ? `
+      <div class="card pc-ret">
+        <h2>Retention</h2>
+        <p><span class="big">${D.ret.remembered} <small>of</small> ${D.ret.total}</span> remembered · ${days} days</p>
+      </div>` : `
       <div class="card pc-ret">
         <h2>Retention</h2>
         <div class="big">${D.ret.rate === null ? '–' : Math.round(D.ret.rate * 100)}<small>${D.ret.rate === null ? '' : '%'}</small></div>
-        <p>${D.ret.total ? `${D.ret.remembered} of ${D.ret.total} remembered · 30 days` : 'Nothing due in the last 30 days yet.'}</p>
+        <p>${D.ret.total ? `${D.ret.remembered} of ${D.ret.total} remembered · ${days} days` : `Nothing due in the last ${days} days yet.`}</p>
       </div>`,
     rs: () => `
     <section class="card section rs-card" aria-labelledby="rsTitle">
-      <div class="mhead"><h2 id="rsTitle">Retention vs target</h2></div>
+      <div class="mhead"><h2 id="rsTitle">Retention vs target</h2>${modern ? '<span class="muted small rs-periods">7 / 30 / 90 days</span>' : ''}</div>
       <div id="retSplit"><p class="muted">Working it out…</p></div>
     </section>`,
     cal: () => calendarHTML(D.cal, now),
     perDay: () => `
     <section class="card section">
-      <div class="mhead"><h2>Reviews per day</h2><span class="muted small">${plural(D.total30, 'answer')} in 30 days</span></div>
+      <div class="mhead"><h2>Reviews per day</h2><span class="muted small">${plural(D.totalDays, 'answer')} in ${days} days</span></div>
       ${columnChart({
         id: 'perDay', rows: D.perDay, value: d => d.total,
         x: (d, i, all) => i === 0 ? shortDate(d.time) : i === all.length - 1 ? 'Today' : i === Math.floor(all.length / 2) ? shortDate(d.time) : '',
         tip: d => [`${plural(d.total, 'answer')}`, `${dayKey(d.time) === dayKey(now) ? 'Today' : shortDate(d.time)} · ${d.review} review, ${d.play} play`],
         tableHead: ['Day', 'Review', 'Play', 'Total'],
         tableRow: d => [shortDate(d.time), d.review, d.play, d.total],
-        label: 'Answers per day for the last 30 days, from Review and Play'
+        label: `Answers per day for the last ${days} days, from Review and Play`
       })}
     </section>`,
     forecast: () => `
@@ -419,17 +471,14 @@ export async function renderStats(el) {
     hardest: () => `
     <section class="card section stats-hardest" aria-labelledby="hardTitle">
       <div class="mhead"><h2 id="hardTitle">Hardest cards</h2>
-        ${D.reviewable.length ? '<button class="btn ghost small" type="button" id="drillBtn">Review these</button>' : ''}</div>
-      ${D.hardest.length ? `<ol class="hard-list" id="hardList">${D.hardest.map((h, i) => `
-        <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${hardRow(h.card)}
-          <div class="n">${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in 30 days` : ''}</div></li>`).join('')}</ol>
-        ${D.hardest.length > HARD_SHOWN ? `<button class="btn ghost small hard-all" type="button" id="hardAll" aria-expanded="false" aria-controls="hardList">Show all ${D.hardest.length}</button>` : ''}`
-      : '<p class="muted">No hard cards yet.</p>'}
+        <button class="btn ghost small" type="button" id="drillBtn" ${drillIds().length ? '' : 'hidden'}>Review these</button></div>
+      ${hardViews()}
+      <div id="hardContent">${hardContent()}</div>
       ${D.leechCount ? `<p class="hard-fix"><a class="link" href="#/browse/leech" id="leechFix">${plural(D.leechCount, 'card')} to fix</a></p>` : ''}
     </section>`,
     buttons: () => `
     <section class="card section" aria-labelledby="btnTitle">
-      <div class="mhead"><h2 id="btnTitle">Answer buttons · 30 days</h2></div>
+      <div class="mhead"><h2 id="btnTitle">Answer buttons · ${days} days</h2></div>
       ${[['learning', 'Learning', D.buttons.learningRight], ['review', 'Reviews', D.buttons.reviewRight]].map(([k, name, right]) => {
         const row = D.buttons[k], n = row.reduce((a, b) => a + b, 0);
         return `<div class="btn-row"><div class="btn-row-head"><b>${name}</b><span class="muted small">${n ? `${right}% right · ${plural(n, 'answer')}` : 'No answers yet'}</span></div>
@@ -440,14 +489,14 @@ export async function renderStats(el) {
     </section>`,
     hours: () => `
     <section class="card section">
-      <div class="mhead"><h2>Time of day · 30 days</h2></div>
+      <div class="mhead"><h2>Time of day · ${days} days</h2></div>
       ${columnChart({
         id: 'hours', rows: D.hours, value: d => d.total,
         x: d => (d.hour % 6 === 0 ? hourName(d.hour) : ''),
         tip: d => [plural(d.total, 'answer'), `${hourName(d.hour)}${d.total ? ` · ${Math.round(d.right / d.total * 100)}% right` : ''}`],
         tableHead: ['Hour', 'Answers', 'Right'],
         tableRow: d => [hourName(d.hour), d.total, d.total ? `${Math.round(d.right / d.total * 100)}%` : '–'],
-        label: 'Answers in each hour of the day over the last 30 days'
+        label: `Answers in each hour of the day over the last ${days} days`
       })}
       ${(() => {
         const best = D.hours.filter(h => h.total >= 10).sort((a, b) => b.right / b.total - a.right / a.total)[0];
@@ -506,9 +555,9 @@ export async function renderStats(el) {
   const keep = editing ? edit.session.beforeRender() : null;       // the scroll and the focused control survive the redraw
   el.innerHTML = `
     ${editing ? edit.mod.editBarHTML() : ''}
-    <div class="screen-head"><div><h1>Stats</h1></div></div>
+    <div class="screen-head${modern && allCards.length ? ' stats-head' : ''}"><div><h1>Stats</h1></div>${modern && allCards.length ? scopeHTML : ''}</div>
     ${!allCards.length ? emptyStartHTML({ courseId: decks.length === 1 ? decks[0].id : '' }) : `
-    ${scopeHTML}
+    ${modern ? '' : scopeHTML}
     ${course ? (masteryUp ? readyHTML() + masteryHTML(true) : tag(readyHTML(), 'data-w="full"')) : ''}
     ${shown.length ? body : editing ? '' : `<div class="card stats-none"><h2>No stats shown</h2><p class="muted">You hid every card. Bring some back to see your stats.</p><button type="button" class="btn primary" id="editEmpty">${icon('edit')} Edit</button></div>`}
     ${editing ? edit.mod.addTileHTML(layout) : ''}`}`;
@@ -545,6 +594,22 @@ export async function renderStats(el) {
     mine.session.focusDone();
   }));
   if (editing) edit.session.mount(layout, keep);
+  // The period switch: a click redraws (the retrospective cards only); the arrow keys move between the three buttons.
+  el.querySelectorAll('.period-btn').forEach(b => {
+    b.addEventListener('click', async () => {
+      if (+b.dataset.period === days) return;
+      period = +b.dataset.period;
+      await renderStats(el);
+      el.querySelector(`.period-btn[data-period="${period}"]`)?.focus({ preventScroll: true });
+    });
+    b.addEventListener('keydown', e => {
+      const to = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!to) return;
+      e.preventDefault();
+      const all = [...el.querySelectorAll('.period-btn')];
+      all[(all.indexOf(b) + to + all.length) % all.length].focus();
+    });
+  });
   q('sDeck')?.addEventListener('change', e => { deckFilter = e.target.value; selected = null; renderStats(el); });
   q('sDeckBtn')?.addEventListener('click', () => openDeckPicker({
     decks, selected: deckFilter === 'all' ? '' : deckFilter, title: 'Show stats for',
@@ -567,19 +632,31 @@ export async function renderStats(el) {
       if (!byDeck.has(deckId)) byDeck.set(deckId, deckSchedulerOptions(settings, effectiveDeck(decks, deckId)).retention);
       return byDeck.get(deckId);
     };
-    box.innerHTML = retSplitHTML(retentionByAge(mine, Date.now(), RS_PERIODS, { targetOf }), mine.some(l => l.timestamp >= daysAgoStart(89) && l.state === 2));
+    box.innerHTML = retSplitHTML(retentionByAge(mine, Date.now(), RS_PERIODS, { targetOf }), mine.some(l => l.timestamp >= daysAgoStart(89) && l.state === 2), modern);
   }).catch(err => { console.error(err); const box = q('retSplit'); if (box) box.innerHTML = '<p class="muted">Couldn’t work this out.</p>'; });
   wireCalendar(el, () => { const c = calendarFromDays(pickedDays, now, 53, { rest, from: firstAnswerTime(pickedDays) }); return c.weeks.length < D.cal.weeks.length ? calendarHTML(c, now) : null; });
   q('planRest')?.addEventListener('click', async () => {
     (await import('./streak-sheet.js')).openStreakSheet({ onChange: () => renderStats(el), returnFocus: 'planRest' });
   });
-  q('hardAll')?.addEventListener('click', e => {
-    const open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+  el.querySelectorAll('[data-pattern]').forEach(button => button.addEventListener('click', () => {
+    hardView = button.dataset.pattern;
+    el.querySelectorAll('[data-pattern]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    const panel = q('hardContent');
+    panel.classList.toggle('hard-improving', hardView === 'improving');
+    panel.innerHTML = hardContent();
+    const count = drillIds().length;
+    q('drillBtn').hidden = hardView === 'improving' || !count;
+    q('drillBtn').textContent = hardView === 'repeat' ? `Review ${count}` : 'Review these';
+  }));
+  q('hardContent')?.addEventListener('click', e => {
+    const button = e.target.closest('#hardAll');
+    if (!button) return;
+    const open = button.getAttribute('aria-expanded') !== 'true';
     el.querySelectorAll('#hardList [data-more]').forEach(li => { li.hidden = !open; });
-    e.currentTarget.setAttribute('aria-expanded', String(open));
-    e.currentTarget.textContent = open ? 'Show fewer' : `Show all ${D.hardest.length}`;
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? 'Show fewer' : `Show all ${hardRows().length}`;
   });
-  q('drillBtn')?.addEventListener('click', async () => (await import('./today.js')).startStudy({ kind: 'ids', cardIds: D.reviewable.map(h => h.card.id) }));
+  q('drillBtn')?.addEventListener('click', () => startStudy({ kind: 'ids', cardIds: drillIds() }));
 
   // Mastery grid: tap a card to see its details and recent answers.
   const showDetail = async () => {
@@ -588,13 +665,17 @@ export async function renderStats(el) {
     if (!c) { q('mDetail').innerHTML = ''; return; }
     const st = statesById.get(c.id);
     const lvl = cardLevel(st);
+    // Card level comes from estimated stability. Only the retention split uses actual elapsed time.
+    const levelNote = modern && (lvl === 'young' || lvl === 'mature')
+      ? (lvl === 'young' ? 'Estimated stability under 21 days' : 'Estimated stability of 21 days or more')
+      : LEVEL_NOTE[lvl];
     const last10 = (await db.getCardLogs(c.id)).filter(isAnswerLog).slice(-10);
     if (selected !== c.id || !el.isConnected) return;         // tapped something else while that loaded
     const due = !st || st.state === 0 ? '' : st.due <= now ? 'Due now' : `Due in ${formatInterval(st.due - now)}`;
     q('mDetail').innerHTML = `
       <div class="f">${mathHTML(plainText(c.front), { inline: true })}</div>
       <div class="b">${mathHTML(plainText(c.back), { inline: true })}</div>
-      <div class="meta"><span><i class="sw lv-${lvl}"></i>${LEVEL_NOTE[lvl]}</span>${due ? `<span>${due}</span>` : ''}
+      <div class="meta"><span><i class="sw lv-${lvl}"></i>${levelNote}</span>${due ? `<span>${due}</span>` : ''}
         ${st && st.state !== 0 ? `<span>${plural(st.reps, 'review')}, forgotten ${st.lapses}×</span>` : ''}</div>
       <div class="meta">${last10.length ? `<span aria-label="Last ${last10.length} answers, oldest first: ${last10.map(l => l.correct ? 'right' : 'wrong').join(', ')}">Last answers ${last10.map(l =>
         `<i class="hd ${l.correct ? 'y' : 'n'}" title="${SOURCE_NAMES[l.source] || 'Review'}, ${l.correct ? 'right' : 'wrong'}"></i>`).join('')}</span>` : '<span>No answers yet</span>'}</div>`;

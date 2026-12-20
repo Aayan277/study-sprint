@@ -36,6 +36,15 @@ export function summariesByDeck(decks, cards, chains, { levelOf, hiddenOf, dueOf
   return out;
 }
 
+// Coverage follows the current schedule, including learning and relearning.
+// Daily limits never shrink the denominator. Reserve 100% for a complete deck.
+export function deckCoverage({ total, new: unseen }) {
+  const seen = total - unseen;
+  const width = total ? seen / total * 100 : 0;
+  const percent = seen && width < 1 ? '<1' : String(unseen ? Math.min(99, Math.round(width)) : Math.round(width));
+  return { seen, total, width, percent };
+}
+
 // The ids of a deck and everything inside it.
 export function subtreeIds(decks, id) {
   const chains = chainMap(decks);

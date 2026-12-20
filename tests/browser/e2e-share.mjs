@@ -101,12 +101,12 @@ await page.click('#shGo');
 await page.waitForFunction(n => window.__shares.length === n + 1, n0, { timeout: 30000 });
 ok(true, 'a second tap shares the deck without them');
 await sheetSettled(page);
-// Clinical style
+// Modern style
 await page.goto('http://localhost:8123/#/decks'); await page.waitForSelector('.deck');
-await page.goto('http://localhost:8123/#/deck/x'); await page.evaluate(() => { document.documentElement.dataset.ui = 'clinical'; });
+await page.goto('http://localhost:8123/#/deck/x'); await page.evaluate(() => { document.documentElement.dataset.ui = 'modern'; });
 await deckMenu(page); await page.click('#shareDeck'); await page.waitForSelector('#shGo');
-ok((await page.locator('#shGo').boundingBox()).height >= 44 && (await page.locator('#shCsv').boundingBox()).height >= 44, 'Clinical style: 44px buttons');
-await page.screenshot({ path: SP + '/share-clinical.png' });
+ok((await page.locator('#shGo').boundingBox()).height >= 44 && (await page.locator('#shCsv').boundingBox()).height >= 44, 'Modern style: 44px buttons');
+await page.screenshot({ path: SP + '/share-modern.png' });
 await page.evaluate(() => { delete document.documentElement.dataset.ui; });
 // desktop layout
 await page.goto('http://localhost:8123/#/decks'); await page.waitForSelector('.deck');

@@ -117,6 +117,19 @@ export async function mountBrowser(box, { deckId, onChange = () => {}, filter, d
     </div>
     <p class="note br-hint" id="brHint" hidden></p></div>`;
 
+  // Modern: Add card has the plus icon (as in the page header of a deck), and in All cards Tools, Select and Add card sit in the search row, not
+  // alone in a band above it. The same buttons move (same ids, same handlers), so nothing else changes.
+  if (document.documentElement.dataset.ui === 'modern') {
+    const add = $('brAdd');
+    add.innerHTML = `${icon('plus')} Add card`;
+    add.setAttribute('aria-label', 'Add card');
+    if (!deckId) {
+      const head = box.querySelector('.br-head');
+      $('brQuery').closest('.br-controls').append($('brTags'), $('brSelect'), add);
+      head.remove();
+    }
+  }
+
   // Which deck a row is in: the full path in All cards; on a deck's page, the subdeck below it (if any).
   const where = card => {
     if (!deckId) return deckPath(decks, card.deckId);
@@ -161,7 +174,9 @@ export async function mountBrowser(box, { deckId, onChange = () => {}, filter, d
   };
   // "3 selected" and what the Select all button will do (select everything shown, or clear if that's already selected).
   const selCount = () => {
-    $('brSel').textContent = `${B.selected.size} selected`;
+    // Modern: selected cards a filter or search is hiding still count, and the bar says how many are out of sight.
+    const off = document.documentElement.dataset.ui === 'modern' && B.selected.size ? (vis => [...B.selected].filter(id => !vis.has(id)).length)(new Set(B.visible.map(x => x.card.id))) : 0;
+    $('brSel').textContent = `${B.selected.size} selected${off ? ` · ${off} hidden by search or filter` : ''}`;
     $('brAll').textContent = B.visible.length && B.visible.every(x => B.selected.has(x.card.id)) ? 'Clear' : 'Select all';
   };
 
@@ -1043,20 +1058,22 @@ function wireLinkTool(cards, { scope, refresh }) {
 const LAST_ADD_DECK = 'study-sprint-import-last';
 const lastAddDeck = () => { try { return localStorage.getItem(LAST_ADD_DECK) || ''; } catch { return ''; } };
 // The + in the phone header: the sheet opens on the last-used deck, with every deck to pick from. No decks yet: the Add cards screen.
-export async function openAddFromHeader({ refresh = () => {} } = {}) {
+// deckId (optional, the desktop + menu): the deck open on screen is preferred over the last-used one.
+export async function openAddFromHeader({ refresh = () => {}, deckId = '' } = {}) {
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
   if (!decks.length) { navGo('#/import'); return false; }
   const last = lastAddDeck();
-  openAddCard({ decks, defaultDeck: decks.some(d => d.id === last) ? last : decks[0].id, refresh });
+  openAddCard({ decks, defaultDeck: decks.some(d => d.id === deckId) ? deckId : decks.some(d => d.id === last) ? last : decks[0].id, refresh });
   return true;
 }
-export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill = null }) {
+export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill = null, example = null }) {
   if (!decks.length) { toast('Make a deck first'); return; }
   const target = deckId || defaultDeck || decks[0].id;
   // A deck with subdecks asks which one (starting with the deck itself).
   const choices = deckChoices(decks, deckId ? subtreeIds(decks, deckId) : null);
   const kind = prefill ? 'basic' : lastKind();
-  const addParts = basicParts('ac', { frontPh: 'e.g. Mitosis', backPh: 'e.g. Division into two identical cells' });
+  const modern = document.documentElement.dataset.ui === 'modern';      // Modern: "Save & add another" (the way Add always worked) and "Save card" (adds, then closes)
+  const addParts = basicParts('ac', example ? { frontPh: `e.g. ${example.front}`, backPh: `e.g. ${example.back}` } : { frontPh: 'e.g. Mitosis', backPh: 'e.g. Division into two identical cells' });
   openSheet(`
     <h2 id="sheetTitle">${prefill ? 'Add a comparison card' : 'Add a card'}</h2>
     <form id="acForm" class="sheet-in ac-form" style="padding:0">
@@ -1067,19 +1084,20 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
         <div id="acCloze" ${kind === 'cloze' ? '' : 'hidden'}>${clozeFields('ac')}</div>
         ${occlusionFields('ac', null, '', { hidden: kind !== 'occlusion' })}
       </div>
-      <label class="field"><span>Tags</span><input id="acTags" autocomplete="off" placeholder="e.g. renal cardio"></label>
+      <label class="field"><span>Tags</span><input id="acTags" autocomplete="off" placeholder="e.g. ${esc(example?.tags || 'renal cardio')}"></label>
       ${moreOptionsHTML('ac', `<div id="acMoreBasic" ${kind !== 'basic' ? 'hidden' : ''}>${addParts.chips}${addParts.hook}${reverseSwitchHTML('ac')}</div>
       ${typeInFieldHTML('ac', { deckDefault: !!effectiveDeck(decks, target)?.typeAnswers })}`)}
       <p class="err" id="acErr" role="alert" hidden></p>
       <div class="sheet-actions">
         <p class="ac-why" id="acWhy" aria-live="polite"></p>
-        <button class="btn ghost" type="button" id="acDone">Close</button>
-        <button class="btn primary" type="submit" aria-disabled="true" aria-describedby="acWhy">Add card</button>
+        ${modern ? `${prefill ? '' : '<button class="btn ghost" type="submit" id="acAnother" aria-disabled="true" aria-describedby="acWhy">Save &amp; add another</button>'}
+        <button class="btn primary" type="submit" id="acSave" aria-disabled="true" aria-describedby="acWhy">Save card</button>` : `<button class="btn ghost" type="button" id="acDone">Close</button>
+        <button class="btn primary" type="submit" aria-disabled="true" aria-describedby="acWhy">Add card</button>`}
       </div>
-    </form>`, { side: true });
+    </form>`, { side: !modern });      // (Modern: Add card is V10's centred dialog; the card panel still docks beside the list)
   (kind === 'occlusion' ? $('acOccChoose') : $(kind === 'cloze' ? 'acText' : 'acFront')).focus();
   if (prefill) { setCardText('acFront', prefill.front || ''); setCardText('acBack', prefill.back || ''); $('acBack').focus(); }
-  $('acDone').addEventListener('click', askClose);        // Close with a typed card not added asks "Discard changes?" (as do ×, Back and Esc)
+  $('acDone')?.addEventListener('click', askClose);        // Close with a typed card not added asks "Discard changes?" (as do ×, Back and Esc)
   wireRevSwitch('ac', $('acForm'));
   wireTypeIn('ac', $('acForm'), { kind: () => readKind('ac'), deckDefault: () => !!effectiveDeck(decks, $('acDeck')?.value || target)?.typeAnswers, answer: () => readBack('ac'), both: () => !!$('acRevOn')?.checked });
   let typed = formSnapshot($('acForm'), { textOnly: true });
@@ -1136,6 +1154,7 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
     } finally { adding = false; }
     if (prefill) { closeSheet(); toast('Comparison card added'); refresh(); prefill.onAdded?.(); return; }
     try { localStorage.setItem(LAST_ADD_DECK, deck); } catch { /* fine without */ }
+    if (e.submitter?.id === 'acSave') { closeSheet(); toast(kindNow === 'basic' && !pairAdded ? 'Card added' : `Added ${plural(count, 'card')}`); refresh(); return; }      // Modern's Save card
     // Stay open for the next card, like Anki.
     $('acErr').hidden = true;
     if (kindNow === 'occlusion') { resetOcclusion('ac'); $('acOccChoose').focus(); }

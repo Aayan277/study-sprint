@@ -35,8 +35,8 @@ for (const [file, name] of [['anki-anking.apkg', 'AnKing new'], ['anki-anking-le
   await load(file);
   const found = await page.textContent('#found');
   ok(found.includes('Found 6 cards'), `${file}: 4 cloze notes make 6 cards: ${found.slice(0, 60)}`);
-  ok(found.includes('Other fields come along as folded sections.'), `${file}: the summary says other fields come along as folded sections`);
-  ok(found.includes('Pictures in other fields are left out (1).'), `${file}: and counts the field that held only a picture`);
+  ok(!found.includes('Other fields come along'), `${file}: the Found line no longer explains the folded sections (the summary line has "Keeps other fields")`);
+  ok(!found.includes('left out (1)') && (await page.textContent('#tally')).replace(/\s+/g, ' ').trim() === 'Add · 6', `${file}: the field that held only a picture comes along as the card's picture, so nothing is left out: ${await page.textContent('#tally')}`);
   ok(await page.isVisible('#fieldsRow') && (await page.textContent('#fieldsRow')).includes('Keep the other fields') && await page.isChecked('#keepFields'), `${file}: the "Keep the other fields" switch is on`);
   if (file === 'anki-anking.apkg') { await page.screenshot({ path: SP + '/fields-import-375.png', fullPage: true }); }
   await save(name);
@@ -48,6 +48,7 @@ for (const [file, name] of [['anki-anking.apkg', 'AnKing new'], ['anki-anking-le
   ok(insulin.noteExtra === 'Made by beta cells' && JSON.stringify(insulin.noteFields) === JSON.stringify([{ name: 'Personal Notes', text: 'My mnemonic: I = in' }, { name: 'First Aid', text: 'p. 335' }]), `${file}: Insulin keeps its Personal Notes and First Aid, in the note type's order`);
   const ace = cs.filter(c => c.noteText?.startsWith('{{c1::ACE'));
   ok(ace.every(c => !c.noteExtra && JSON.stringify(c.noteFields) === JSON.stringify([{ name: 'Pathoma', text: 'Bradykinin builds up' }])), `${file}: ACE has no Extra, no picture-only field, and Pathoma`);
+  ok(ace.length === 2 && ace.every(c => !!c.backImage) && cs.filter(c => c.backImage).length === 2, `${file}: the picture in ACE's other field is kept as the cards' back picture (it was dropped before)`);
   ok(!cs.find(c => c.noteText?.startsWith('The {{c1::mitral')).noteFields, `${file}: a note with only an Extra has no other fields`);
   ok(aorta[0].tags.includes('#ak_step1_v12::#uworld::step::12345'), `${file}: the question-bank tags come along (lower case): ${aorta[0].tags.join(' ')}`);
 }
@@ -142,7 +143,7 @@ const out = await run(async () => {
 });
 fs.writeFileSync(SP + '/files/anking-out.apkg', Buffer.from(out, 'base64'));
 await load('anking-out.apkg');
-ok((await page.textContent('#found')).includes('Other fields come along as folded sections.') && await page.isVisible('#fieldsRow'), 'export, then import: the sections come back as other fields');
+ok(await page.isVisible('#fieldsRow') && (await page.textContent('#ankiSumText')).includes('other fields'), 'export, then import: the sections come back as other fields');
 await save('AnKing again');
 const before2 = (await cardsIn('AnKing new')), after2 = (await cardsIn('AnKing again'));
 const key = c => (c.noteText || c.front) + '|' + (c.noteExtra || '') + '|' + JSON.stringify(c.noteFields || null);

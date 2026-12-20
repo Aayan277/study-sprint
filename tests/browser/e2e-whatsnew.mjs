@@ -75,7 +75,7 @@ ok(await p.locator('.wn').count() === 0, '(e) an empty Today never shows it');
 await p.context().close();
 
 // (f) 320px, both styles, both modes
-for (const [ui, mode] of [['original', 'light'], ['original', 'dark'], ['clinical', 'light'], ['clinical', 'dark']]) {
+for (const [ui, mode] of [['original', 'light'], ['original', 'dark'], ['modern', 'light'], ['modern', 'dark']]) {
   p = await open({ viewport: { width: 320, height: 640 } });
   await p.goto(APP); await p.waitForSelector('.today-hero');
   await p.evaluate(async ([ui, mode]) => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui, skin: 'violet', mode, oled: false }); await db.setSetting('whatsNewSeen', '4.36'); }, [ui, mode]);

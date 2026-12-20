@@ -1,5 +1,5 @@
 // The resizable card editor panel (js/panel-resize.js) and Duplicate (card panel and Browse bulk actions).
-// Screenshots: <out>/desk/panel-<original|clinical>-<light|dark>.png
+// Screenshots: <out>/desk/panel-<original|modern>-<light|dark>.png
 import { chromium } from './pw.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch();
@@ -104,7 +104,7 @@ ok(Math.abs((await width(p)) - 640) <= 2, 'All cards resizes too');
 await p.context().close();
 
 // screenshots
-for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark']) {
+for (const ui of ['original', 'modern']) for (const mode of ['light', 'dark']) {
   const s = await open({ ui, mode });
   await s.goto(URL + '#/deck/sample'); await s.waitForSelector('.crow');
   await openPanel(s, 1);
@@ -117,9 +117,9 @@ for (const ui of ['original', 'clinical']) for (const mode of ['light', 'dark'])
   await s.context().close();
 }
 {
-  const s = await open({ ui: 'clinical' });
+  const s = await open({ ui: 'modern' });
   await s.goto(URL + '#/deck/sample'); await s.waitForSelector('.crow'); await openPanel(s);
-  ok(await s.$eval('#panelResizer', e => getComputedStyle(e, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)'), 'Clinical: the divider rule is visible even when not hovered');
+  ok(await s.$eval('#panelResizer', e => getComputedStyle(e, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)'), 'Modern: the divider rule is visible even when not hovered');
   await s.context().close();
 }
 

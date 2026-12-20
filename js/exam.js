@@ -108,6 +108,17 @@ export function examOptions(opts, deck, now = Date.now()) {
 // not before `from`. { first, last }; nothing fits when first > last.
 export const finalWindow = (daysLeft, from = 0) => ({ first: Math.max(from, daysLeft - Math.min(FINAL_DAYS, daysLeft)), last: daysLeft - 1 });
 
+// Does any of these cards sit in a deck (or inside one) whose exam is within the final pass (FINAL_DAYS days, exam day included)?
+// Review's Shuffle cards leaves such sessions in order: in those days the reviews that add most on exam day come first.
+export function examIsClose(decks, cards, now = Date.now()) {
+  const seen = new Map();
+  for (const c of cards) {
+    if (!seen.has(c.deckId)) { const i = examInfo(effectiveDeck(decks, c.deckId), now); seen.set(c.deckId, !!i && i.daysLeft <= FINAL_DAYS); }
+    if (seen.get(c.deckId)) return true;
+  }
+  return false;
+}
+
 // Which day (0 = today) a time falls on, and when a day starts.
 const dayIndex = (time, now) => Math.round((dayStart(time) - dayStart(now)) / DAY);
 const startOfDay = (index, now) => (index <= 0 ? dayStart(now) : dayEnd(now, index - 1));

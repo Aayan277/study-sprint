@@ -1,4 +1,4 @@
-// A fingerprint of the app's files (js/, css/, icons/, fonts/, index.html, the manifest), kept in sw.js next to CACHE.
+// A fingerprint of the app's files (js/, css/, icons/ and icons/v10/, fonts/, index.html, the manifest), kept in sw.js next to CACHE.
 // tests/sw.test.js compares it with the files, so an app change can't ship without bumping CACHE.
 // After bumping CACHE in sw.js, run: node tests/update-sw-hash.mjs
 import fs from 'node:fs';
@@ -12,7 +12,11 @@ const HASH_LINE = /^\/\/ files-hash: ([0-9a-f]*)$/m;
 function appFiles() {
   const list = ['index.html', 'manifest.webmanifest'];
   for (const dir of ['css', 'js', 'icons', 'fonts']) {
-    for (const f of fs.readdirSync(path.join(ROOT, dir)).sort()) list.push(`${dir}/${f}`);
+    // one level of sub-folders counts too (icons/v10/)
+    for (const f of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (f.isFile()) list.push(`${dir}/${f.name}`);
+      else for (const g of fs.readdirSync(path.join(ROOT, dir, f.name)).sort()) list.push(`${dir}/${f.name}/${g}`);
+    }
   }
   return list;
 }

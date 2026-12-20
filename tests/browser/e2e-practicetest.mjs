@@ -48,7 +48,14 @@ const startFromDeck = async (deckId, tweak) => {
   await page.goto(URL + '#/deck/' + deckId); await page.waitForSelector('#testBtn');
   await page.click('#testBtn'); await page.waitForSelector('#ptForm');
   if (tweak) await tweak();
-  await page.click('#ptStart'); await page.waitForSelector('#tPrompt');
+  const prior = await state();
+  await page.click('#ptStart');
+  if (prior && !prior.done && (prior.answers.some(a => a !== null) || prior.flags.some(Boolean))) {
+    await page.waitForSelector('#ptConfirm');
+    ok((await state()).id === prior.id, 'Start preserves the current attempt until replacement is confirmed');
+    await page.click('#ptConfirm');
+  }
+  await page.waitForSelector('#tPrompt');
 };
 
 // ---------- entry point and setup sheet ----------
@@ -58,7 +65,8 @@ await page.click('#testBtn'); await page.waitForSelector('#ptForm');
 ok((await page.textContent('#sheetTitle')).trim() === 'Practice test', 'it opens the setup sheet');
 ok(await page.inputValue('#ptDeck') === 'pt', 'the sheet starts on this deck');
 ok((await page.textContent('#ptDeck option:checked')).includes('(16)'), 'the deck counts its subdeck: 16 cards');
-ok(await page.locator('input[name=kind]:checked').count() === 3 && await page.isDisabled('input[name=kind][value=cloze]'), 'question types default to a mix of all that fit (no cloze cards here, so that one is off)');
+ok(await page.locator('input[name=kind]:checked').count() === 1 && await page.isChecked('input[name=kind][value=typing]') && await page.isDisabled('input[name=kind][value=cloze]'), 'ordinary decks default to typed recall only');
+ok(!(await page.isChecked('input[name=kind][value=mc]')) && !(await page.isChecked('input[name=kind][value=tf]')), 'neither generated option type is on by default');
 ok(await page.isChecked('input[name=limit][value="0"]') && await page.isChecked('input[name=order][value=random]'), 'no time limit and random order by default');
 ok(!(await page.$('#ptCounts')), 'the sheet has no switch of its own for counting answers as reviews (one setting in Settings serves Play and tests)');
 ok(!/questions from|no time limit/.test(await page.textContent('#ptNote')), 'no "N questions from N cards" line any more: ' + (await page.textContent('#ptNote')).trim());
@@ -68,6 +76,9 @@ await page.screenshot({ path: SP + '/pt-setup.png' });
 await page.click('[data-tag="chem"]');
 ok(await page.getAttribute('[data-tag="chem"]', 'aria-pressed') === 'true' && (await page.textContent('[data-tag="chem"] small')).trim() === '10' && !(await page.isDisabled('#ptStart')), 'narrowing to "chem" leaves 10 cards (6 + 4 in the subdeck)');
 await page.click('[data-tag="chem"]');
+// Explicitly opt into both types that use generated alternatives.
+for (const kind of ['mc', 'tf']) await page.locator('.chip:has(input[name=kind][value=' + kind + '])').click();
+ok(await page.locator('input[name=kind]:checked').count() === 3, 'both optional formats can be combined with typed answers');
 // 10 questions, no typed answers
 await page.locator('.chip:has(input[name=count][value="10"])').click();
 await page.locator('.chip:has(input[name=kind][value=typing])').click();
@@ -362,6 +373,7 @@ await p2.goto(URL + '#/deck/ph'); await p2.waitForSelector('#testBtn');
 await p2.click('#testBtn'); await p2.waitForSelector('#ptForm'); await noH2('setup sheet (phone)');
 await p2.screenshot({ path: SP + '/pt-phone-setup.png' });
 await p2.locator('.chip:has(input[name=count][value="10"])').click();
+for (const kind of ['mc', 'tf']) await p2.locator('.chip:has(input[name=kind][value=' + kind + '])').click();
 await p2.locator('.chip:has(input[name=kind][value=typing])').click();       // multiple choice and true or false only, so every question has options
 await p2.click('#ptStart'); await p2.waitForSelector('#tPrompt');
 ok(await p2.isHidden('.t-nav') && await p2.isVisible('#tNavBtn'), 'on a phone the navigator is a button');

@@ -1,20 +1,20 @@
 // 4.68 WP-B: "Add exam date" on Today is one button. It opens one sheet with a Deck dropdown (every deck without an exam
 // date, largest first). Checks: one deck (no dropdown), six decks (all listed, no chips, no Decks link), the toast and
-// Upcoming exams after saving, the past-date error, Escape returning focus, and the layout in Original and Clinical.
+// Upcoming exams after saving, the past-date error, Escape returning focus, and the layout in Original and Modern.
 import { chromium } from './pw.mjs';
 const browser = await chromium.launch();
 const errors = [];
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
 const URL = 'http://localhost:8123/';
-const open = async (w, h, clinical) => {
+const open = async (w, h, modern) => {
   const touch = w < 800;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
-  if (clinical) await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui: 'clinical', skin: 'ocean', mode: 'light' })); } catch { /* fine */ } });
+  if (modern) await ctx.addInitScript(() => { try { localStorage.setItem('study-sprint-theme', JSON.stringify({ ui: 'modern', skin: 'ocean', mode: 'light' })); } catch { /* fine */ } });
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push('pageerror ' + e.message));
   p.on('console', m => { if (m.type() === 'error') errors.push('console ' + m.text()); });
   await p.goto(URL + '#/today'); await p.waitForSelector('.today-hero');
-  if (clinical) { await p.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'clinical', skin: 'ocean', mode: 'light', oled: false }); }); await p.reload(); await p.waitForSelector('.today-hero'); }
+  if (modern) { await p.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ui: 'modern', skin: 'ocean', mode: 'light', oled: false }); }); await p.reload(); await p.waitForSelector('.today-hero'); }
   return { ctx, p };
 };
 // n decks without an exam date; deck i has (n - i) cards, so "largest first" is the order they were made in.
@@ -72,20 +72,20 @@ const waitClosed = p => p.waitForFunction(() => !document.getElementById('sheet'
 }
 
 // ---------- layout ----------
-for (const [w, h, clinical, name] of [[375, 812, false, 'Original 375'], [1440, 900, false, 'Original 1440'], [375, 812, true, 'Clinical 375'], [1280, 800, true, 'Clinical 1280'], [1440, 900, true, 'Clinical 1440']]) {
-  const { ctx, p } = await open(w, h, clinical);
+for (const [w, h, modern, name] of [[375, 812, false, 'Original 375'], [1440, 900, false, 'Original 1440'], [375, 812, true, 'Modern 375'], [1280, 800, true, 'Modern 1280'], [1440, 900, true, 'Modern 1440']]) {
+  const { ctx, p } = await open(w, h, modern);
   await seed(p, 6, { withExam: true });
   const g = await p.evaluate(() => {
     const b = document.getElementById('addExamBtn'), r = b.getBoundingClientRect(), hero = document.querySelector('.today-hero').getBoundingClientRect();
     return { inSide: !!b.closest('.today-side'), left: r.left, right: r.right, top: r.top, heroRight: hero.right, heroBottom: hero.bottom, h: r.height, vw: innerWidth, hs: document.documentElement.scrollWidth > innerWidth };
   });
   console.log(name, JSON.stringify(g));
-  if (clinical) ok(await p.evaluate(() => document.documentElement.dataset.ui) === 'clinical', name + ': Clinical is on');
+  if (modern) ok(await p.evaluate(() => document.documentElement.dataset.ui) === 'modern', name + ': Modern is on');
   ok(g.inSide, name + ': the button is inside .today-side');
   ok(g.left >= 0 && g.right <= g.vw, name + ': the button is not cut off');
   ok(!g.hs, name + ': no sideways scroll');
-  if (clinical && w >= 1280) ok(g.left >= g.heroRight - 1, name + ': to the right of the hero');
-  else if (w >= 1440) ok(g.left >= g.heroRight - 1 || g.top >= g.heroBottom - 1, name + ': beside or below the hero');
+  // (Clinical put the exams in a column to the right of the hero; Modern keeps Original's layout, so there is no such check)
+  if (w >= 1440) ok(g.left >= g.heroRight - 1 || g.top >= g.heroBottom - 1, name + ': beside or below the hero');
   await ctx.close();
 }
 ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
