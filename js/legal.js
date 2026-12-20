@@ -5,7 +5,7 @@ import { SITE } from './sync-config.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const emailOk = e => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e || '');
 
-// The text after "Contact: ": the address as a link, or (while no valid address is set) a pointer to the project page.
+// The text after "Contact: ": the address as a link, or (while no valid address is set) a pointer to the GitHub page.
 // Takes the site settings as an argument so tests can try other values.
 export function contactHTML(site = SITE) {
   const e = String(site.contactEmail || '').trim();

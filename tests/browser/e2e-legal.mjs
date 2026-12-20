@@ -38,7 +38,7 @@ for (const [file, h1] of [['privacy.html', 'Privacy'], ['terms.html', 'Terms']])
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), file + ' has no sideways scroll at 320px');
 }
 await page.goto('http://localhost:8123/privacy.html');
-for (const w of ['developed and operated independently', 'Supabase', 'Cloudflare Turnstile', 'GitHub Pages', 'jsDelivr', '30 days', 'GitHub Actions', 'Google (Gmail)', 'Google Sheets', 'available on request', '13 and over', 'Last updated']) {
+for (const w of ['developed and operated independently', 'Supabase', 'Cloudflare Turnstile', 'GitHub Pages', 'jsDelivr', '30 days', 'GitHub Actions', 'Google (Gmail)', 'Google Sheets', 'United States (US East)', '13 and over', 'Last updated']) {
   ok((await page.textContent('body')).includes(w), 'privacy mentions ' + w);
 }
 // Light and dark follow the app's saved choice.

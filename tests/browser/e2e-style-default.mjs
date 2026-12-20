@@ -49,6 +49,13 @@ const savedUi = p => p.evaluate(async () => (await (await import('./js/db.js')).
   await p.waitForFunction(() => document.documentElement.dataset.ui === 'original');
   await p.reload(); await p.waitForSelector('#screen .view *'); await p.waitForTimeout(300);
   ok(await ui(p) === 'original' && await savedUi(p) === 'original', 'Classic picked after the move stays Classic after reopening');
+  // Reset all data keeps the theme, and does not move this device to Modern again
+  await p.goto(APP + '#/settings'); await p.waitForSelector('#resetBtn', { state: 'attached' });
+  await p.click('#dangerZone > summary'); await p.click('#resetBtn'); await p.waitForSelector('#rsYes'); await p.click('#rsYes');
+  await p.waitForFunction(() => /All data reset/.test(document.querySelector('#toast')?.textContent || ''));
+  await p.waitForFunction(() => location.hash === '#/decks' && document.querySelector('main[data-route="decks"] .deck, main[data-route="decks"] .mt-row'));
+  await p.reload(); await p.waitForSelector('#screen .view *'); await p.waitForTimeout(300);
+  ok(await ui(p) === 'original' && await savedUi(p) === 'original', 'after Reset all data, Classic is still Classic');
   await ctx.close();
 }
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');

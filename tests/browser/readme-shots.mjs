@@ -1,6 +1,6 @@
-// Makes the screenshots the README and the app manifest use, from the real app (Violet Dark, with a realistic set of decks):
-//   docs/screenshots/{today,review,play,stats,decks,import}.png   phone shots, 750x1624 (375x812 at 2x)
-//   docs/screenshots/desktop.png                                   a computer shot, 1440x900
+// Makes the screenshots the README and the app manifest use, from the real app (Modern, Violet Dark, with a realistic set of decks):
+//   docs/screenshots/{today,review,play,stats,decks,import}.png   phone shots, 750x1624 (375x812 at 2x), for the manifest
+//   docs/screenshots/desktop{,-review,-play,-decks,-import}.png    computer shots, 1440x900, the ones the README shows
 // Run it again whenever the look of the app changes:  node tests/browser/readme-shots.mjs
 // (docs/hero.png, docs/hero-light.png and icons/og-1200x630.png are made from these shots by tests/browser/promo-images.mjs.)
 // It serves the app itself on http://localhost:8125 (change with PORT=...) and needs Playwright, like the browser tests.
