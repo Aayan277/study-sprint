@@ -70,7 +70,10 @@ const shoot = async (name, w, h, scale, go) => {
   await ctx.addInitScript(mode => { try { localStorage.setItem('study-sprint-skip-onboarding', '1'); localStorage.setItem('study-sprint-theme', JSON.stringify({ skin: 'violet', mode })); } catch { /* fine */ } }, MODE);
   const page = await ctx.newPage();
   await page.goto(URL_); await page.waitForSelector('.today-hero');
-  await seed(page); await page.reload(); await page.waitForSelector('.tdeck');
+  await seed(page);
+  // the shots show Modern, the style a new install starts in
+  await page.evaluate(async () => { const db = await import('./js/db.js'); await db.setSetting('theme', { ...(await db.getSettings()).theme, ui: 'modern' }); });
+  await page.reload(); await page.waitForSelector('.tdeck'); await page.waitForFunction(() => document.documentElement.dataset.ui === 'modern');
   await go(page);
   await page.waitForTimeout(500);                       // let fonts and the goal ring settle
   await page.screenshot({ path: path.join(OUT, name + '.png') });
