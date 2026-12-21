@@ -1312,7 +1312,7 @@ html[data-ui="modern"]:not([data-theme="light"]) main[data-route="stats"]{
 html[data-ui="modern"] main[data-route="stats"] .stats-scope{gap:12px;margin-bottom:var(--s-3)}
 html[data-ui="modern"] main[data-route="stats"] .stats-scope .stats-custom{margin-left:auto}
 /* the title row: the deck picker sits by the title, the 7 / 30 / 90 day switch and Edit on the right (V10 puts the switch top right) */
-html[data-ui="modern"] main[data-route="stats"] .stats-head{justify-content:flex-start;align-items:center;gap:var(--s-3) 20px;margin-bottom:var(--s-3)}
+html[data-ui="modern"] main[data-route="stats"] .stats-head{justify-content:flex-start;align-items:center;gap:10px 20px;margin-bottom:0}
 html[data-ui="modern"] main[data-route="stats"] .stats-head > .stats-scope{flex:1 1 360px;min-width:0;margin:0;justify-content:space-between}
 html[data-ui="modern"] main[data-route="stats"] .stats-head .pick-btn{flex:0 1 300px;min-width:0;max-width:100%;width:auto}
 html[data-ui="modern"] main[data-route="stats"] .stats-head #sDeck{flex:0 1 300px;min-width:0}
@@ -1323,7 +1323,7 @@ html[data-ui="modern"] main[data-route="stats"] .period-btn{min-width:var(--m-h-
   font:var(--m-w-label) var(--m-fs-body)/1 var(--f-ui);cursor:pointer}
 html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="true"]{background:var(--m-nav-active-bg);color:var(--m-nav-active);font-weight:var(--m-w-button);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .3)}
 /* 20px between the stacked sections (Original keeps 8px) */
-html[data-ui="modern"] main[data-route="stats"] > .view{row-gap:20px}
+html[data-ui="modern"] main[data-route="stats"] > .view{row-gap:14px}
 html[data-ui="modern"] main[data-route="stats"] .period-btn:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="false"]:hover{background:var(--surface-3);color:var(--text)}}
 /* 90 days is 90 bars: thinner gaps so each stays a visible column */
@@ -1331,8 +1331,8 @@ html[data-ui="modern"] main[data-route="stats"] .chart-cols:has(.col:nth-child(6
 html[data-ui="modern"] main[data-route="stats"] .pick-btn,html[data-ui="modern"] main[data-route="stats"] #sDeck{min-height:44px;border-radius:var(--r-sm);background:var(--surface-sunken);
   border-color:var(--line-strong);font-weight:var(--m-w-label);font-size:var(--m-fs-body)}
 /* panels */
-html[data-ui="modern"] main[data-route="stats"] :is(.card.section,.cal-card,.stats-none,.pgrid .card){padding:22px 26px;border-radius:var(--r-xl)}
-html[data-ui="modern"] main[data-route="stats"] .mhead{margin-bottom:var(--s-3)}
+html[data-ui="modern"] main[data-route="stats"] :is(.card.section,.cal-card,.stats-none,.pgrid .card){padding:16px 26px;border-radius:var(--r-xl)}
+html[data-ui="modern"] main[data-route="stats"] .mhead{margin-bottom:8px}
 html[data-ui="modern"] main[data-route="stats"] .mhead .muted.small{font-size:var(--m-fs-small);font-weight:var(--m-w-label)}
 /* each panel heading has a small line icon (CSS masks: the same icons as the rest of the app, no extra markup) */
 html[data-ui="modern"] main[data-route="stats"] :is([data-card] h2,.ready-card h2){display:flex;align-items:center;gap:10px}
@@ -1417,10 +1417,10 @@ html[data-ui="modern"] main[data-route="stats"] .rs-card .mhead{justify-content:
 html[data-ui="modern"] main[data-route="stats"] .rs-card .rs-periods::before{content:"\00b7";margin-right:8px}
 html[data-ui="modern"] main[data-route="stats"] .rs-dot{background:var(--accent-text)}
 /* exam readiness (one course picked) and edit mode keep their own layout; only the type weight follows V10 */
-html[data-ui="modern"] main[data-route="stats"] .ready-card{padding:24px 28px;border-radius:var(--r-xl);background:var(--hero)}   /* (the foundation's panel fill would win over the hero, and its text is light) */
+html[data-ui="modern"] main[data-route="stats"] .ready-card{padding:16px 28px;border-radius:var(--r-xl);background:var(--hero)}   /* (the foundation's panel fill would win over the hero, and its text is light) */
 html[data-ui="modern"] main[data-route="stats"] .ready-line b{font-weight:var(--m-w-strong)}
 @media (max-width:780px){
-  html[data-ui="modern"] main[data-route="stats"] :is(.card.section,.cal-card,.stats-none,.pgrid .card){padding:18px 18px}
+  html[data-ui="modern"] main[data-route="stats"] :is(.card.section,.cal-card,.stats-none,.pgrid .card){padding:14px 18px}
   html[data-ui="modern"] main[data-route="stats"] .pgrid{gap:12px}
 }
 
@@ -2155,10 +2155,10 @@ html[data-ui="modern"] .t-compare{margin-top:14px}
 }
 
 /* V10 Stats summary. Keep the existing panel masks and give each a tinted square. */
-html[data-ui="modern"] main[data-route="stats"] .pgrid.stats-metrics{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:12px}
+html[data-ui="modern"] main[data-route="stats"] .pgrid.stats-metrics{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:10px}
 html[data-ui="modern"] main[data-route="stats"] .stats-metrics .card.metric{
   display:flex;flex-direction:column;justify-content:center;position:relative;min-width:0;
-  padding:20px 14px 20px 84px;min-height:104px;overflow-wrap:anywhere}
+  padding:10px 14px 10px 84px;min-height:84px;overflow-wrap:anywhere}
 html[data-ui="modern"] .stats-metrics .pc-reviews{--tone:#b19aff}
 html[data-ui="modern"] .stats-metrics .pc-ret{--tone:#60dabb}
 html[data-ui="modern"] .stats-metrics .pc-time{--tone:#8ebffa}
@@ -2174,7 +2174,7 @@ html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric .big{font
   html[data-ui="modern"] main[data-route="stats"] .pgrid.stats-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:560px){
-  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .card.metric{padding:14px clamp(10px,3vw,14px);min-height:92px}
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .card.metric{padding:9px clamp(10px,3vw,14px);min-height:74px}
   html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2{gap:6px}
   html[data-ui="modern"] .stats-metrics .metric::before{display:none}
   html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2::before{
@@ -2215,6 +2215,7 @@ html[data-ui="modern"] :is(button.dc-row,.dc-detail summary,#showGrid,#compareMo
   html[data-ui="modern"] .dc-row > :is(:nth-child(2),:nth-child(3)){display:none}
   html[data-ui="modern"] .dc-name{gap:7px}
   html[data-ui="modern"] .dc-count{display:block;color:var(--text-2);font-size:.75rem;font-weight:450}
+  html[data-ui="modern"] main[data-route="stats"] .stats-head{margin-bottom:8px}
   html[data-ui="modern"] main[data-route="stats"] .stats-end{margin:0;width:100%;justify-content:space-between;gap:6px}
   html[data-ui="modern"] main[data-route="stats"] .period-btn{padding:0 8px;font-size:var(--m-fs-small)}
   html[data-ui="modern"] main[data-route="stats"] .stats-head .pick-btn{flex:1 1 100%}
