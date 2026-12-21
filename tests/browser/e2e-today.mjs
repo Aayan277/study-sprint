@@ -130,6 +130,25 @@ await page.click('#snRaise'); await page.waitForFunction(() => !document.getElem
 ok(await page.evaluate(async () => { const db = await import('./js/db.js'); const [p, c] = [await db.getDeck('Pp'), await db.getDeck('Cc')]; return [p.newPerDay, c.newPerDay]; }).then(([pn, cn]) => pn >= planN && cn === planN), 'Raise sets the parent to at least N and the deck to N (' + planN + ')');
 ok(/subdeck's limit holds it back/.test(await page.locator('[data-newplan=Pq]').textContent()) && await page.locator('[data-setnew=Pq]').count() === 0, 'a subdeck\'s limit holds it back: a note, no button');
 await run(async () => { const db = await import('./js/db.js'); for (const id of ['Cc', 'Pp', 'Cq', 'Pq']) await db.deleteDeck(id); });
+// Nested: Grand (own 20) > Mid (Preset, 10 cards of its own) > Deep (the exam deck), and Side (30 cards) next to Mid. Grand must allow
+// Deep's N plus what Mid's own cards and Side can start, and the Raise button says the number it saves.
+await run(async () => {
+  const db = await import('./js/db.js'); const now = Date.now(), D = 86400000;
+  const x = new Date(now - 4 * 3600000 + 6 * D);
+  const examDate = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const cards = (deckId, p, n) => Array.from({ length: n }, (_, i) => ({ id: p + i, deckId, front: p + i, back: p + i, tags: [], created: i }));
+  await db.addDeckWithCards({ id: 'Gg', name: 'Grand', color: '#46A758', created: now + 10, newPerDay: 20 }, []);
+  await db.addDeckWithCards({ id: 'Mm', name: 'Mid', parentId: 'Gg', color: '#46A758', created: now + 11 }, cards('Mm', 'mm', 10));
+  await db.addDeckWithCards({ id: 'Dd', name: 'Deep', parentId: 'Mm', color: '#46A758', created: now + 12, examDate, newPerDay: 15 }, cards('Dd', 'dd', 90));
+  await db.addDeckWithCards({ id: 'Ss', name: 'Side', parentId: 'Gg', color: '#46A758', created: now + 13 }, cards('Ss', 'ss', 30));
+});
+await page.reload(); await page.waitForSelector('[data-newplan=Dd]');
+await page.click('[data-setnew=Dd]'); await page.waitForSelector('#snRaise');
+const nestN = +/Set (\d+)/.exec(await page.textContent('#sheetTitle'))[1], nestRaise = +/to (\d+)$/.exec((await page.textContent('#snRaise')).trim())[1];
+ok(/Grand/.test(await page.textContent('#sheet .rs-warn')) && nestRaise === nestN + 10 + 20, `the nested plan counts Mid's own cards and Side: Raise Grand to ${nestN} + 10 + 20 = ${nestRaise}`);
+await page.click('#snRaise'); await page.waitForFunction(() => !document.getElementById('sheet').open);
+ok(await page.evaluate(async () => (await (await import('./js/db.js')).getDeck('Gg')).newPerDay) === nestRaise, 'Raise saves the number on its button');
+await run(async () => { const db = await import('./js/db.js'); for (const id of ['Dd', 'Mm', 'Ss', 'Gg']) await db.deleteDeck(id); });
 await run(async () => { await (await import('./js/db.js')).deleteDeck('Nx'); });
 await page.reload(); await page.waitForSelector('.tdeck');
 

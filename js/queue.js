@@ -231,8 +231,9 @@ export const reviewPreset = settings => (Number.isFinite(settings?.reviewLimit) 
 // A deck's limit before Custom study extras: its own number, else the preset.
 export const deckNewLimit = (deck, settings) => (Number.isFinite(deck?.newPerDay) ? deck.newPerDay : newPreset(settings));
 export const deckReviewLimit = (deck, settings) => (Number.isFinite(deck?.reviewPerDay) ? deck.reviewPerDay : reviewPreset(settings));
-// A hint beside a deck's own review limit: about ten times its new-card limit (Anki's rule of thumb).
-export const recommendedReviews = newLimit => Math.max(1, Math.round(newLimit) * 10);
+// The faint number in an empty review box, and what "This deck" starts with: about ten times the deck's new-card limit
+// (Anki's rule of thumb). A new limit of 0 would give 0, so it gives 200 (the usual 20 a day).
+export const recommendedReviews = newLimit => (Math.round(newLimit) > 0 ? Math.round(newLimit) * 10 : 200);
 
 // Which decks a card counts against. A deck always counts against its own limit. A parent counts too, but ONLY when the
 // parent has a limit of its own set ("This deck", `field` is a number): a parent on the Preset caps nobody but itself.
@@ -258,7 +259,8 @@ export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), ch
     const d = deckOf.get(l.cardId);
     if (d === undefined) continue;
     const at = lifted instanceof Map ? lifted.get(d) : lifted?.has(d) ? 0 : undefined;
-    // (done after the deck was lifted: it counts for the deck only, so the parent keeps what is left for its other decks)
+    // (done after the deck was lifted: it counts for the deck only, so the parent keeps what is left for its other decks;
+    //  reviews synced from another device after this device's lift time are left uncharged from the parent too, which is accepted)
     for (const a of at !== undefined && l.timestamp >= at ? [d] : chains?.get(d) || [d]) done.set(a, (done.get(a) || 0) + 1);
   }
   const byDeck = new Map();

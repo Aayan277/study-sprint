@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS = {
   restDays: {},      // days off for the streak: { 'YYYY-MM-DD': { on, at } }, merged per day when syncing (sync-merge.js)
   rescue: null,      // catch-up plan after a break: { start, days, backlog, pauseNew, at } (queue.js rescueToday). Synced, newest wins; Today clears it when it is over
   extraNew: null,    // { day, byDeck: { deckId: n } }: extra new cards added for one day with Custom study (an old { day, n } = every deck)
-  extraReviews: null, // { day, byDeck: { deckId: true } }: decks whose review limit is lifted for one day ("Review N more"). This device only
+  extraReviews: null, // { day, byDeck: { deckId: { at } } }: decks whose review limit is lifted for one day ("Review N more"; `at` is when, so later reviews are not charged to the parents). This device only
   appBadge: false,       // Settings → Study → Reminders: show the due count on the app icon (badge.js). This device only
   reminderTime: '19:00', // the time last used for the daily calendar reminder (reminders.js). This device only
   whatsNewSeen: null, // the newest version whose "What's new" card was shown or dismissed on this device (whats-new.js). This device only

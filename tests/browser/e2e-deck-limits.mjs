@@ -166,6 +166,11 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
   });
   ok(m.chip === '1,234' && m.text === '+120' && m.gap >= 0 && m.gap < 12 && m.clear, `+120 sits right after the 1,234 chip and stays out of the New column: ${JSON.stringify(m)}`);
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/today-over-limit-4digit.png` });
+  await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300);
+  const ph = await p.evaluate(() => { const row = document.querySelector('.mt-row'), over = row.querySelector('.md-over').getBoundingClientRect(); return { right: over.right, w: innerWidth, scroll: document.documentElement.scrollWidth }; });
+  ok(ph.right <= ph.w && ph.scroll <= ph.w, `at 390 wide the +120 stays on the screen: ${JSON.stringify(ph)}`);
+  await p.locator(".mt-row").first().scrollIntoViewIfNeeded();
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/today-over-limit-4digit-390.png` });
   await p.context().close();
 }
 

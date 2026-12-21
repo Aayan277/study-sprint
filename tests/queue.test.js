@@ -541,6 +541,7 @@ test('limits: reviews have no limit by default, and a reviewLimit someone alread
   assert.equal(buildQueue(cs, states, 0, NOW, l).queue.length, 250);
   assert.equal(recommendedReviews(20), 200);
   assert.equal(recommendedReviews(7), 70);
+  assert.equal(recommendedReviews(0), 200);   // a new limit of 0 does not pre-fill a review limit of 1
 });
 
 test('limits: each deck\'s review limit is its own too', () => {
