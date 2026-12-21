@@ -200,7 +200,14 @@ for (const [w, h, ui, mode] of LOOKS) {
   await p.keyboard.press('Escape');
 
   // ---------- Stats: retention vs target ----------
-  await sheetSettled(p); await p.goto(URL + '#/stats'); await p.waitForSelector('#retSplit .rs-group', { timeout: 15000 });
+  await sheetSettled(p); await p.goto(URL + '#/stats');
+  if (ui === 'modern') {
+    const toggle = p.locator('.dc-detail summary');
+    await toggle.waitFor();
+    ok(await toggle.textContent() === 'Retention vs target' && await p.isHidden('#retSplit'), `${tag}: deck comparison folds the detailed breakdown`);
+    await toggle.click();
+  }
+  await p.waitForSelector('#retSplit .rs-group', { timeout: 15000 });
   ok((await p.locator('#retSplit .rs-group').count()) === 3, `${tag}: Stats shows 7, 30 and 90 days`);
   const st = await p.textContent('#retSplit');
   ok(/Last 7 days/.test(st) && /Last 30 days/.test(st) && /Last 90 days/.test(st) && /Young/.test(st) && /Mature/.test(st) && /target \d\d%/.test(st), `${tag}: young and mature against the target, per period`);
