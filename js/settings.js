@@ -1317,6 +1317,7 @@ async function wipeThisDevice() {
   await db.setSetting('appBadge', appBadge === true);
   await db.setSetting('reminderTime', reminderTime || '19:00');
   if (whatsNewSeen) await db.setSetting('whatsNewSeen', whatsNewSeen);          // this device has seen those notes, wiped or not
+  await db.setSetting('styleMoved', true);          // this device was already moved to Modern (app.js moveToModern): a Classic choice stays
   app.settings = { ...db.DEFAULT_SETTINGS, theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, largeCardText, shuffleCards, showIntervals, appBadge, reminderTime, whatsNewSeen: whatsNewSeen ?? null };
   await app.markOnboarded();          // someone resetting has seen the first-run start
   await app.seedSampleDeck();

@@ -6,9 +6,9 @@ import { contactHTML, legalLinksHTML } from '../js/legal.js';
 
 const URL_ = 'https://github.com/aayan277/study-sprint';
 
-test('no address set: points to the project page and asks for no personal details', () => {
+test('no address set: points to GitHub and asks for no personal details', () => {
   const html = contactHTML({ contactEmail: '', projectUrl: URL_ });
-  assert.match(html, /open an issue on the <a href="https:\/\/github\.com\/aayan277\/study-sprint"/);
+  assert.match(html, /open an issue on <a href="https:\/\/github\.com\/aayan277\/study-sprint"/);
   assert.match(html, /please don’t post personal details there/);
   assert.doesNotMatch(html, /mailto:/);
 });
@@ -22,7 +22,7 @@ test('a hostile value is never put in the page as markup', () => {
   const html = contactHTML({ contactEmail: 'a"<b>@x.y', projectUrl: URL_ });
   assert.doesNotMatch(html, /<b>/);
   assert.doesNotMatch(html, /mailto:/);
-  assert.match(html, /project page/);
+  assert.match(html, />GitHub</);
 });
 
 test('the default argument reads SITE from sync-config.js', () => {

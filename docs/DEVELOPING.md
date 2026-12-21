@@ -93,8 +93,8 @@ Phones keep the old copy of the app files until `CACHE` in `sw.js` changes. So o
 Branches that are worked on side by side don't bump `sw.js`; do one bump when they are merged. Changes to files that aren't in `sw.js` (the README, for one) need no bump.
 
 If the look of the app changed, also run `node tests/browser/readme-shots.mjs`: it remakes the screenshots in `docs/screenshots/`
-(Today, Review, Play, Stats, Decks, Import and a computer shot) from the real app in Modern, Violet Dark. The README and the manifest
-(`screenshots`) use them, so they never go stale. The pictures at the top of the README (`docs/hero.png` and `docs/hero-light.png`)
+(phone shots of Today, Review, Play, Stats, Decks and Import for the manifest, and computer shots of Today, Review, Play, Decks and
+Import for the README) from the real app in Modern, Violet Dark, so they never go stale. `docs/hero.png`, `docs/hero-light.png`
 and the link-preview image (`icons/og-1200x630.png`) are made from those screenshots by `node tests/browser/promo-images.mjs`: run it after `readme-shots.mjs`, or when the headline changes.
 
 ## Running the tests

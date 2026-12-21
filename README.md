@@ -2,22 +2,17 @@
 
 Flashcards that come back right before you forget. Spaced repetition, timed practice and your own decks, in a free app that works offline.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.png">
-    <img src="docs/hero.png" width="100%" alt="Study Sprint: the headline “Study less. Remember more.” above the Today screen on a computer and a phone">
-  </picture>
-</p>
+<p align="center"><img src="docs/screenshots/desktop.png" width="100%" alt="Study Sprint on a computer: the Today screen with the study queue, progress, your decks and the review forecast"></p>
 
 <p align="center"><a href="https://aayan277.github.io/study-sprint/"><b>Open the app</b></a></p>
 
 <p align="center">
-  <img src="docs/screenshots/today.png" width="150" alt="Today: a ring for today's work, one Start button and a list of decks with due and new counts">
-  <img src="docs/screenshots/review.png" width="150" alt="Review: a flipped card with rating buttons and the next interval on each">
-  <img src="docs/screenshots/play.png" width="150" alt="Play: timed rounds in three formats">
-  <img src="docs/screenshots/stats.png" width="150" alt="Stats: streak, retention and a study calendar">
-  <img src="docs/screenshots/decks.png" width="150" alt="Decks: a list of decks with due, card and new counts and a mastery ring">
-  <img src="docs/screenshots/import.png" width="150" alt="Import: pasted notes turned into cards, with a preview">
+  <img src="docs/screenshots/desktop-review.png" width="49%" alt="Review: a card with its question and answer, and the Again, Hard, Good and Easy buttons with the next interval on each">
+  <img src="docs/screenshots/desktop-decks.png" width="49%" alt="Decks: every deck with its due and new cards and how much of it you have seen">
+</p>
+<p align="center">
+  <img src="docs/screenshots/desktop-import.png" width="49%" alt="Import: pasted notes turned into cards, with an editable preview">
+  <img src="docs/screenshots/desktop-play.png" width="49%" alt="Play: timed practice rounds for a deck">
 </p>
 
 ## What it does

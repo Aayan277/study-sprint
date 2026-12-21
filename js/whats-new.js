@@ -8,6 +8,9 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.76', items: [
+    'Everyone now uses the Modern style. To go back to the previous look, choose Classic in Settings → Appearance.',
+  ] },
   { version: '4.75', items: [
     'New installs now start in the Modern style, which is no longer a Beta. The previous look is called Classic, in Settings → Appearance.',
   ] },

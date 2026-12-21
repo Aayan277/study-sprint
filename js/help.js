@@ -132,7 +132,7 @@ export const SECTIONS = [
   ] },
   { title: 'Settings', items: [
     { id: 'modern-style', q: 'What are the Modern and Classic styles?', a: `
-      <p><b>Modern</b> is the look new installs start with. <b>Classic</b> is the previous look. Switch at any time under Settings → Appearance → More settings → <b>Style</b>. It changes only how the app looks, never your cards or schedules, and applies to this device only.</p>
+      <p><b>Modern</b> is the app’s look. <b>Classic</b> is the previous look, if you prefer it. Switch at any time under Settings → Appearance → More settings → <b>Style</b>. It changes only how the app looks, never your cards or schedules, and applies to this device only.</p>
       <p>In Modern, the Due and New numbers on Today and Decks are buttons that study just those cards, and the <b>Review forecast</b> shows the next 7 days. At the end of a session, <b>Retry difficult cards</b> repeats the cards you pressed Again or Hard on.</p>` },
     { id: 'steps', q: 'How do I enter learning steps?', a: `
       <p><b>Learning steps</b> are the short gaps while a card is new. <b>Relearning steps</b> are the gaps after you press Again on a review. Type gaps separated by spaces, using <b>m</b> for minutes, <b>h</b> for hours and <b>d</b> for days, for example <b>1m 10m</b> or <b>30m 1d</b>. <b>Reset</b> restores the default.</p>` },
