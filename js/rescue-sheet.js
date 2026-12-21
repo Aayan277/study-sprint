@@ -7,17 +7,18 @@
 import * as db from './db.js';
 import { dayStart } from './days.js';
 import { helpLink } from './help.js';
-import { rescueBacklog } from './queue.js';
+import { rescueBacklog, reviewCapacity } from './queue.js';
 import { dismissRescueToday } from './study-data.js';
 import { openSheet, closeSheet, esc, plural, toast, $ } from './ui.js';
 
-// The warning text for a review limit that is lower than the plan needs ('' when it is fine).
-//   quota  overdue cards a day the plan asks for       usual  your usual reviews a day
-export function limitWarning(reviewLimit, quota, usual) {
-  if (!Number.isFinite(reviewLimit)) return '';
+// The warning text for review limits that are lower than the plan needs ('' when it is fine).
+//   capacity  reviews a day the decks' limits allow together       quota  overdue cards a day the plan asks for
+//   usual     your usual reviews a day
+export function limitWarning(capacity, quota, usual) {
+  if (!Number.isFinite(capacity)) return '';
   const need = Math.ceil(quota + usual);
-  if (reviewLimit >= need) return '';
-  return `Your limit of ${plural(reviewLimit, 'review')} a day is lower than the ${need} this plan needs, so it will take longer. Raise "Reviews per day" in Settings, or clear it.`;
+  if (capacity >= need) return '';
+  return `Your decks' limits allow ${plural(capacity, 'review')} a day in all, lower than the ${need} this plan needs, so it will take longer. Raise "Reviews per day" in Settings or in Edit deck.`;
 }
 
 // The plan a new "Start" saves. The backlog is counted again now: Today may have been open past the new day's start,
@@ -35,7 +36,7 @@ export function openRescueSheet({ data, state, offer = null, onChange = () => {}
   const days = offer ? offer.n : running.days;
   let pauseNew = running ? running.pauseNew !== false : true;
   const quota = offer ? Math.ceil(state.backlog / days) : Math.ceil((data.rescue?.remaining ?? 0) / Math.max(1, days - (data.rescue?.k ?? 1) + 1));
-  const warn = limitWarning(data.settings.reviewLimit, quota, state.typical);
+  const warn = limitWarning(reviewCapacity(data.decks, data.settings), quota, state.typical);
   openSheet(`
     <h2 id="sheetTitle">${offer ? 'Catch up over ' + days + ' days' : 'Catch-up plan'}</h2>
     ${offer

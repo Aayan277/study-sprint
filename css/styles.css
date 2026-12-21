@@ -1447,6 +1447,15 @@ main[data-route="stats"] .card.section > .note:last-child{margin-top:auto;paddin
 .stepper input{width:64px;text-align:center;font:600 var(--fs-md) var(--f-num);padding:9px 4px}
 .num-box{width:110px;font:600 var(--fs-md) var(--f-num);padding:9px 10px}
 .num-box::placeholder{font-family:var(--f-ui);font-weight:400}
+/* Edit deck → Daily limits: each limit is Preset or This deck (+ its own number); "recommended ≈ N" sits beside the review limit */
+.deck-limits{display:grid;gap:var(--s-3)}
+.deck-limits .deck-group-h{margin:0;font-size:var(--fs-md);font-weight:600}
+.lim-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3)}
+.lim-row + .lim-row{margin-top:var(--s-2)}
+.lim-l{flex:0 0 100%;font-weight:600}
+.lim-row .num-box[hidden]{display:none}
+.lim-rec{font-size:var(--fs-sm);color:var(--text-2);white-space:nowrap}
+.lim-rec b{font:600 var(--fs-sm) var(--f-num);color:var(--text)}
 .easy-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s-2)}
 .easy-day{display:grid;gap:4px;font-size:var(--fs-sm);color:var(--text-2)}
 .easy-day select{font-size:var(--fs-base);padding:7px 8px}

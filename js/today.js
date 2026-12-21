@@ -9,10 +9,10 @@
 import * as db from './db.js';
 import { deckSchedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
-import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday } from './study-data.js';
+import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday, withSubdecks } from './study-data.js';
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
-import { buildQueue, cleanLearnOrder, extraNewToday, NEW } from './queue.js';
+import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
 import { dueForecast } from './stats-calc.js';
@@ -267,17 +267,16 @@ export async function renderToday(el) {
     const inside = subtreeIds(data.decks, deck.id);
     const unstarted = data.cards.filter(c => inside.has(c.deckId) && !(data.statesById.get(c.id)?.state > NEW)).length;
     const n = newPerDayToFinish(unstarted, info.daysLeft);
-    // What a day allows: the lowest of the limits that apply, each raised by today's Custom study extra.
+    // What a day allows: the lowest of the limits that apply (each deck's own, else the Preset), each raised by that deck's Custom study extra.
     // Limits other than the deck's own are listed in `others`; the deck's own limit is the one the button sets.
-    const own = d => (Number.isFinite(d.newPerDay) ? d.newPerDay + data.extra : Infinity);
+    const own = d => deckNewLimit(d, data.settings) + extraFor(data.extra, d.id);
     const left = new Map();                                 // deck id → unstarted cards sitting directly in it
     for (const c of data.cards) if (!(data.statesById.get(c.id)?.state > NEW)) left.set(c.deckId, (left.get(c.deckId) || 0) + 1);
     // How many new cards a day a deck and its subdecks can start: its own limit, or what its cards and subdecks allow.
     const startable = (d, ownToo = true) =>
       Math.min(ownToo ? own(d) : Infinity, (left.get(d.id) || 0) + data.decks.filter(k => k.parentId === d.id).reduce((t, k) => t + startable(k), 0));
     const others = [
-      { limit: data.settings.newPerDay + data.extra, text: `Settings limit too low (needs ${n})` },
-      ...ancestors(data.decks, deck.id).slice(1).filter(d => Number.isFinite(d.newPerDay))
+      ...ancestors(data.decks, deck.id).slice(1)
         .map(d => ({ limit: own(d), text: `${d.name}'s limit: ${own(d)} a day` })),
       { limit: startable(deck, false), text: 'A subdeck\'s limit holds it back' }
     ];
@@ -307,7 +306,7 @@ export async function renderToday(el) {
     const { n } = newPlan(deck, info);
     openSheet(`
       <h2 id="sheetTitle">Set ${n} new cards a day?</h2>
-      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the overall limit of ' + data.settings.newPerDay}. You can change it any time in Edit deck.</p>
+      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="snNo">Cancel</button>
         <button class="btn primary" type="button" id="snYes">Set ${n} a day</button>
@@ -700,8 +699,8 @@ export async function renderToday(el) {
     $('csPlus').addEventListener('click', () => setExtra(extra + 5));
     $('csNewBtn').addEventListener('click', async () => {
       setExtra($('csNew').value);
-      const n = extraNewToday(data.settings.extraNew) + extra;       // adds to any extras from earlier today
-      await db.setSetting('extraNew', { day: dayStart(), n });
+      // Each deck being studied (and the decks inside it) gets `extra` more today, on top of any added earlier today.
+      await db.setSetting('extraNew', addExtraNew(data.settings.extraNew, [...withSubdecks(data, chosen.length ? chosen : allIds)], extra));
       closeSheet();
       toast(`${plural(extra, 'extra new card')} for today`);
       renderToday(el);

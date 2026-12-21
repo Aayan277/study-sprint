@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS = {
   singleKeys: true,      // Single-key shortcuts in Review, Play and the card sheet (E, I, R, D, Z, 1-4, ...); off for voice control and switch users (WCAG 2.1.4). This device only
   statsReadiness: true,  // Stats for one course: a readiness header with an Exam prep button, Mastery on top (off = no header). This device only
   targetRetention: 0.9,
-  newPerDay: 20,
+  newPerDay: 20,    // the Preset for new cards per day in every deck (a deck's own number replaces it). Was one total before v4.80. Synced
   timer: 8,          // seconds per question in Play
   reviewDecks: [],   // decks chosen on the Review screen; empty means all decks
   reviewTyping: false, // type answers instead of flipping
@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS = {
   leechThreshold: 8,         // forgotten this many times = a leech (0 = off); see browse-logic.js
   leechAction: 'suspend',    // 'suspend' or 'tag'
   learnOrder: 'mixed',       // where same-day learning cards go in Review: 'before' | 'mixed' (as always) | 'after' the reviews (queue.js). Synced, newest wins
-  reviewLimit: null,         // reviews per day across all decks (null = no limit)
+  reviewLimit: 200,          // the Preset for reviews per day in every deck (a deck's own number replaces it). Was one total before v4.80: a number set then carries over. Synced
   ignoreBefore: null,        // 'YYYY-MM-DD' or null: the optimizer and the health check ignore reviews before this day (messy early history). Synced, newest wins
   fsrsParams: null,          // your own FSRS weights from the optimizer: { w, at, reviews, cards, logLoss, rmse, version } or null (the standard ones); see sched-settings.js. Synced, newest wins
   statsLayout: null,         // Customise Stats: { order, hidden, size } or null (the default layout); see stats-layout.js. Synced, newest wins
@@ -65,7 +65,7 @@ export const DEFAULT_SETTINGS = {
   easyDays: ['normal', 'normal', 'normal', 'normal', 'normal', 'normal', 'normal'],   // Sunday first: 'normal' | 'reduced' | 'minimum' (balance.js)
   restDays: {},      // days off for the streak: { 'YYYY-MM-DD': { on, at } }, merged per day when syncing (sync-merge.js)
   rescue: null,      // catch-up plan after a break: { start, days, backlog, pauseNew, at } (queue.js rescueToday). Synced, newest wins; Today clears it when it is over
-  extraNew: null,    // { day, n }: extra new cards added for one day with Custom study
+  extraNew: null,    // { day, byDeck: { deckId: n } }: extra new cards added for one day with Custom study (an old { day, n } = every deck)
   appBadge: false,       // Settings → Study → Reminders: show the due count on the app icon (badge.js). This device only
   reminderTime: '19:00', // the time last used for the daily calendar reminder (reminders.js). This device only
   whatsNewSeen: null, // the newest version whose "What's new" card was shown or dismissed on this device (whats-new.js). This device only

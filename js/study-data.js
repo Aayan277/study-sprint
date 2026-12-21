@@ -3,7 +3,7 @@
 
 import * as db from './db.js';
 import { dayStart, dayEnd } from './days.js';
-import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, RELEARNING } from './queue.js';
+import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, newPreset, reviewPreset, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, RELEARNING } from './queue.js';
 import { isHidden } from './card-checks.js';
 import { chainMap, subtreeIds, treeOrder, effectiveDeck } from './deck-tree.js';
 import { examInfo, examPrepQueue, examSchedule } from './exam.js';
@@ -80,14 +80,14 @@ export async function loadAll({ history = false, fullHistory = false } = {}) {
   const now = Date.now();
   const hiddenCount = cards.filter(c => isHidden(c, now)).length;
   const visible = cards.filter(c => !isHidden(c, now));
-  // New cards left today: the overall limit, each deck's own limit, plus any extra added with Custom study.
+  // New cards left today in each deck: its own limit (else the Preset), plus any extra added with Custom study for it. No overall total.
   const extra = extraNewToday(settings.extraNew, now);
   const deckOf = new Map(cards.map(c => [c.id, c.deckId]));
   // A parent deck's limits cap its subdecks too (chains).
   const chains = chainMap(decks);
-  const newLeft = newLimits({ perDay: settings.newPerDay, decks, logs, deckOf, extra, now, chains });
-  // Reviews left today: the overall daily review limit and each deck's own (none by default).
-  const reviewLeft = reviewLimits({ perDay: settings.reviewLimit, decks, logs, deckOf, now, chains });
+  const newLeft = newLimits({ perDay: newPreset(settings), decks, logs, deckOf, extra, now, chains });
+  // Reviews left today in each deck: its own limit, else the review Preset (200 by default).
+  const reviewLeft = reviewLimits({ perDay: reviewPreset(settings), decks, logs, deckOf, now, chains });
   const statesById = new Map(states.map(s => [s.cardId, s]));
   // Decks with an exam: cards that need a review before it are brought forward (the final pass, see exam.js).
   const exam = examSchedule(decks, visible, statesById, now, null, null, settings.easyDays, personalW20(settings));
@@ -99,9 +99,6 @@ export async function loadAll({ history = false, fullHistory = false } = {}) {
   return { settings, decks, allCards: cards, answered, rescue, exempt, depth: new Map(tree.map(x => [x.deck.id, x.depth])), cards: visible, hiddenCount, logs, history: history ? recent : null, deckOf, extra, statesById, newLeft, reviewLeft,
     exam, split: splitCards(visible, statesById, now, exam), splitAt: now };
 }
-
-// Is any review limit set (overall or on a deck)? Without one, subdecks' due counts can't add up to more than their parent's.
-export const hasReviewLimit = data => Number.isFinite(data.settings.reviewLimit) || data.decks.some(d => Number.isFinite(d.reviewPerDay)) || !!data.rescue;      // (a catch-up plan gives every deck row up to `allow`)
 
 // A set of decks and everything inside them.
 export const withSubdecks = (data, deckIds) => new Set(deckIds.flatMap(id => [...subtreeIds(data.decks, id)]));

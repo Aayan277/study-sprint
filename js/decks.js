@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, foldOpen, saveFold, showFieldError, clearFieldError, undoOpts } from './ui.js';
-import { loadAll, countFor, hasReviewLimit } from './study-data.js';
+import { loadAll, countFor } from './study-data.js';
 import { startStudy } from './today.js';
 import { dayEnd } from './days.js';
 import { isHidden, searchCards, prefoldIdle } from './browse-logic.js';
@@ -16,6 +16,7 @@ import { leftOutNote, fetchMissingFor } from './lazy-media.js';
 import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps } from './sched-settings.js';
 import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
 import { go as navGo, up } from './nav.js';
+import { newPreset, reviewPreset, recommendedReviews } from './queue.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
 
 // Colors a deck can have. Mid-tones, so they read on both light and dark themes.
@@ -445,13 +446,10 @@ function modernWorkspace(el, s) {
 
 // "Shared limit: 20 due today" (or '' when they don't).
 // The subdecks are counted one by one, each against the same shared limits, so they can add up to more than the parent shows.
-// With no limits at all that can't happen, and if it does the numbers are wrong: say so in the console (dev builds).
 function sharedLimitNote(today, deck, kids, depth, counts) {
   const direct = kids.filter(k => k.depth === depth + 1).map(k => countFor(today, [k.deck.id]));
   if (!direct.length) return '';
   const sumDue = direct.reduce((n, c) => n + c.due, 0), sumNew = direct.reduce((n, c) => n + c.fresh, 0);
-  // Only a review limit can make the subdecks' due add up to more than the deck (newPerDay is always set, so it says nothing).
-  if (!hasReviewLimit(today) && (sumDue > counts.due) && /^(localhost|127\.)/.test(location.hostname)) console.warn(`Deck counts: the subdecks of "${deck.name}" add up to more than the deck`, { sumDue, sumNew, counts });
   const [n, word] = sumDue > counts.due ? [counts.due, 'due'] : sumNew > counts.fresh ? [counts.fresh, 'new'] : [0, ''];
   return word ? `Shared limit: ${n} ${word} today` : '';
 }
@@ -613,19 +611,15 @@ async function openExport(deck, decks, deckCards) {
 
 // ---------- a deck's study options (Edit deck) ----------
 // Limits for this deck, and (optionally) its own scheduling settings instead of the overall ones in Settings.
-//   deck.newPerDay / deck.reviewPerDay   null = only the overall limits apply
+//   deck.newPerDay / deck.reviewPerDay   null = the Preset (Settings) applies; a number = "This deck" (see limitsHTML)
 //   deck.options                         null = use the overall settings; otherwise
 //                                        { targetRetention, learningSteps, relearningSteps, maxInterval }
 function studyOptionsHTML(deck) {
   const own = !!deck.options, o = deck.options || {};
   const num = v => (Number.isFinite(v) ? v : '');
-  return `<details class="card-info" id="deckOpts" ${own || Number.isFinite(deck.newPerDay) || Number.isFinite(deck.reviewPerDay) ? 'open' : ''}>
+  return `<details class="card-info" id="deckOpts" ${own ? 'open' : ''}>
       <summary>Study options for this deck</summary>
       <div class="deck-opts">
-        <label class="field"><span>New cards per day</span>
-          <input id="deckNew" type="number" inputmode="numeric" min="0" max="999" placeholder="Overall" value="${num(deck.newPerDay)}"></label>
-        <label class="field"><span>Reviews per day</span>
-          <input id="deckRev" type="number" inputmode="numeric" min="1" max="9999" placeholder="Overall" value="${num(deck.reviewPerDay)}"></label>
         <label class="adv-row switch-row" style="border:0;padding:0"><span><b>Use my overall settings</b></span>
           <input id="deckOwnOff" type="checkbox" class="switch" ${own ? '' : 'checked'}></label>
         <div id="deckOwn" ${own ? '' : 'hidden'}>
@@ -639,6 +633,54 @@ function studyOptionsHTML(deck) {
         </div>
       </div>
     </details>`;
+}
+// "Daily limits": New cards/day and Maximum reviews/day, each either the Preset (Settings) or This deck's own number.
+// Preset is saved as null on the deck. "recommended ≈ N" is about 10× the new-card limit that applies (Anki's rule of thumb).
+function limitsHTML(deck, settings) {
+  const preset = { new: newPreset(settings), rev: reviewPreset(settings) };
+  const row = (key, label, id, own, min, max) => `<div class="lim-row" data-lim="${key}">
+        <span class="lim-l" id="lim-${key}-l">${label}</span>
+        <div class="chips" role="group" aria-labelledby="lim-${key}-l">
+          <button type="button" class="tchip" data-mode="preset" aria-pressed="${!Number.isFinite(own)}">Preset <small>${preset[key]}</small></button>
+          <button type="button" class="tchip" data-mode="own" aria-pressed="${Number.isFinite(own)}">This deck</button>
+        </div>
+        <input id="${id}" class="num-box" type="number" inputmode="numeric" min="${min}" max="${max}" value="${Number.isFinite(own) ? own : ''}" aria-label="${label} for this deck" ${Number.isFinite(own) ? '' : 'hidden'}>
+        ${key === 'rev' ? `<span class="lim-rec" id="limRec" aria-label="Recommended: about ${recommendedReviews(Number.isFinite(deck.newPerDay) ? deck.newPerDay : preset.new)}">recommended ≈ <b>${recommendedReviews(Number.isFinite(deck.newPerDay) ? deck.newPerDay : preset.new)}</b></span>` : ''}
+      </div>`;
+  const body = row('new', 'New cards/day', 'deckNew', deck.newPerDay, 0, 999) + row('rev', 'Maximum reviews/day', 'deckRev', deck.reviewPerDay, 1, 9999);
+  return `<div class="deck-group deck-limits" role="group" aria-labelledby="deckLimH" data-new-preset="${preset.new}" data-rev-preset="${preset.rev}">
+      <h3 class="deck-group-h" id="deckLimH">Daily limits</h3>${body}</div>`;
+}
+function wireLimits() {
+  const box = document.querySelector('#deckForm .deck-limits');
+  if (!box) return;
+  const presetOf = { new: +box.dataset.newPreset, rev: +box.dataset.revPreset };
+  const input = { new: $('deckNew'), rev: $('deckRev') };
+  const modeOf = key => box.querySelector(`[data-lim="${key}"] [aria-pressed="true"]`)?.dataset.mode;
+  const recommend = () => {
+    const n = modeOf('new') === 'own' && input.new.value !== '' ? Math.max(0, Math.min(999, Math.round(Number(input.new.value) || 0))) : presetOf.new;
+    const rec = recommendedReviews(n);
+    $('limRec').innerHTML = `recommended ≈ <b>${rec}</b>`;
+    $('limRec').setAttribute('aria-label', `Recommended: about ${rec}`);
+  };
+  box.querySelectorAll('.lim-row').forEach(rowEl => rowEl.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    const key = rowEl.dataset.lim;
+    rowEl.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    input[key].hidden = b.dataset.mode !== 'own';
+    if (b.dataset.mode === 'own') { if (input[key].value === '') input[key].value = presetOf[key]; input[key].focus(); }
+    recommend();
+  })));
+  input.new.addEventListener('input', recommend);
+}
+// { newPerDay, reviewPerDay } from the Daily limits: null for Preset, else the number typed for This deck.
+function readLimits() {
+  const box = document.querySelector('#deckForm .deck-limits');
+  const read = (key, id, min, max) => {
+    const raw = $(id).value.trim();
+    return box.querySelector(`[data-lim="${key}"] [data-mode="own"]`).getAttribute('aria-pressed') === 'true' && raw !== ''
+      ? Math.max(min, Math.min(max, Math.round(Number(raw) || min))) : null;
+  };
+  return { newPerDay: read('new', 'deckNew', 0, 999), reviewPerDay: read('rev', 'deckRev', 1, 9999) };
 }
 function wireStudyOptions(deck) {
   $('deckRet').addEventListener('input', e => { $('deckRetOut').textContent = `${e.target.value}%`; });
@@ -669,15 +711,13 @@ function wireStudyOptions(deck) {
 }
 // { reviewPerDay, options } from the form, or { error }.
 function readStudyOptions() {
-  const rev = $('deckRev').value.trim();
-  const reviewPerDay = rev ? Math.max(1, Math.min(9999, Math.round(Number(rev) || 1))) : null;
-  if ($('deckOwnOff').checked) return { reviewPerDay, options: null };
+  if ($('deckOwnOff').checked) return { options: null };
   const ls = parseSteps($('deckLs').value || SCHED_DEFAULTS.learningSteps), rs = parseSteps($('deckRs').value || SCHED_DEFAULTS.relearningSteps);
   if (ls.error) return { error: `Learning steps: ${ls.error}`, field: 'deckLs' };
   if (rs.error) return { error: `Relearning steps: ${rs.error}`, field: 'deckRs' };
   const mi = parseMaxInterval($('deckMax').value || 36500);
   if (mi.error) return { error: `Maximum interval: ${mi.error}`, field: 'deckMax' };
-  return { reviewPerDay, options: {
+  return { options: {
     targetRetention: +$('deckRet').value / 100,
     learningSteps: formatSteps(ls.steps), relearningSteps: formatSteps(rs.steps), maxInterval: mi.days
   } };
@@ -694,6 +734,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
   const language = isNew && welcomeGoal === 'language';
   const academic = !isNew || !welcomeGoal || welcomeGoal === 'school';
   const decks = (await db.getDecks()).sort((a, b) => a.created - b.created);
+  const settings = await db.getSettings();
   const parentNow = isNew ? parentId : deck.parentId || '';
   let color = deck?.color || decks.find(d => d.id === parentNow)?.color || DECK_COLORS[Math.floor(Math.random() * DECK_COLORS.length)];
   // Where it can go: top level, or inside any deck that isn't this one or inside it.
@@ -716,6 +757,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
         <input id="deckExam" type="date" value="${esc(deck?.examDate || '')}"></label>` : ''}
       ${places.length ? `<label class="field"><span>Inside</span>
         <select id="deckParent" class="select"><option value="">Nothing (a top-level deck)</option>${places.map(c => `<option value="${esc(c.id)}" ${c.id === parentNow ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : '<input type="hidden" id="deckParent" value="">'}
+      ${isNew ? '' : limitsHTML(deck, settings)}
       <div class="field"><span id="colorLabel">Color</span>
         <div class="swatches" role="group" aria-labelledby="colorLabel">
           ${DECK_COLORS.map(c => `<button type="button" class="swatch" style="--c:${c}" data-color="${c}" aria-pressed="${c === color}" aria-label="Color ${c}"></button>`).join('')}
@@ -747,7 +789,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
     sheet.querySelectorAll('.swatch').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   }));
   $('deckCancel').addEventListener('click', closeSheet);
-  if (!isNew) wireStudyOptions(deck);
+  if (!isNew) { wireStudyOptions(deck); wireLimits(); }
 
   let saving = false;
   $('deckForm').addEventListener('submit', async e => {
@@ -768,9 +810,8 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
     const soundAuto = soundOn === (parentId ? inherited()?.soundAuto : true) ? null : soundOn;      // (nothing stored = the default, on)
     const typeOn = !!$('deckTypeIn')?.checked;
     const typeAnswers = typeOn === (parentId ? !!inherited()?.typeAnswers : false) ? null : typeOn;      // (nothing stored = follow the deck it's inside, else off)
-    // This deck's own new-card limit: blank = none (only the overall limit applies).
-    const raw = $('deckNew')?.value.trim();
-    const newPerDay = raw ? Math.max(0, Math.min(999, Math.round(Number(raw) || 0))) : null;
+    // Daily limits: null = the Preset, else this deck's own number.
+    const { newPerDay, reviewPerDay } = isNew ? {} : readLimits();
     let options = null;
     if (!isNew) {
       const read = readStudyOptions();
@@ -783,7 +824,7 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
       ? { id: db.newId(), name, course, color, parentId, created: Date.now(), ...(newExam ? { examDate: newExam } : {}),
           ...(language && $('deckTts').value ? { ttsLang: $('deckTts').value } : {}),
           ...(language && typeAnswers !== null ? { typeAnswers } : {}) }
-      : { ...deck, name, course, color, parentId, newPerDay, reviewPerDay: options.reviewPerDay, options: options.options,
+      : { ...deck, name, course, color, parentId, newPerDay, reviewPerDay, options: options.options,
         examDate: $('deckExam')?.value || null, ttsLang: $('deckTts')?.value || '', ttsAuto, soundAuto, typeAnswers };
     // A new exam date (its own, or from the deck it's moved into) brings forward the cards scheduled after it: see
     // commitDeck in exam-sheet.js, which the short "Add exam date" sheet uses too. (A new deck has no cards to move yet.)

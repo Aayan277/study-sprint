@@ -219,22 +219,41 @@ function capReviews(items, limit) {
   });
 }
 
-// How many reviews are still allowed today, overall and for each deck with its own limit. Like newLimits:
-//   perDay  the overall limit (null = no limit)       decks  each deck's optional reviewPerDay
+// The daily limits every deck starts from (Settings → "Preset"). A deck's own number ("This deck") replaces them.
+// settings.newPerDay is the new-card preset; settings.reviewLimit (kept from the old "reviews per day" box, so a number
+// someone already set carries over) is the review preset. Nothing set = 20 new and 200 reviews.
+export const NEW_PRESET_DEFAULT = 20, REVIEW_PRESET_DEFAULT = 200;
+export const newPreset = settings => (Number.isFinite(settings?.newPerDay) ? settings.newPerDay : NEW_PRESET_DEFAULT);
+export const reviewPreset = settings => (Number.isFinite(settings?.reviewLimit) && settings.reviewLimit > 0 ? settings.reviewLimit : REVIEW_PRESET_DEFAULT);
+// A deck's limit before Custom study extras: its own number, else the preset.
+export const deckNewLimit = (deck, settings) => (Number.isFinite(deck?.newPerDay) ? deck.newPerDay : newPreset(settings));
+export const deckReviewLimit = (deck, settings) => (Number.isFinite(deck?.reviewPerDay) ? deck.reviewPerDay : reviewPreset(settings));
+// What Anki suggests for the review limit: about ten times the new-card limit.
+export const recommendedReviews = newLimit => Math.max(0, Math.round(newLimit)) * 10;
+
+// What a day of reviews can hold across all decks: the review limit of each top-level deck (its own, else the Preset);
+// a deck's limit also covers the decks inside it.
+export function reviewCapacity(decks, settings) {
+  return decks.filter(d => !d.parentId).reduce((n, d) => n + deckReviewLimit(d, settings), 0) || reviewPreset(settings);
+}
+// How many reviews are still allowed today in each deck. There is no overall total: every deck has its own limit
+// (its reviewPerDay, else `perDay`, the preset), and a parent's limit also covers its subdecks (chains).
+//   perDay  the review preset (settings: reviewPreset)      decks  each deck's optional reviewPerDay
 // Reviews of graduated cards done today (in Review, or Play answers that counted) use up the limits.
 export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), chains }) {
   const start = dayStart(now);
   const done = new Map();
-  let total = 0;
   for (const l of logs) {
     if (l.timestamp < start || l.state !== REVIEW || !(l.source === 'review' || (isPracticeSource(l.source) && l.applied))) continue;
-    total++;
     const d = deckOf.get(l.cardId);
     if (d !== undefined) for (const a of chains?.get(d) || [d]) done.set(a, (done.get(a) || 0) + 1);
   }
   const byDeck = new Map();
-  for (const d of decks) if (Number.isFinite(d.reviewPerDay)) byDeck.set(d.id, Math.max(0, d.reviewPerDay - (done.get(d.id) || 0)));
-  return { total: Number.isFinite(perDay) ? Math.max(0, perDay - total) : Infinity, byDeck, chains };
+  for (const d of decks) {
+    const limit = Number.isFinite(d.reviewPerDay) ? d.reviewPerDay : perDay;
+    if (Number.isFinite(limit)) byDeck.set(d.id, Math.max(0, limit - (done.get(d.id) || 0)));
+  }
+  return { total: Infinity, byDeck, chains };
 }
 
 // Today's new cards, in order, within the overall limit and each deck's own limit (if it has one).
@@ -268,13 +287,13 @@ function countUpChains(ids, deckOf, chains) {
   return counts;
 }
 
-// How many new cards are still allowed today, overall and for each deck with its own limit.
-//   perDay   the overall limit from Settings
+// How many new cards are still allowed today in each deck. There is no overall total: every deck has its own limit.
+//   perDay   the new-card preset from Settings (used by decks with no newPerDay of their own)
 //   decks    all decks; a deck's optional newPerDay is its own limit
 //   logs     today's answers
 //   deckOf   Map cardId → deckId
-//   extra    extra new cards added for today with Custom study (raises every limit)
-// Returns { total, byDeck: Map deckId → new cards left }.
+//   extra    extra new cards added for today with Custom study: extraNewToday() (a number is "all decks")
+// Returns { total: Infinity, byDeck: Map deckId → new cards left }.
 //   chains   optional (subdecks): deck id → [it, its parent, …] from deck-tree.js chainMap(). A subdeck's
 //            new cards count toward its parents' limits too.
 export function newLimits({ perDay, decks, logs, deckOf, extra = 0, now = Date.now(), chains }) {
@@ -285,9 +304,10 @@ export function newLimits({ perDay, decks, logs, deckOf, extra = 0, now = Date.n
   const studied = countUpChains(ids, deckOf, chains);
   const byDeck = new Map();
   for (const d of decks) {
-    if (Number.isFinite(d.newPerDay)) byDeck.set(d.id, Math.max(0, d.newPerDay + extra - (studied.get(d.id) || 0)));
+    const limit = Number.isFinite(d.newPerDay) ? d.newPerDay : perDay;
+    if (Number.isFinite(limit)) byDeck.set(d.id, Math.max(0, limit + extraFor(extra, d.id) - (studied.get(d.id) || 0)));
   }
-  return { total: Math.max(0, perDay + extra - newStudiedToday(logs, now)), byDeck, chains };
+  return { total: Infinity, byDeck, chains };
 }
 
 // Play in a deck with an exam starts new cards, within the same limits as Review (see autograde.js).
@@ -310,8 +330,20 @@ export function giveBackNewFor(limit, deckId) {
   limit.total++;
 }
 
-// Custom study: extra new cards added for today, or 0 if they were added on an earlier day.
-export const extraNewToday = (extraNew, now = Date.now()) => (extraNew && extraNew.day === dayStart(now) ? extraNew.n : 0);
+// Custom study: extra new cards added for today, per deck: { all, byDeck: { deckId: n } }. Nothing if they were added on an
+// earlier day. An old { day, n } value (one number for every deck) is read as `all`.
+export function extraNewToday(extraNew, now = Date.now()) {
+  if (!extraNew || extraNew.day !== dayStart(now)) return { all: 0, byDeck: {} };
+  return { all: Number.isFinite(extraNew.n) ? extraNew.n : 0, byDeck: extraNew.byDeck && typeof extraNew.byDeck === 'object' ? extraNew.byDeck : {} };
+}
+// The extra for one deck. Also accepts a plain number (the same for every deck).
+export const extraFor = (extra, deckId) => (typeof extra === 'number' ? extra : (extra?.all || 0) + (extra?.byDeck?.[deckId] || 0));
+// Add `n` extra new cards today to each of these decks, on top of any added earlier today: the value to save as settings.extraNew.
+export function addExtraNew(extraNew, deckIds, n, now = Date.now()) {
+  const cur = extraNewToday(extraNew, now), byDeck = { ...cur.byDeck };
+  for (const id of deckIds) byDeck[id] = (byDeck[id] || 0) + n;
+  return { day: dayStart(now), ...(cur.all ? { n: cur.all } : {}), byDeck };
+}
 
 // Custom study: review ahead. Review cards that aren't due today but are due within the next `days` days,
 // soonest first. (Learning cards are left out: they're due again soon anyway.)

@@ -1,0 +1,125 @@
+// Per-deck daily limits (v4.80). Edit deck → Daily limits: New cards/day and Maximum reviews/day, each Preset or This deck,
+// saved and reloaded in Modern and Classic; Start with three decks at different limits shows the right new-card total
+// (no overall cap); one phone-width (390) check of the section.
+// Run with: node tests/browser/run.mjs deck-limits   (set LIMIT_SHOTS=<folder> to also save screenshots there)
+import { chromium } from './pw.mjs';
+const browser = await chromium.launch();
+const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
+const errors = [];
+const APP = 'http://localhost:8123/';
+const SHOTS = process.env.LIMIT_SHOTS || '';
+
+async function open(ui, viewport, mobile = false) {
+  const theme = { ui, skin: 'violet', mode: 'dark', oled: false };
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
+  await ctx.addInitScript(t => { try { localStorage.setItem('study-sprint-theme', JSON.stringify(t)); } catch { /* fine */ } }, theme);
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errors.push('pageerror ' + e.stack));
+  p.on('console', m => { if (m.type() === 'error' && !/katex|jsdelivr|Failed to load resource|net::ERR/i.test(m.text())) errors.push('console ' + m.text()); });
+  await p.goto(APP + '#/decks'); await p.waitForSelector('.deck');
+  await p.evaluate(async theme => {
+    const db = await import('./js/db.js');
+    await db.setSetting('theme', theme);
+    await db.deleteDeck('sample');
+    // Three decks of 30 new cards each: A has its own 5 a day, B follows the Preset, C has its own 12.
+    const cards = (id, n) => Array.from({ length: n }, (_, i) => ({ id: id + i, deckId: id, front: `Q ${id} ${i}?`, back: `A ${id} ${i}`, tags: [], created: i + 1 }));
+    await db.addDeckWithCards({ id: 'dA', name: 'Alpha', color: '#3E63DD', created: 100, newPerDay: 5 }, cards('dA', 30));
+    await db.addDeckWithCards({ id: 'dB', name: 'Beta', color: '#46A758', created: 200 }, cards('dB', 30));
+    await db.addDeckWithCards({ id: 'dC', name: 'Gamma', color: '#E5484D', created: 300, newPerDay: 12, reviewPerDay: 40 }, cards('dC', 30));
+  }, theme);
+  await p.reload(); await p.waitForSelector('.deck');
+  return p;
+}
+const editDeck = async (p, id) => {
+  await p.evaluate(async id => { const db = await import('./js/db.js'); (await import('./js/decks.js')).openDeckEditor(await db.getDeck(id), () => {}); }, id);
+  await p.waitForSelector('#sheet[open] .deck-limits');
+};
+const getDeck = (p, id) => p.evaluate(async id => { const d = await (await import('./js/db.js')).getDeck(id); return { n: d.newPerDay ?? null, r: d.reviewPerDay ?? null }; }, id);
+const save = async p => { await p.click('#sheet button[type=submit]'); await p.waitForFunction(() => !document.getElementById('sheet').open); };
+const pressed = (p, key) => p.$eval(`.lim-row[data-lim=${key}] [aria-pressed=true]`, b => b.dataset.mode);
+const newCount = async p => { await p.goto(APP + '#/today'); await p.waitForSelector('[data-count=new]'); return +(await p.textContent('[data-count=new]')); };
+
+for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
+  const p = await open(ui, { width: 1280, height: 900 });
+  ok(await p.evaluate(ui => document.documentElement.dataset.ui === ui, ui), `${label}: the style is applied`);
+
+  // No overall cap: 5 + 20 (Preset) + 12 = 37 new cards, not 20
+  ok(await newCount(p) === 37, `${label}: Start counts each deck's own new limit (5 + 20 + 12 = 37), got ${await p.textContent('[data-count=new]')}`);
+  await p.goto(APP + '#/decks'); await p.waitForSelector('.deck');
+
+  // Beta follows the Preset
+  await editDeck(p, 'dB');
+  ok((await p.textContent('.deck-limits h3')).trim() === 'Daily limits', `${label}: the section is called Daily limits`);
+  ok(await p.evaluate(() => { const f = document.getElementById('deckForm'), g = f.querySelector('.deck-limits'); return [...f.children].indexOf(g) <= 6 && g.getBoundingClientRect().top < innerHeight; }), `${label}: it sits near the top of Edit deck`);
+  ok(await pressed(p, 'new') === 'preset' && await pressed(p, 'rev') === 'preset', `${label}: a deck with no number shows Preset`);
+  ok((await p.textContent('.lim-row[data-lim=new] [data-mode=preset]')).replace(/\s+/g, ' ').trim() === 'Preset 20', `${label}: Preset shows the preset number (new 20)`);
+  ok((await p.textContent('.lim-row[data-lim=rev] [data-mode=preset]')).replace(/\s+/g, ' ').trim() === 'Preset 200', `${label}: Preset shows the preset number (reviews 200)`);
+  ok(await p.$eval('#deckNew', e => e.hidden) && await p.$eval('#deckRev', e => e.hidden), `${label}: the number boxes appear only for This deck`);
+  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === 'recommended ≈ 200', `${label}: recommended ≈ 10× the new limit (200)`);
+  // Buttons are the app's own chips (rounded like the rest of the app, not square)
+  ok(await p.$eval('.lim-row .tchip', b => parseFloat(getComputedStyle(b).borderTopLeftRadius) >= 8), `${label}: the choices use the app's chip shape`);
+  if (SHOTS && ui === 'modern') { await p.locator('.deck-limits').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SHOTS}/edit-deck-limits-modern-desktop.png` }); }
+
+  await p.click('.lim-row[data-lim=new] [data-mode=own]');
+  ok(await p.$eval('#deckNew', e => !e.hidden && e.value === '20'), `${label}: This deck starts from the preset number`);
+  await p.fill('#deckNew', '8');
+  await p.dispatchEvent('#deckNew', 'input');
+  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === 'recommended ≈ 80', `${label}: recommended follows the new limit (80)`);
+  await p.click('.lim-row[data-lim=rev] [data-mode=own]');
+  await p.fill('#deckRev', '75');
+  await save(p);
+  const b = await getDeck(p, 'dB');
+  ok(b.n === 8 && b.r === 75, `${label}: This deck saves the numbers (8 and 75): ${JSON.stringify(b)}`);
+  ok(await newCount(p) === 25, `${label}: Start now counts 5 + 8 + 12 = 25, got ${await p.textContent('[data-count=new]')}`);
+
+  // Reload: This deck is remembered, and Alpha/Gamma (own numbers) show This deck too
+  await p.reload(); await p.waitForSelector('[data-count=new]');
+  await editDeck(p, 'dB');
+  ok(await pressed(p, 'new') === 'own' && await pressed(p, 'rev') === 'own' && await p.inputValue('#deckNew') === '8' && await p.inputValue('#deckRev') === '75', `${label}: after a reload Beta shows This deck 8 / 75`);
+  await p.click('#deckCancel');
+  await editDeck(p, 'dC');
+  ok(await pressed(p, 'new') === 'own' && await p.inputValue('#deckNew') === '12' && await p.inputValue('#deckRev') === '40', `${label}: Gamma keeps its own 12 / 40`);
+  await p.click('#deckCancel');
+
+  // Back to Preset saves null, and the preset in Settings moves every deck on Preset
+  await editDeck(p, 'dB');
+  await p.click('.lim-row[data-lim=new] [data-mode=preset]'); await p.click('.lim-row[data-lim=rev] [data-mode=preset]');
+  ok(await p.$eval('#deckNew', e => e.hidden), `${label}: choosing Preset hides the number box`);
+  await save(p);
+  const b2 = await getDeck(p, 'dB');
+  ok(b2.n === null && b2.r === null, `${label}: Preset is saved as null on the deck: ${JSON.stringify(b2)}`);
+  await p.evaluate(async () => (await import('./js/db.js')).setSetting('newPerDay', 30));
+  await p.reload(); await p.waitForSelector('[data-count=new]');
+  ok(await newCount(p) === 5 + 30 + 12, `${label}: changing the Preset to 30 moves a deck on Preset (5 + 30 + 12), got ${await p.textContent('[data-count=new]')}`);
+  await editDeck(p, 'dB');
+  ok((await p.textContent('.lim-row[data-lim=new] [data-mode=preset]')).replace(/\s+/g, ' ').trim() === 'Preset 30', `${label}: Preset shows the new preset number (30)`);
+  await p.click('#deckCancel');
+
+  // Settings: the old boxes are the Preset
+  await p.goto(APP + '#/decks'); await p.waitForSelector('.deck'); await p.goto(APP + '#/settings'); await p.waitForSelector('#npd');
+  ok(await p.inputValue('#npd') === '30' && await p.inputValue('#rpd') === '200', `${label}: Settings shows the Preset (30 new, 200 reviews)`);
+  ok((await p.textContent('#studyTitle ~ .set-row')).includes('Preset'), `${label}: Settings labels the new-cards box as the Preset`);
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: no sideways scroll`);
+  await p.context().close();
+}
+
+// ---------------- phone, 390 wide
+{
+  const p = await open('modern', { width: 390, height: 800 }, true);
+  await editDeck(p, 'dC');
+  const m = await p.evaluate(() => {
+    const g = document.querySelector('.deck-limits').getBoundingClientRect(), s = document.getElementById('sheet').getBoundingClientRect();
+    const kids = [...document.querySelectorAll('.deck-limits button, .deck-limits input, .deck-limits .lim-rec')].map(e => e.getBoundingClientRect());
+    return { inside: g.left >= s.left - 1 && g.right <= s.right + 1, kidsInside: kids.every(r => r.left >= s.left - 1 && r.right <= s.right + 1), tap: [...document.querySelectorAll('.deck-limits .tchip')].every(b => b.getBoundingClientRect().height >= 40),
+      noScroll: document.documentElement.scrollWidth <= innerWidth && document.getElementById('sheet').scrollWidth <= document.getElementById('sheet').clientWidth + 1 };
+  });
+  ok(m.inside && m.kidsInside, '390px: the Daily limits section and its controls fit inside the sheet');
+  ok(m.tap, '390px: the Preset / This deck buttons are at least 40px tall');
+  ok(m.noScroll, '390px: no sideways scroll');
+  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === 'recommended ≈ 120', '390px: recommended ≈ 120 for Gamma (12 new)');
+  if (SHOTS) { await p.locator('.deck-limits').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SHOTS}/edit-deck-limits-modern-phone.png` }); }
+  await p.context().close();
+}
+
+ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+await browser.close();

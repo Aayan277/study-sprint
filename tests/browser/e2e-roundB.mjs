@@ -21,6 +21,7 @@ ok(await dueCount() === 4, 'overall limit: 4 due');
 // deck limit + own settings
 await p.goto('http://localhost:8123/#/deck/sample'); await deckMenu(p); await p.click('#editDeck'); await p.waitForSelector('#deckOpts');
 await p.click('#deckOpts summary');
+await p.click('.lim-row[data-lim=rev] [data-mode=own]');
 await p.fill('#deckRev', '2');
 await p.click('#deckOwnOff');
 await p.waitForFunction(() => document.querySelector('#deckLs').value === '1m 10m');

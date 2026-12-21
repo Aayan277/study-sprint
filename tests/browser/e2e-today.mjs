@@ -99,12 +99,16 @@ ok(await page.evaluate(async () => (await (await import('./js/db.js')).getDeck('
 await page.waitForSelector('[data-newplan=Nx]');
 ok(await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 1 && await page.locator('[data-setnew=Nx]').count() === 0, 'afterwards the line says On track');
 await page.screenshot({ path: SP + '/t-exam-new.png', fullPage: true }); await noHScroll('today with the new-a-day line');
-// When a limit the button can't change is what holds it back, the line says which one instead of offering a button
-// that wouldn't get there: the overall limit, a parent deck's, or a subdeck's.
+// There is no overall limit any more (v4.80): the Preset is only what a deck without its own number uses. A lower Preset does not hold
+// back a deck that has its own 15; a deck on the Preset gets the "Set to 15 a day" button. When a limit the button can't change is what
+// holds it back, the line says which one instead of offering a button that wouldn't get there: a parent deck's, or a subdeck's.
 await run(async () => { await (await import('./js/db.js')).setSetting('newPerDay', 10); });
 await page.reload(); await page.waitForSelector('[data-newplan=Nx]');
 let nx = await page.locator('[data-newplan=Nx]').textContent();
-ok(/Settings limit too low \(needs 15\)/.test(nx) && await page.locator('[data-setnew=Nx]').count() === 0 && await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 0, 'the overall limit holds it back: a note, no button: ' + nx.replace(/\s+/g, ' '));
+ok(!/Settings limit/.test(nx) && await page.locator('[data-setnew=Nx]').count() === 0 && await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 1, 'a lower Preset does not hold back a deck with its own limit: On track: ' + nx.replace(/\s+/g, ' '));
+await run(async () => { const db = await import('./js/db.js'); await db.saveDeck({ ...(await db.getDeck('Nx')), newPerDay: null }); });
+await page.reload(); await page.waitForSelector('[data-newplan=Nx]');
+ok(await page.locator('[data-setnew=Nx]').count() === 1 && await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 0, 'a deck on the Preset (10 < 15) offers Set to 15 a day');
 await run(async () => {
   const db = await import('./js/db.js'); const now = Date.now(), D = 86400000;
   await db.setSetting('newPerDay', 20);

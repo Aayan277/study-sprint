@@ -15,6 +15,7 @@ import { ratingProbs, HORIZONS, RETENTION_MIN, RETENTION_MAX, SIM_CAP, suggestio
 import { TRAIN_SOURCES } from './fsrs-data.js';
 import { effectiveDeck, subtreeIds } from './deck-tree.js';
 import { examInfo, FINAL_DAYS } from './exam.js';
+import { deckNewLimit, deckReviewLimit, reviewCapacity } from './queue.js';
 import { deckSchedulerOptions, schedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
 import { niceMax } from './stats-calc.js';
@@ -72,7 +73,11 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
   const inScope = new Map(cards.map(c => [c.id, inside ? inside.has(c.deckId) : !effectiveDeck(decks, c.deckId).options]));
   const usable = rows.filter(l => TRAIN_SOURCES.includes(l.source) && l.rating >= 1 && l.rating <= 4 && inScope.get(l.cardId)).length;
   const deckRow = deckId ? decks.find(d => d.id === deckId) : null;
-  const newPerDay = Number.isFinite(deckRow?.newPerDay) ? deckRow.newPerDay : settings.newPerDay;
+  // One deck: its new-card limit. All decks: the limits of the top-level decks that still have unseen cards, added up
+  // (each deck brings its own new cards a day; a deck's limit also covers the decks inside it).
+  const hasUnseen = id => { const sub = subtreeIds(decks, id); return cards.some(c => !c.suspended && sub.has(c.deckId) && !(stateOf.get(c.id)?.state > 0)); };
+  const newPerDay = deckRow ? deckNewLimit(deckRow, settings)
+    : decks.filter(d => !d.parentId && hasUnseen(d.id)).reduce((n, d) => n + deckNewLimit(d, settings), 0);
   return {
     input: {
       w, existing, unseen: Int16Array.from(unseen), groups: groups.map(g => ({ exam: g.exam })),
@@ -82,7 +87,8 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
     },
     info: {
       started: existing.length, reviews: usable, unseen: unseen.length, skipped, groups, usingOwnWeights: !!params, ownProbs: probs.own,
-      reviewLimit: Number.isFinite(settings.reviewLimit) && settings.reviewLimit > 0 ? settings.reviewLimit : null
+      // One deck: its review limit. All decks: what the top-level decks' limits allow together.
+      reviewLimit: deckRow ? deckReviewLimit(deckRow, settings) : reviewCapacity(decks, settings)
     }
   };
 }
