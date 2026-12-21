@@ -530,7 +530,7 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
     display:flex;flex-direction:row;align-items:center;gap:6px;overflow:visible;background:none;bbox-shadow:none;z-index:6;pointer-events:none}
   html[data-ui="modern"] :is(.tabs-in,.side-foot,.side-tools){display:contents}
   html[data-ui="modern"] :is(.side-decks,#sideCollapse,.side-tip){display:none}
-  html[data-ui="modern"] :is(.tab,.side-set,.side-add,.side-streak,.side-sync,.side-help,.side-ib){pointer-events:auto}
+  html[data-ui="modern"] :is(.tab,.side-set,.side-add,.side-sync,.side-help,.side-ib){pointer-events:auto}
   html[data-ui="modern"] :is(.tab,.side-set){flex:none;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;width:auto;height:38px;min-height:38px;margin:0;padding:0 14px;
     border-radius:9px;font:610 .875rem/1 var(--f-ui);letter-spacing:0;white-space:nowrap;color:var(--m-nav-text);background:none;box-shadow:none;position:relative}
   html[data-ui="modern"] :is(.tab,.side-set) svg{width:18px;height:18px;flex:none}
@@ -547,9 +547,9 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"],html[data-ui="modern"] .tab[aria-current="true"]{color:var(--m-nav-active);background:var(--m-nav-active-bg);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
   html[data-ui="modern"] :is(.tab,.side-set)[aria-current="page"] svg,html[data-ui="modern"] .tab[aria-current="true"] svg{color:var(--m-nav-active)}
   @media (hover:hover) and (pointer:fine){
-    html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-streak,.side-sync):hover:not([aria-current="page"]){background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
+    html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-sync):hover:not([aria-current="page"]){background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
   }
-  html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-streak,.side-sync):focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
+  html[data-ui="modern"] :is(.tab,.side-set,.side-help,.side-ib,.side-add,.side-sync):focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
   html[data-ui="modern"] .side-badge{position:static;flex:none;margin:0 -4px 0 2px;width:auto;height:18px;min-width:22px;padding:0 6px;font-size:.75rem;font-weight:700;background:var(--m-due-chip);color:var(--m-due-text);box-shadow:none}
   html[data-ui="modern"] .tab[aria-current="page"] .side-badge,html[data-ui="modern"][data-rail="on"] .tab[aria-current="page"] .side-badge{background:var(--m-due-chip);color:var(--m-due-text);box-shadow:none}
   html[data-ui="modern"] .side-dot{position:static;flex:none;margin:0 2px 0 2px;box-shadow:0 0 0 3px var(--exam-tint)}
@@ -570,12 +570,8 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] .side-help svg{width:18px;height:18px}
   html[data-ui="modern"] #sideMode{flex:none;margin:0;width:38px;height:38px;border-radius:9px;color:var(--m-nav-text)}
   html[data-ui="modern"] #sideMode svg{width:18px;height:18px}
-  html[data-ui="modern"] .side-streak{flex:none;display:flex;align-items:center;gap:8px;height:41px;padding:0 12px;border-radius:9px;color:var(--m-streak);white-space:nowrap}
-  html[data-ui="modern"] .side-streak .ring{width:28px!important;height:28px!important}
-  html[data-ui="modern"] .side-streak .ring-in .ico,html[data-ui="modern"] .side-streak.kept .ring-in .ico{width:14px;height:14px;color:var(--m-streak)}
-  html[data-ui="modern"] .side-st{display:flex;align-items:center}
-  html[data-ui="modern"] .side-st b{font-size:.875rem;font-weight:610;color:var(--m-streak)}
-  html[data-ui="modern"] .side-st > span{display:none}
+  /* Stats and Today already show the streak and its details. */
+  html[data-ui="modern"] #sideStreak{display:none}
   /* the page sits under the bar, on the same side margins as the bar's content */
   html[data-ui="modern"] main{margin-left:0;padding-top:calc(var(--top-h) + 22px)}
   html[data-ui="modern"] main:not([data-route="deck"]){padding-left:var(--m-gutter);padding-right:var(--m-gutter)}
@@ -597,7 +593,7 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] :is(.tab:not([data-tab="play"]),.side-set) svg{display:none}
   html[data-ui="modern"] :is(.tab,.side-set)::before{display:none}
   html[data-ui="modern"] :is(.tab,.side-set){padding:0 11px}
-  html[data-ui="modern"] .side-sync span,html[data-ui="modern"] .side-st{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  html[data-ui="modern"] .side-sync span{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 /* a screen that is too narrow for the table: the Mastery column goes, then the rows stack their numbers under the name */
 @media (max-width:900px){
@@ -1343,16 +1339,16 @@ html[data-ui="modern"] main[data-route="stats"] :is([data-card] h2,.ready-card h
 html[data-ui="modern"] main[data-route="stats"] [data-card] h2::before,html[data-ui="modern"] main[data-route="stats"] .ready-card h2::before{content:"";flex:none;width:20px;height:20px;
   background:var(--accent-text);-webkit-mask:var(--ic) center / contain no-repeat;mask:var(--ic) center / contain no-repeat}
 html[data-ui="modern"] main[data-route="stats"] [data-card="streak"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M12%203c1%203.5%205%205.5%205%2010a5%205%200%200%201-10%200c0-2%201-3%202-4%20.3%201.2%201%202%202%202.2C10.5%208.5%2011%205.5%2012%203z'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="retention"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='8.5'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='4.5'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='1'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="rs"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M3%2017l6-6%204%204%208-8M15%207h6v6'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="retention"],[data-card="intervals"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='8.5'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='4.5'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='1'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="rs"],[data-card="trend"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M3%2017l6-6%204%204%208-8M15%207h6v6'/%3E%3C/svg%3E")}
 html[data-ui="modern"] main[data-route="stats"] [data-card="cal"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='3.5'%20y='5'%20width='17'%20height='15.5'%20rx='2.5'/%3E%3Cpath%20d='M3.5%2010h17M8%203v4M16%203v4'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="perDay"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M5%2020V10M12%2020V4M19%2020v-7'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="perDay"],[data-card="learned"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M5%2020V10M12%2020V4M19%2020v-7'/%3E%3C/svg%3E")}
 html[data-ui="modern"] main[data-route="stats"] [data-card="forecast"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='3.5'%20y='5'%20width='17'%20height='15.5'%20rx='2.5'/%3E%3Cpath%20d='M3.5%2010h17M8%203v4M16%203v4'/%3E%3C/svg%3E")}
 html[data-ui="modern"] main[data-route="stats"] [data-card="hardest"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M12%203l9.5%2017h-19z'/%3E%3Cpath%20d='M12%2010v4.5M12%2017.5h.01'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="buttons"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M21%2012A9%209%200%201%201%2012%203v9z'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="hours"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='9'/%3E%3Cpath%20d='M12%207v5l3%202'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="difficulty"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M4%207h9M17%207h3M4%2017h3M11%2017h9'/%3E%3Ccircle%20cx='15'%20cy='7'%20r='2'/%3E%3Ccircle%20cx='9'%20cy='17'%20r='2'/%3E%3C/svg%3E")}
-html[data-ui="modern"] main[data-route="stats"] [data-card="mastery"] h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M12%203l9%205-9%205-9-5z'/%3E%3Cpath%20d='M3%2013l9%205%209-5'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="buttons"],[data-card="improved"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M21%2012A9%209%200%201%201%2012%203v9z'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="hours"],[data-card="time"],[data-card="deckTime"],[data-card="recallTime"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='9'/%3E%3Cpath%20d='M12%207v5l3%202'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="difficulty"],[data-card="progress"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M4%207h9M17%207h3M4%2017h3M11%2017h9'/%3E%3Ccircle%20cx='15'%20cy='7'%20r='2'/%3E%3Ccircle%20cx='9'%20cy='17'%20r='2'/%3E%3C/svg%3E")}
+html[data-ui="modern"] main[data-route="stats"] :is([data-card="mastery"],[data-card="reviews"]) h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M12%203l9%205-9%205-9-5z'/%3E%3Cpath%20d='M3%2013l9%205%209-5'/%3E%3C/svg%3E")}
 html[data-ui="modern"] main[data-route="stats"] .ready-card h2::before{--ic:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M2%209l10-5%2010%205-10%205z'/%3E%3Cpath%20d='M6%2011v5c3%202%209%202%2012%200v-5'/%3E%3C/svg%3E")}
 /* Day streak and Retention are V10's metric tiles: a quiet label, then the number. The streak is a plain panel here (V10 only makes Today's queue a hero) */
 html[data-ui="modern"] main[data-route="stats"] .pgrid{gap:20px}
@@ -1395,7 +1391,23 @@ html[data-ui="modern"] main[data-route="stats"] .btn-bar span:first-child{border
 html[data-ui="modern"] main[data-route="stats"] .btn-bar span:last-child{border-radius:3px var(--r-sm) var(--r-sm) 3px}
 html[data-ui="modern"] main[data-route="stats"] .btn-row-head b{font-size:var(--m-fs-body);font-weight:var(--m-w-strong)}
 /* hardest cards: rows divided by a hairline, the miss count in V10's small red text */
-html[data-ui="modern"] main[data-route="stats"] .hard-list li{padding:14px 0}
+html[data-ui="modern"] main[data-route="stats"] .hard-list li{padding:9px 0}
+html[data-ui="modern"] :is(.stats-hardest, [data-card="forecast"]){container-type:inline-size}
+html[data-ui="modern"] [data-card="forecast"] .mhead{flex-wrap:wrap}
+@container (max-width:360px){
+  html[data-ui="modern"] #forecast .chart-x span:is(:nth-child(8),:nth-child(22)){visibility:hidden}
+}
+html[data-ui="modern"] .hard-deck{display:block;color:var(--text-2);font-size:var(--fs-xs);overflow-wrap:anywhere}
+html[data-ui="modern"] .hard-pair{min-width:0}
+@container (min-width:680px){
+  html[data-ui="modern"] .hard-list li:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 21% 31%;align-items:center;gap:16px}
+  html[data-ui="modern"] .hard-list .n{justify-content:flex-end;text-align:right;margin:0}
+  html[data-ui="modern"] .hard-deck{font-size:var(--fs-sm)}
+}
+@container (min-width:940px){
+  html[data-ui="modern"] .hard-pair{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:14px}
+  html[data-ui="modern"] .hard-pair .hard-occ{grid-column:1/-1}
+}
 html[data-ui="modern"] main[data-route="stats"] .hard-list li:first-child{padding-top:4px}
 html[data-ui="modern"] main[data-route="stats"] .hard-list .f{font-weight:var(--m-w-strong)}
 html[data-ui="modern"] main[data-route="stats"] .hard-list .n{color:var(--again);font-weight:var(--m-w-label)}
@@ -2141,3 +2153,118 @@ html[data-ui="modern"] .t-compare{margin-top:14px}
   html[data-ui="modern"] .t-answers .chips:has(> :nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
   html[data-ui="modern"] .t-answers .chips .tchip{justify-content:center;min-height:44px}
 }
+
+/* V10 Stats summary. Keep the existing panel masks and give each a tinted square. */
+html[data-ui="modern"] main[data-route="stats"] .pgrid.stats-metrics{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:12px}
+html[data-ui="modern"] main[data-route="stats"] .stats-metrics .card.metric{
+  display:flex;flex-direction:column;justify-content:center;position:relative;min-width:0;
+  padding:20px 14px 20px 84px;min-height:104px;overflow-wrap:anywhere}
+html[data-ui="modern"] .stats-metrics .pc-reviews{--tone:#b19aff}
+html[data-ui="modern"] .stats-metrics .pc-ret{--tone:#60dabb}
+html[data-ui="modern"] .stats-metrics .pc-time{--tone:#8ebffa}
+html[data-ui="modern"] .stats-metrics .pc-streak{--tone:#ffb172}
+html[data-ui="modern"][data-theme="light"] .stats-metrics .metric{--ink:color-mix(in srgb,var(--tone) 56%,black)}
+html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2::before,
+html[data-ui="modern"] .stats-metrics .metric::before{content:"";position:absolute;left:18px;top:50%;transform:translateY(-50%);width:48px;height:48px}
+html[data-ui="modern"] .stats-metrics .metric::before{border-radius:14px;background:color-mix(in srgb,var(--tone) 15%,transparent)}
+html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2::before{
+  background:var(--ink,var(--tone));mask-size:26px}
+html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric .big{font-size:clamp(1.45rem,2.2vw,2rem);line-height:1.15}
+@media(max-width:1023px){
+  html[data-ui="modern"] main[data-route="stats"] .pgrid.stats-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .card.metric{padding:14px clamp(10px,3vw,14px);min-height:92px}
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2{gap:6px}
+  html[data-ui="modern"] .stats-metrics .metric::before{display:none}
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2::before{
+    position:static;transform:none;width:18px;height:18px;mask-size:contain}
+}
+
+/* Deck comparison in the Modern Stats overview */
+html[data-ui="modern"] main[data-route="stats"] .rs-card .deck-compare .mhead{justify-content:space-between}
+html[data-ui="modern"] .dc-count{display:none}
+html[data-ui="modern"] #compareSort{width:auto;max-width:100%;min-height:44px;padding:0 12px;font-size:var(--m-fs-small);border-radius:10px}
+html[data-ui="modern"] .dc-row{
+  display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1.25fr) 1fr 1fr 1fr;gap:14px;
+  width:100%;align-items:center;text-align:right;min-height:54px;padding:0 8px;
+  font:var(--m-w-label) var(--m-fs-body)/1.35 var(--f-ui);font-variant-numeric:tabular-nums;
+  background:transparent;color:var(--text);border:0;border-top:1px solid var(--line);border-radius:0}
+html[data-ui="modern"] .dc-head{min-height:34px;color:var(--text-2);font-size:var(--m-fs-small);border:0}
+html[data-ui="modern"] .dc-row > :first-child{text-align:left}
+html[data-ui="modern"] .dc-name{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+html[data-ui="modern"] .dc-name::before{content:"";flex:none;width:10px;height:10px;background:var(--deck);border-radius:50%}
+html[data-ui="modern"] .dc-seen,html[data-ui="modern"] .dc-due{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+html[data-ui="modern"] .dc-track{height:6px;flex:1;border-radius:6px;background:var(--m-track);overflow:hidden}
+html[data-ui="modern"] .dc-track i{display:block;height:100%;border-radius:6px;background:var(--deck)}
+html[data-ui="modern"] .dc-seen,html[data-ui="modern"] .dc-reviews{font-size:var(--m-fs-small);color:var(--text-2)}
+html[data-ui="modern"] .dc-due .ico{width:16px;color:var(--text-3)}
+html[data-ui="modern"] .dc-head span:last-child{padding-right:28px}
+html[data-ui="modern"] button.dc-row:hover{background:var(--accent-tint)}
+html[data-ui="modern"] .dc-detail{border-top:1px solid var(--line);margin-top:6px}
+html[data-ui="modern"] .dc-detail summary,html[data-ui="modern"] :is(#compareMore,#showGrid){
+  cursor:pointer;color:var(--accent-text);font:var(--m-w-label) var(--m-fs-small)/1.4 var(--f-ui);min-height:44px;padding:12px 8px}
+html[data-ui="modern"] .dc-detail summary{color:var(--text-2);padding-bottom:4px}
+html[data-ui="modern"] :is(button.dc-row,.dc-detail summary,#showGrid,#compareMore):focus-visible{outline:2px solid var(--m-focus);outline-offset:1px}
+@media(min-width:1024px){
+  html[data-ui="modern"] .dc-more .more-toggle{display:flex;grid-column:1/-1;margin:0}
+  html[data-ui="modern"] .dc-more .more-body[hidden]{display:none}
+}
+@media(max-width:760px){
+  html[data-ui="modern"] .dc-row{grid-template-columns:minmax(0,1fr) 80px 75px;gap:6px;padding:6px 0;font-size:var(--m-fs-small)}
+  html[data-ui="modern"] .dc-row > :is(:nth-child(2),:nth-child(3)){display:none}
+  html[data-ui="modern"] .dc-name{gap:7px}
+  html[data-ui="modern"] .dc-count{display:block;color:var(--text-2);font-size:.75rem;font-weight:450}
+  html[data-ui="modern"] main[data-route="stats"] .stats-end{margin:0;width:100%;justify-content:space-between;gap:6px}
+  html[data-ui="modern"] main[data-route="stats"] .period-btn{padding:0 8px;font-size:var(--m-fs-small)}
+  html[data-ui="modern"] main[data-route="stats"] .stats-head .pick-btn{flex:1 1 100%}
+  html[data-ui="modern"] .dc-due{gap:4px}
+  html[data-ui="modern"] .dc-head span:last-child{padding-right:0}
+  html[data-ui="modern"] main[data-route="stats"] .rs-card .deck-compare .mhead{flex-wrap:wrap;gap:10px}
+}
+
+/* Library stats. The same widgets can be full width, paired, or on a phone. */
+html[data-ui="modern"] .insight{min-width:0;container-type:inline-size}
+html[data-ui="modern"] :is(.insight,.stats-hardest) .mhead{flex-wrap:wrap}
+html[data-ui="modern"] .insight-rows{display:grid;align-content:space-evenly;flex:1;gap:8px;font-variant-numeric:tabular-nums}
+html[data-ui="modern"] .insight-row,html[data-ui="modern"] .level-line{display:grid;align-items:center;gap:12px;font-size:var(--fs-sm);min-height:32px}
+html[data-ui="modern"] .insight-row{grid-template-columns:minmax(78px,1fr) minmax(24px,1.65fr) minmax(44px,auto)}
+html[data-ui="modern"] .insight-row:has(small){grid-template-columns:minmax(78px,1fr) minmax(24px,1.65fr) 44px 64px}
+html[data-ui="modern"] .insight-row span,html[data-ui="modern"] .improved-row{overflow-wrap:anywhere}
+html[data-ui="modern"] .insight-row div{height:8px;background:var(--line);border-radius:9px}
+html[data-ui="modern"] .insight-row i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--m-bar-a),var(--accent-text))}
+html[data-ui="modern"] .insight-row :is(b,small),html[data-ui="modern"] .level-line span:last-child{text-align:right}
+html[data-ui="modern"] .insight-row small,html[data-ui="modern"] .level-line span:last-child,html[data-ui="modern"] .trend-dates,html[data-ui="modern"] .trend-key span,html[data-ui="modern"] .quick-hard small{color:var(--text-2)}
+html[data-ui="modern"] .level-line{grid-template-columns:auto 1fr auto 58px;min-height:39px;border-bottom:1px solid var(--line)}
+html[data-ui="modern"] .level-line:last-child{border-bottom:none}
+html[data-ui="modern"] .insight .levels-bar{height:18px;gap:2px;margin:8px 0 16px}
+html[data-ui="modern"] .insight .levels-bar span{border-radius:2px}
+html[data-ui="modern"] .trend-key,html[data-ui="modern"] .trend-dates{display:flex;align-items:center;justify-content:space-between;font-size:var(--fs-sm)}
+html[data-ui="modern"] .trend-key b{font-size:1.5rem}
+html[data-ui="modern"] .trend-key span::before{content:"";display:inline-block;width:22px;border-top:2px dashed currentColor;vertical-align:middle;margin-right:8px}
+html[data-ui="modern"] .trend-plot{position:relative;min-height:134px;margin:16px 4px 8px 44px;background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 25%);border-bottom:1px solid var(--line)}
+html[data-ui="modern"] .trend-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+html[data-ui="modern"] .trend-plot path{fill:none;stroke:var(--accent-text);stroke-width:3px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+html[data-ui="modern"] .trend-plot .trend-goal{stroke:var(--text-2);stroke-dasharray:5 5;stroke-width:1.5px}
+html[data-ui="modern"] .trend-plot i{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--accent-text);transform:translate(-50%,-50%)}
+html[data-ui="modern"] .trend-dates{margin-bottom:12px;font-size:var(--fs-xs)}
+html[data-ui="modern"] main[data-route="stats"] .quick-hard li:not([hidden]){display:block;padding:0}
+html[data-ui="modern"] .quick-hard summary,html[data-ui="modern"] .improved-row summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:var(--fs-sm)}
+html[data-ui="modern"] .quick-hard summary::-webkit-details-marker{display:none}
+html[data-ui="modern"] .quick-hard summary :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-ui="modern"] .quick-hard summary span{font-weight:var(--m-w-strong)}
+html[data-ui="modern"] .quick-hard summary b{color:var(--again);font-size:var(--fs-xs)}
+html[data-ui="modern"] .quick-hard summary:hover span,html[data-ui="modern"] .quick-hard details[open] summary span{color:var(--accent-text)}
+html[data-ui="modern"] .quick-hard .hard-reveal{padding:4px 0 14px;overflow-wrap:anywhere}
+html[data-ui="modern"] .quick-hard .hard-reveal .b{display:block;overflow:visible}
+html[data-ui="modern"] .improved-row summary{grid-template-columns:1fr auto;border-bottom:1px solid var(--line)}
+html[data-ui="modern"] .improved-row b{color:var(--good)}
+@container (max-width:360px){
+  html[data-ui="modern"] .insight-row:has(small){grid-template-columns:80px minmax(0,1fr) 40px 52px;gap:5px;font-size:var(--fs-xs)}
+  html[data-ui="modern"] .quick-hard summary{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:6px 0}
+  html[data-ui="modern"] .quick-hard summary small{grid-column:1}
+  html[data-ui="modern"] .quick-hard summary b{grid-column:2;grid-row:1/3}
+}
+
+html[data-ui="modern"] .trend-plot em{position:absolute;right:calc(100% + 8px);transform:translateY(-50%);font:inherit;font-size:var(--fs-xs);color:var(--text-2)}
+html[data-ui="modern"] .trend-dates{padding-left:40px}

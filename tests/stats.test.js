@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { dayKey, daysAgoStart, dayStreak, retention, isDueReview, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, studyCalendar, buttonCounts, hourly, difficultyBands, answerDays, streakFromDays, calendarFromDays, lazyStreak, streakRuns, streakText, weekOf, restDaySet } from '../js/stats-calc.js';
+import { availableForecast, learningStats, deckComparison, rankedDecks, dayKey, daysAgoStart, dayStreak, retention, isDueReview, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, studyCalendar, buttonCounts, hourly, difficultyBands, answerDays, streakFromDays, calendarFromDays, lazyStreak, streakRuns, streakText, weekOf, restDaySet } from '../js/stats-calc.js';
 
 const NOW = new Date(2026, 9, 7, 15, 0).getTime();   // 7 Oct 2026, 3pm
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -476,4 +476,55 @@ test('same-day repeats, future rows, missing cards and guesses do not establish 
   rows.push(miss({ timestamp: at(0, 4), source: 'anki' }));
   assert.equal(recallPatterns(cards, rows, NOW).repeat[0].missed, 2);
   assert.equal(recallPatterns([], rows, NOW).repeat.length, 0);
+});
+
+
+test('comparison groups subdecks once, separates recall from activity and excludes hidden cards from due', () => {
+  const decks = [{ id: 'p' }, { id: 's', parentId: 'p' }, { id: 'b' }];
+  const cards = [{ id: 'a', deckId: 's' }, { id: 'new', deckId: 'p' }, { id: 'b', deckId: 'b', suspended: true }];
+  const states = new Map(['a', 'b'].map(id => [id, { state: 2, due: NOW }]));
+  const logs = [log(1), log(6, { correct: false }), log(7), log(1, { source: 'play', mode: 'mc', applied: true }), log(1, { source: 'edit' })];
+  const rows = deckComparison(decks, cards, states, logs, NOW, 7);
+  assert.deepEqual(rows, [
+    { deck: decks[0], cards: 2, seen: 1, due: 1, reviews: 3, recalls: 2, remembered: 1 },
+    { deck: decks[2], cards: 1, seen: 1, due: 0, reviews: 0, recalls: 0, remembered: 0 }
+  ]);
+  const sample = { recalls: 30, remembered: 27, due: 0, reviews: 30 };
+  assert.equal(rankedDecks([...rows, sample], 'retention')[0], sample);
+  assert.equal(rankedDecks(rows, 'due')[0], rows[0]);
+});
+
+test('memory uses known gaps only, ordered by study day and scoped to the selected cards', () => {
+  const cards = [{ id:'a', deckId:'d' }];
+  const events = [log(0), log(1, {correct:false}), log(7), log(18), log(43), log(75),
+    log(0, {timestamp:at(0,13)}), log(2, {cardId:'outside'}), log(-1),
+    log(4, {source:'play', mode:'choice', applied:false})];
+  const s = learningStats(cards, events, NOW, 90, () => 0.9);
+  assert.deepEqual(s.gaps.map(b => b.n), [1,1,1,1,1]);
+  assert.equal(s.gaps[1].ok, 0);
+  assert.equal(s.trend.length, 90);
+  assert.equal(s.trend.at(-1).n, 3);
+  assert.equal(s.trend.at(-1).ok, 2);
+  assert.equal(s.trend.at(-1).target, 0.9);
+  assert.deepEqual(s.times.map(t => t.n), [0,7,0,0]);
+  assert.equal(events[0].timestamp, at(0));
+});
+
+test('first rolling week includes prior days, learning needs later recall, and time uses only this period', () => {
+  const events = [log(12, {state:0}), log(11, {ms:123}), log(6, {ms:75}), log(0, {ms:100}),
+    log(4, {state:0, cardId:'b'}), log(4, {cardId:'b'}), log(3, {cardId:'b', correct:false}),
+    log(2, {cardId:'b'}), log(1, {cardId:'b',state:0}), log(0, {cardId:'b'}), log(-1, {ms:80})];
+  const s = learningStats([{id:'a',deckId:'d'}, {id:'b',deckId:'d'}], events, NOW, 7);
+  assert.equal(s.trend[0].n, 2);
+  assert.equal(s.deckMs.get('d'), 175);
+  assert.deepEqual(s.learned.map(d => d.learned), [0,0,0,0,1,0,0]);
+  assert.equal(s.trend[0].target, null);
+  assert.deepEqual(learningStats([], events, NOW, 7).times.map(t => t.n), [0,0,0,0]);
+});
+
+test('Modern outlook omits suspended cards and delays buried ones without mutating schedules', () => {
+  const cards = [{id:'a',suspended:true},{id:'b',buriedUntil:at(-1)},{id:'c',buriedUntil:at(-1)}];
+  const states = new Map(cards.map(c => [c.id,Object.freeze({state:2,due:c.id === 'c' ? at(-2) : at(1)})]));
+  assert.deepEqual(availableForecast(cards,states,NOW,3).map(d => d.count), [0,1,1]);
+  assert.equal(states.get('b').due, at(1));
 });

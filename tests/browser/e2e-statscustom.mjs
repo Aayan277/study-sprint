@@ -7,7 +7,6 @@ fs.mkdirSync(SP, { recursive: true });
 const browser = await chromium.launch();
 const errors = [];
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
-const DEFAULT = ['Day streak', 'Retention', 'Retention vs target', 'Study calendar', 'Reviews per day', 'Due in the next 7 days', 'Hardest cards', 'Answer buttons', 'Time of day', 'Difficulty', 'Mastery'];
 
 const open = async (ui, width, height) => {
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', deviceScaleFactor: width < 600 ? 2 : 1, isMobile: width < 600, hasTouch: width < 600 });
@@ -20,9 +19,18 @@ const open = async (ui, width, height) => {
   return p;
 };
 const stats = async p => { await p.goto('http://localhost:8123/#/stats'); await p.reload(); await p.waitForSelector('main[data-route=stats] .pgrid, .stats-none'); };
+// Compare saved layout slots across Edit and display. Only the complete,
+// correctly ordered Modern summary represents the two paired settings.
+const layoutSlots = titles => {
+  const i = titles.indexOf('Reviews');
+  if (i >= 0 && titles.slice(i, i + 4).join('|') === 'Reviews|Retention|Study time|Current streak') {
+    titles.splice(i, 4, 'Day streak', 'Retention');
+  }
+  return titles;
+};
 // The cards' titles as they sit on the page: top to bottom, left to right (what the eye sees).
-const seen = p => p.$$eval('main[data-route=stats] .view .card h2', hs => hs.filter(h => h.offsetParent !== null && !h.closest('.ready-card')).map(h => { const r = h.closest('.card').getBoundingClientRect(); return { t: h.textContent.trim().replace(/ · 30 days$/, ''), y: Math.round(r.top), x: Math.round(r.left) }; }).sort((a, b) => a.y - b.y || a.x - b.x).map(o => o.t));
-const dom = p => p.$$eval('main[data-route=stats] .view .card h2', hs => hs.map(h => h.textContent.trim().replace(/ · 30 days$/, '')));
+const seen = p => p.$$eval('main[data-route=stats] .view .card h2', hs => hs.filter(h => h.offsetParent !== null && !h.closest('.ready-card')).map(h => { const r = h.closest('.card').getBoundingClientRect(); return { t: h.textContent.trim().replace(/ · 30 days$/, ''), y: Math.round(r.top), x: Math.round(r.left) }; }).sort((a, b) => a.y - b.y || a.x - b.x).map(o => o.t)).then(layoutSlots);
+const dom = p => p.$$eval('main[data-route=stats] .view .card h2', hs => hs.map(h => h.textContent.trim().replace(/ · 30 days$/, ''))).then(layoutSlots);
 const box = (p, title) => p.evaluate(t => { const h = [...document.querySelectorAll('main[data-route=stats] .view .card h2')].find(x => x.textContent.trim().replace(/ · 30 days$/, '') === t); if (!h) return null; const r = h.closest('.card').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width) }; }, title);
 // The list sheet is reached from edit mode (Edit, then "Edit as a list"); leaving it also leaves edit mode.
 const openList = async p => { if (!(await p.$('#edBar'))) { await p.click('#editBtn, #editEmpty'); await p.waitForSelector('#edBar'); } await p.click('.ed-list'); await p.waitForSelector('#sheet[open] #slList'); };
@@ -30,6 +38,8 @@ const leave = async p => { if (await p.$('#edBar')) { await p.click('#edDone'); 
 const saved = p => p.evaluate(async () => (await (await import('./js/db.js')).getSettings()).statsLayout);
 
 for (const ui of ['original', 'modern']) {
+  const forecastTitle = ui === 'modern' ? 'Due over 4 weeks' : 'Due in the next 7 days';
+  const DEFAULT = ['Day streak', 'Retention', 'Retention vs target', 'Study calendar', 'Reviews per day', forecastTitle, 'Hardest cards', 'Answer buttons', 'Time of day', 'Difficulty', 'Mastery'];
   const tag = ui.slice(0, 4);
   // ---------------- computer ----------------
   let p = await open(ui, 1280, 900);
@@ -70,7 +80,7 @@ for (const ui of ['original', 'modern']) {
   await p.screenshot({ path: `${SP}/sheet-desktop-${tag}-after.png` });
   await p.click('#slDone'); await p.waitForFunction(() => !document.querySelector('#sheet').open); await leave(p);
   let order = await seen(p);
-  ok(JSON.stringify(order) === JSON.stringify(['Day streak', 'Retention', 'Retention vs target', 'Study calendar', 'Hardest cards', 'Reviews per day', 'Due in the next 7 days', 'Answer buttons', 'Time of day', 'Mastery']), `${tag} 1280: customised order on the page: ${order.join(' | ')}`);
+  ok(JSON.stringify(order) === JSON.stringify(['Day streak', 'Retention', 'Retention vs target', 'Study calendar', 'Hardest cards', 'Reviews per day', forecastTitle, 'Answer buttons', 'Time of day', 'Mastery']), `${tag} 1280: customised order on the page: ${order.join(' | ')}`);
   const cal = await box(p, 'Study calendar'), per = await box(p, 'Reviews per day'), rs = await box(p, 'Retention vs target'), mast = await box(p, 'Mastery'), hard = await box(p, 'Hardest cards'), hrs = await box(p, 'Time of day'), btn = await box(p, 'Answer buttons');
   ok(hard.w < rs.w * 0.6 && per.y === hard.y && hard.x < per.x && hard.y > cal.y, `${tag} 1280: Hardest cards moved up pairs with Reviews per day (${hard.w}px of ${rs.w}px)`);
   ok(btn.y !== hrs.y && hrs.y === mast.y && hrs.x < mast.x && mast.w < rs.w * 0.6, `${tag} 1280: a half Mastery pairs with the half card before it (Time of day)`);
@@ -126,7 +136,7 @@ for (const ui of ['original', 'modern']) {
   await p.click('#slDone'); await p.waitForFunction(() => !document.querySelector('#sheet').open); await leave(p);
   // a phone keeps the "More stats" fold: Answer buttons, Time of day and Mastery are in it, after the cards that are not
   const d = await dom(p);
-  ok(d.join() === ['Day streak', 'Retention', 'Retention vs target', 'Study calendar', 'Hardest cards', 'Reviews per day', 'Due in the next 7 days', 'Answer buttons', 'Time of day', 'Mastery'].join(), `${tag} 390: page order: ${d.join(' | ')}`);
+  ok(d.join() === ['Day streak', 'Retention', 'Retention vs target', 'Study calendar', 'Hardest cards', 'Reviews per day', forecastTitle, 'Answer buttons', 'Time of day', 'Mastery'].join(), `${tag} 390: page order: ${d.join(' | ')}`);
   await p.click('#moreBtn');
   const widths = await p.evaluate(() => [...document.querySelectorAll('main[data-route=stats] .view .card')].filter(c => c.offsetParent && !c.closest('.pgrid')).map(c => Math.round(c.getBoundingClientRect().width)));
   ok(widths.length >= 7 && new Set(widths).size === 1, `${tag} 390: every card is full width on a phone, whatever its size (${[...new Set(widths)]})`);
@@ -216,7 +226,7 @@ for (const ui of ['original', 'modern']) {
   await openList(p);
   await p.evaluate(() => { for (const id of ['hours', 'buttons', 'hours', 'difficulty', 'hours', 'forecast']) document.querySelector(`.sl-row[data-id=${id}] [data-act=show]`).click(); });
   await p.waitForTimeout(1500);
-  ok(JSON.stringify((await saved(p)).hidden) === JSON.stringify(['forecast', 'buttons', 'hours', 'difficulty'].sort((a, b) => ['forecast', 'hardest', 'buttons', 'hours', 'difficulty'].indexOf(a) - ['forecast', 'hardest', 'buttons', 'hours', 'difficulty'].indexOf(b))) && !(await seen(p)).includes('Time of day') && !(await seen(p)).includes('Due in the next 7 days'), `${tag}: six quick taps end in the right saved state and page`);
+  ok(JSON.stringify((await saved(p)).hidden) === JSON.stringify(['forecast', 'buttons', 'hours', 'difficulty'].sort((a, b) => ['forecast', 'hardest', 'buttons', 'hours', 'difficulty'].indexOf(a) - ['forecast', 'hardest', 'buttons', 'hours', 'difficulty'].indexOf(b))) && !(await seen(p)).includes('Time of day') && !(await seen(p)).includes(forecastTitle), `${tag}: six quick taps end in the right saved state and page`);
   await p.evaluate(async () => { await (await import('./js/db.js')).setSetting('statsLayout', null); });
   await p.context().close();
 
@@ -265,7 +275,16 @@ for (const ui of ['original', 'modern']) {
     await stats(p);
     await p.evaluate(async () => { const db = await import('./js/db.js'); const DAY = 86400000, now = Date.now(); const cs = await db.getAll('cards'); await db.putMany('reviewLog', Array.from({ length: 1400 }, (_, d) => ({ cardId: cs[0].id, timestamp: now - Math.floor(d / 1.0) * DAY - 1000, source: 'review', mode: 'flip', correct: true, ms: 3000, rating: 3, state: 2, applied: true, reason: 'due' }))); });
     await stats(p);
-    const o = await p.$eval('.pc-streak', c => { const cr = c.getBoundingClientRect(); const big = c.querySelector('.big').getBoundingClientRect(); const lines = c.querySelector('p').getBoundingClientRect().height / parseFloat(getComputedStyle(c.querySelector('p')).lineHeight); return { inside: big.right <= cr.right, lines: Math.round(lines), digits: c.querySelector('.big').textContent.trim() }; });
+    const o = await p.$eval('.pc-streak', c => {
+      const big = c.querySelector('.big');
+      const note = c.matches('.metric') ? c.querySelector('h2') : c.querySelector('p');
+      const range = document.createRange();
+      range.selectNodeContents(note);
+      const lines = new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
+      const inside = big.getBoundingClientRect().right <= c.getBoundingClientRect().right &&
+        big.scrollWidth <= big.clientWidth + 1 && note.getBoundingClientRect().right <= innerWidth;
+      return { inside, lines: Math.round(lines), digits: big.textContent.trim() };
+    });
     ok(o.inside && o.lines <= 3, `${tag} ${w}: the streak card keeps its count (${o.digits}) and text (${o.lines} lines) inside`);
     await p.context().close();
   }

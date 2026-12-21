@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, IDS, defaultLayout, normaliseLayout, isDefaultLayout, toSaved, moveCard, setHidden, setSize, resetLayout, visibleOrder, pairRows, widths, acceptStatsLayout, canResize, reorderVisible, addWidget, hiddenCards, editPlan, cardInfo } from '../js/stats-layout.js';
+import { saveLayoutEdit, CARDS, IDS, defaultLayout, normaliseLayout, isDefaultLayout, toSaved, moveCard, setHidden, setSize, resetLayout, visibleOrder, pairRows, widths, acceptStatsLayout, canResize, reorderVisible, addWidget, hiddenCards, editPlan, cardInfo } from '../js/stats-layout.js';
 import { acceptSetting, SYNCED_SETTINGS } from '../js/sync-data.js';
 
 test('the default layout lists every card, shows all, with the statslayout sizes', () => {
@@ -164,4 +164,34 @@ test('editPlan: the true grid. A half card with no half partner stays half and i
   // outside editing the lone card stretches (widths), as before
   assert.equal(widths(l, ['rs', 'perDay', 'forecast']).get('perDay'), 'full');
   assert.equal(cardInfo('perDay').size, 'half');
+});
+
+test('library pairs, optional widgets, reset and saved layouts round trip', () => {
+  const l = defaultLayout(true);
+  assert.deepEqual(pairRows(l), [['streak','retention'],['rs'],['trend','intervals'],['hardest','progress'],['perDay'],['cal']]);
+  assert.equal(toSaved(l), null);
+  for (const id of ['improved','deckTime','recallTime','learned','forecast']) {
+    assert.ok(l.hidden.includes(id));
+    const edited = addWidget(l,id);
+    assert.equal(visibleOrder(edited).at(-1), id);
+    assert.deepEqual(acceptStatsLayout(toSaved(edited)).value, edited);
+    assert.deepEqual(resetLayout(edited), l);
+  }
+  const old = moveCard(setHidden(defaultLayout(),'forecast',true),'cal',-1);
+  const upgraded = normaliseLayout(old,true);
+  assert.deepEqual(visibleOrder(upgraded),visibleOrder(old));
+  assert.deepEqual(normaliseLayout(upgraded,false), old);
+});
+
+test('Classic saves preserve Modern positions, visibility and sizes through both layout editors', () => {
+  const modern = setSize(addWidget(defaultLayout(true), 'deckTime'), 'deckTime', 'full');
+  const classic = normaliseLayout(modern, false);
+  const edited = setHidden(moveCard(setSize(classic, 'perDay', 'half'), 'cal', -1), 'hardest', true);
+  const saved = saveLayoutEdit(edited, modern);
+  assert.deepEqual(normaliseLayout(saved, false), edited);
+  for (const id of modern.order.filter(id => !IDS.includes(id))) {
+    assert.equal(saved.order.indexOf(id), modern.order.indexOf(id));
+    assert.equal(saved.hidden.includes(id), modern.hidden.includes(id));
+    assert.equal(saved.size[id], modern.size[id]);
+  }
 });
