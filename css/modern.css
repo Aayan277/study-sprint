@@ -2200,7 +2200,7 @@ html[data-ui="modern"] .dc-track i{display:block;height:100%;border-radius:6px;b
 html[data-ui="modern"] .dc-seen,html[data-ui="modern"] .dc-reviews{font-size:var(--m-fs-small);color:var(--text-2)}
 html[data-ui="modern"] .dc-due .ico{width:16px;color:var(--text-3)}
 html[data-ui="modern"] .dc-head span:last-child{padding-right:28px}
-html[data-ui="modern"] button.dc-row:hover{background:var(--accent-tint)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] button.dc-row:hover{background:var(--accent-tint)}}
 html[data-ui="modern"] .dc-detail{border-top:1px solid var(--line);margin-top:6px}
 html[data-ui="modern"] .dc-detail summary,html[data-ui="modern"] :is(#compareMore,#showGrid){
   cursor:pointer;color:var(--accent-text);font:var(--m-w-label) var(--m-fs-small)/1.4 var(--f-ui);min-height:44px;padding:12px 8px}
@@ -2254,7 +2254,8 @@ html[data-ui="modern"] .quick-hard summary::-webkit-details-marker{display:none}
 html[data-ui="modern"] .quick-hard summary :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html[data-ui="modern"] .quick-hard summary span{font-weight:var(--m-w-strong)}
 html[data-ui="modern"] .quick-hard summary b{color:var(--again);font-size:var(--fs-xs)}
-html[data-ui="modern"] .quick-hard summary:hover span,html[data-ui="modern"] .quick-hard details[open] summary span{color:var(--accent-text)}
+@media (hover:hover) and (pointer:fine){html[data-ui="modern"] .quick-hard summary:hover span{color:var(--accent-text)}}
+html[data-ui="modern"] .quick-hard details[open] summary span{color:var(--accent-text)}
 html[data-ui="modern"] .quick-hard .hard-reveal{padding:4px 0 14px;overflow-wrap:anywhere}
 html[data-ui="modern"] .quick-hard .hard-reveal .b{display:block;overflow:visible}
 html[data-ui="modern"] .improved-row summary{grid-template-columns:1fr auto;border-bottom:1px solid var(--line)}
