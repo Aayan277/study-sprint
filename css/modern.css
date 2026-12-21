@@ -1322,7 +1322,7 @@ html[data-ui="modern"] main[data-route="stats"] .stats-period{display:inline-fle
 html[data-ui="modern"] main[data-route="stats"] .period-btn{min-width:var(--m-h-target);min-height:var(--m-h-target);padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--text-2);
   font:var(--m-w-label) var(--m-fs-body)/1 var(--f-ui);cursor:pointer}
 html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="true"]{background:var(--m-nav-active-bg);color:var(--m-nav-active);font-weight:var(--m-w-button);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .3)}
-/* 20px between the stacked sections (Original keeps 8px) */
+/* 14px between the stacked sections (Original keeps 8px) */
 html[data-ui="modern"] main[data-route="stats"] > .view{row-gap:14px}
 html[data-ui="modern"] main[data-route="stats"] .period-btn:focus-visible{outline:2px solid var(--m-focus);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="false"]:hover{background:var(--surface-3);color:var(--text)}}
@@ -2270,3 +2270,104 @@ html[data-ui="modern"] .improved-row b{color:var(--good)}
 
 html[data-ui="modern"] .trend-plot em{position:absolute;right:calc(100% + 8px);transform:translateY(-50%);font:inherit;font-size:var(--fs-xs);color:var(--text-2)}
 html[data-ui="modern"] .trend-dates{padding-left:40px}
+
+/* === STATS-POLISH 4.79 (look only: spacing, sizes, radii; no markup or behaviour) === */
+/* 1. one control shape on Stats: Edit, Review these, Show all N, the date field and the deck picker */
+html[data-ui="modern"] main[data-route="stats"] :where(#editBtn,#drillBtn,#hardAll,#calPick,.pick-btn){
+  box-sizing:border-box;min-height:44px;margin-block:0;border:1px solid var(--control);border-radius:var(--r-md);box-shadow:none;
+  font:var(--m-w-label) var(--m-fs-body)/1.2 var(--f-ui)}
+html[data-ui="modern"] main[data-route="stats"] :where(#editBtn,#drillBtn,#hardAll){padding:0 16px;background:var(--surface-2)}
+html[data-ui="modern"] main[data-route="stats"] :where(#editBtn,#drillBtn,#hardAll) .ico{width:16px;height:16px}
+html[data-ui="modern"] main[data-route="stats"] #hardAll{margin-top:var(--s-2)}
+/* the date field looks like the deck picker */
+html[data-ui="modern"] main[data-route="stats"] #calPick{padding:0 12px;margin-left:var(--s-2);background:var(--surface-sunken);color:var(--text);color-scheme:dark}
+html[data-ui="modern"][data-theme="light"] main[data-route="stats"] #calPick{color-scheme:light}
+html[data-ui="modern"] main[data-route="stats"] .cal-pick{display:inline-flex;align-items:center}
+/* chips: pills of one height */
+html[data-ui="modern"] main[data-route="stats"] .hard-views{gap:8px;margin-bottom:var(--s-2)}
+html[data-ui="modern"] main[data-route="stats"] .hard-views .tchip{box-sizing:border-box;min-height:44px;font-size:var(--m-fs-small);line-height:1.2}
+/* the 7 / 30 / 90 switch: one 44px segmented box (same height as Edit and the picker), the ends follow the outer corners */
+html[data-ui="modern"] main[data-route="stats"] .stats-period{position:relative;gap:0;padding:0;box-sizing:border-box;min-height:44px;overflow:hidden;box-shadow:none;border-radius:var(--r-md)}
+html[data-ui="modern"] main[data-route="stats"] .stats-period::after{content:"";position:absolute;inset:0;border:1px solid var(--control);border-radius:inherit;pointer-events:none}
+html[data-ui="modern"] main[data-route="stats"] .period-btn{border-radius:0;box-shadow:none;min-height:44px}
+html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="true"]{box-shadow:none}
+html[data-ui="modern"] main[data-route="stats"] .period-btn:focus-visible{outline-offset:-2px;border-radius:var(--r-sm)}
+/* 3. the empty detail strip under the mastery squares takes no room (it stays in the page for screen readers) */
+html[data-ui="modern"] main[data-route="stats"] .mdetail{margin:0 0 var(--s-3)}
+html[data-ui="modern"] main[data-route="stats"] .stats-mastery .legend{margin-bottom:var(--s-3)}
+html[data-ui="modern"] main[data-route="stats"] .mdetail:empty{height:0;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;overflow:hidden}
+/* 4. cards keep their own height in the two columns (no tall empty boxes beside a long neighbour) */
+@media (min-width:1024px){
+  html[data-ui="modern"] main[data-route="stats"] > .view{align-items:start;column-gap:14px}
+  /* Match paired dashboards until the other card expands. Allow taller content at larger type sizes. */
+  html[data-ui="modern"] main[data-route="stats"] > .view > :is([data-card="intervals"],[data-card="progress"])[data-w="half"]{
+    align-self:stretch;min-height:min-content;max-height:24rem}
+  html[data-ui="modern"] main[data-route="stats"] .card.section,html[data-ui="modern"] main[data-route="stats"] .ready-card{height:auto}
+}
+/* 5. one inner padding, one header row, one title-to-content gap, one meta style */
+html[data-ui="modern"] main[data-route="stats"] :is(.card.section,.cal-card,.stats-none){padding:16px 22px}
+html[data-ui="modern"] main[data-route="stats"] .pgrid .card{padding:16px 22px}
+html[data-ui="modern"] main[data-route="stats"] .card .mhead{min-height:28px;margin-bottom:var(--s-3);align-items:center}
+html[data-ui="modern"] main[data-route="stats"] .card .mhead h2{line-height:1.25}
+html[data-ui="modern"] main[data-route="stats"] .card .mhead #drillBtn{margin-block:-2px}
+html[data-ui="modern"] main[data-route="stats"] :is(.mhead .muted.small,.btn-row-head .muted.small,.trend-dates,.chart-table summary,.legend,.chart-x,.chart-line span,.cap,.rs-axis,.cal-key,.cal-pick,.cal-legend){
+  font-size:var(--m-fs-small);font-weight:var(--m-w-label);color:var(--text-2)}
+html[data-ui="modern"] main[data-route="stats"] .legend b{font-weight:var(--m-w-strong);color:var(--text)}
+@media (max-width:780px){
+  html[data-ui="modern"] main[data-route="stats"] :is(.card.section,.cal-card,.stats-none,.pgrid .card){padding:14px 16px}
+}
+/* 6. hardest cards: shorter rows, one rhythm */
+html[data-ui="modern"] main[data-route="stats"] .stats-hardest .hard-list li{padding:8px 0}
+html[data-ui="modern"] main[data-route="stats"] .stats-hardest .hard-list li:first-child{padding-top:0}
+html[data-ui="modern"] main[data-route="stats"] .stats-hardest .hard-list :is(.f,.b,.hard-deck,.n){line-height:1.35;margin-top:0}
+html[data-ui="modern"] main[data-route="stats"] .stats-hardest .hard-list .n{margin-top:2px}
+/* 7. retention vs target: tighter groups, columns line up */
+html[data-ui="modern"] main[data-route="stats"] .rs-group{gap:2px;padding:8px 0}
+html[data-ui="modern"] main[data-route="stats"] .rs-group:first-of-type{padding-top:0}
+html[data-ui="modern"] main[data-route="stats"] .rs-row{padding-block:0;min-height:26px}
+html[data-ui="modern"] main[data-route="stats"] .rs-track{height:18px}
+html[data-ui="modern"] main[data-route="stats"] .rs-head{margin-bottom:2px}
+/* 8. summary tiles: a little less padding, icon box and text centred */
+@media (min-width:561px){
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .card.metric{padding:8px 14px 8px 76px;min-height:76px;justify-content:center}
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2::before,html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric::before{left:16px;width:44px;height:44px}
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric h2::before{mask-size:24px}
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics .metric .big{margin-top:2px}
+}
+/* 9. bars: one width rule */
+html[data-ui="modern"] main[data-route="stats"] .col .bar{width:calc(100% - 4px);max-width:16px;min-width:3px}
+html[data-ui="modern"] main[data-route="stats"] .mdeck h3{font:var(--m-w-label) var(--m-fs-small)/1.3 var(--f-ui);letter-spacing:0;color:var(--text-2)}
+@media (max-width:400px){
+  html[data-ui="modern"] main[data-route="stats"] :is(.rs-row,.rs-axis){grid-template-columns:96px minmax(0,1fr) 118px;gap:6px}
+}
+html[data-ui="modern"] main[data-route="stats"] .stats-metrics{column-gap:14px}
+html[data-ui="modern"] main[data-route="stats"] .stats-end{gap:10px}
+html[data-ui="modern"] main[data-route="stats"] .stats-period{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:234px;max-width:100%;
+  background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--line)}
+html[data-ui="modern"] main[data-route="stats"] .stats-period::after{content:none}
+html[data-ui="modern"] main[data-route="stats"] .period-btn{
+  position:relative;isolation:isolate;display:grid;place-items:center;padding:0 4px;
+  font-size:var(--m-fs-small);font-weight:var(--m-w-label);white-space:nowrap}
+html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="true"]{background:transparent;color:var(--accent-text)}
+html[data-ui="modern"] main[data-route="stats"] .period-btn[aria-pressed="true"]::before{
+  content:"";position:absolute;inset:4px 2px;z-index:-1;border-radius:8px;
+  background:var(--m-nav-active-bg);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .27)}
+html[data-ui="modern"] main[data-route="stats"] .period-btn:first-child::before{left:4px}
+html[data-ui="modern"] main[data-route="stats"] .period-btn:last-child::before{right:4px}
+html[data-ui="modern"] main[data-route="stats"] #editBtn{padding-inline:14px;gap:7px;font-size:var(--m-fs-small)}
+html[data-ui="modern"] main[data-route="stats"] .stats-head .pick-btn{flex-basis:260px}
+html[data-ui="modern"] main[data-route="stats"] .stats-hardest .quick-hard li{padding:0}
+@media(max-width:760px){
+  html[data-ui="modern"] main[data-route="stats"] .stats-head .pick-btn{flex-basis:100%}
+  html[data-ui="modern"] main[data-route="stats"] .stats-end{flex-wrap:nowrap}
+  html[data-ui="modern"] main[data-route="stats"] .stats-period{flex:1 1 auto;min-width:0}
+  html[data-ui="modern"] main[data-route="stats"] #editBtn{flex:none;padding-inline:10px}
+}
+@media(max-width:560px){
+  html[data-ui="modern"] main[data-route="stats"] .stats-metrics{column-gap:10px}
+}
+@media(max-width:360px){
+  html[data-ui="modern"] main[data-route="stats"] .period-btn{font-size:.75rem}
+}
+/* === end STATS-POLISH 4.79 === */
