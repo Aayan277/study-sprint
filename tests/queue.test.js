@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQueue, queueFrom, splitCards, rescueToday, rescueOffer, RESCUE_MAX_DAYS, interleave, takeNext, addWaiting, newStudiedToday, formatInterval, limitSiblings, answeredNotes, NEW, LEARNING, RELEARNING, REVIEW } from '../js/queue.js';
+import { buildQueue, queueFrom, splitCards, rescueToday, rescueOffer, RESCUE_MAX_DAYS, takeNext, addWaiting, newStudiedToday, formatInterval, limitSiblings, answeredNotes, NEW, LEARNING, RELEARNING, REVIEW } from '../js/queue.js';
 import { dayStart, dayEnd } from '../js/days.js';
 
 const NOW = new Date(2026, 9, 7, 15, 0).getTime();      // 7 Oct 2026, 3pm local time
@@ -39,13 +39,6 @@ test('due reviews, learning cards and new cards', () => {
 test('new card limit of 0 means reviews only', () => {
   const { queue } = buildQueue([card('a')], new Map(), 0, NOW);
   assert.equal(queue.length, 0);
-});
-
-test('new cards are spread evenly between reviews', () => {
-  const r = [1, 2, 3, 4].map(i => ({ kind: 'review', i }));
-  const n = [1, 2].map(i => ({ kind: 'new', i }));
-  assert.deepEqual(interleave(r, n).map(x => x.kind[0]).join(''), 'rrnrrn');
-  assert.equal(interleave([], n).length, 2);
 });
 
 test('waiting learning cards come back when due, or early if nothing else is left', () => {

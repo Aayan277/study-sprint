@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { dayStart, dayEnd } from './days.js';
 import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, newPreset, reviewPreset, liftedReviewsToday, addLiftedReviews, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, RELEARNING } from './queue.js';
 import { isHidden } from './card-checks.js';
-import { chainMap, subtreeIds, treeOrder, effectiveDeck, ancestors } from './deck-tree.js';
+import { chainMap, subtreeIds, treeOrder, effectiveDeck } from './deck-tree.js';
 import { examInfo, examPrepQueue, examSchedule } from './exam.js';
 import { personalW20 } from './sched-settings.js';
 import { lazyStreakBack, daysAgoStart, restDaySet, idleDaySet, dayKey } from './stats-calc.js';
@@ -100,12 +100,10 @@ export async function loadAll({ history = false, fullHistory = false } = {}) {
     exam, split: splitCards(visible, statesById, now, exam), splitAt: now };
 }
 
-// "Review N more": lift the review limit of these decks, the decks inside them and the parents that have a limit of their own
-// (those would still hold the cards back), for the rest of today. It is forgotten on the next day.
+// "Review N more": lift the review limit of these decks and the decks inside them for the rest of today. A parent's own limit
+// keeps holding back the decks that were not lifted (reviewLimits drops a lifted deck's parents from its own chain only).
 export async function liftReviewLimit(data, deckIds) {
-  const ids = withSubdecks(data, deckIds);
-  for (const id of deckIds) for (const a of ancestors(data.decks, id)) if (Number.isFinite(a.reviewPerDay)) ids.add(a.id);
-  await db.setSetting('extraReviews', addLiftedReviews(data.settings.extraReviews, ids));
+  await db.setSetting('extraReviews', addLiftedReviews(data.settings.extraReviews, withSubdecks(data, deckIds)));
 }
 
 // A set of decks and everything inside them.

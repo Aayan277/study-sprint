@@ -50,3 +50,12 @@ test('an empty or one-card queue is fine', () => {
   assert.deepEqual(shuffleQueue([], 'mixed'), []);
   assert.deepEqual(ids(shuffleQueue([item('x', 'new')], 'after')), ['x']);
 });
+
+test('Shuffle keeps due reviews before new cards, in every learning order (v4.80)', () => {
+  const q = [item('l1', 'learn'), ...Array.from({ length: 12 }, (_, i) => item('r' + i, 'review')), ...Array.from({ length: 6 }, (_, i) => item('n' + i, 'new'))];
+  for (const order of ['mixed', 'before', 'after']) for (const rnd of [seeded(1), seeded(5), seeded(9)]) {
+    const kinds = shuffleQueue(q, order, rnd).filter(x => x.kind !== 'learn').map(x => x.kind);
+    assert.equal(kinds.indexOf('new'), 12, `${order}: the 12 reviews come first, then the new cards`);
+    assert.equal(kinds.lastIndexOf('review'), 11);
+  }
+});

@@ -123,16 +123,16 @@ export async function renderSettings(el) {
     <section class="section" aria-labelledby="studyTitle">
       <h2 id="studyTitle">Study</h2>
       <div class="set-row">
-        <div><b>New cards per day</b> (all decks) ${helpLink('daily-limits', '?', 'About daily limits')}</div>
+        <div><b>New cards per day</b> (preset) ${helpLink('daily-limits', '?', 'About daily limits')}</div>
         <div class="stepper">
           <button type="button" class="icon-btn" id="npdMinus" aria-label="Fewer new cards">−</button>
-          <input id="npd" type="number" inputmode="numeric" min="0" max="999" value="${newPreset(app.settings)}" aria-label="New cards per day for all decks">
+          <input id="npd" type="number" inputmode="numeric" min="0" max="999" value="${newPreset(app.settings)}" aria-label="New cards per day, preset for all decks">
           <button type="button" class="icon-btn" id="npdPlus" aria-label="More new cards">+</button>
         </div>
       </div>
       <div class="set-row">
-        <div><b>Reviews per day</b> (all decks) ${helpLink('daily-limits', '?', 'About daily limits')}</div>
-        <input id="rpd" class="num-box" type="number" inputmode="numeric" min="1" max="9999" placeholder="No limit" value="${Number.isFinite(app.settings.reviewLimit) ? app.settings.reviewLimit : ''}" aria-label="Reviews per day for all decks (blank for no limit)">
+        <div><b>Reviews per day</b> (preset) ${helpLink('daily-limits', '?', 'About daily limits')}</div>
+        <input id="rpd" class="num-box" type="number" inputmode="numeric" min="1" max="9999" placeholder="No limit" value="${Number.isFinite(app.settings.reviewLimit) ? app.settings.reviewLimit : ''}" aria-label="Reviews per day, preset for all decks (blank for no limit)">
       </div>
       <label class="adv-row switch-row m-only" id="shuffleCardsRow" hidden><span><b id="shuffleLbl">Shuffle cards</b>${shuffleHelp()}</span>
         <input id="shuffleCards" aria-labelledby="shuffleLbl" type="checkbox" class="switch" ${app.settings.shuffleCards === true ? 'checked' : ''}></label>

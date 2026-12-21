@@ -285,11 +285,16 @@ export async function renderToday(el) {
       return explicit(d) ? Math.min(own(d), direct + kids) : Math.min(own(d), direct) + kids;
     };
     // Parents with a limit of their own that is below what this deck needs: the sheet explains it and offers to raise them.
-    const parents = ancestors(data.decks, deck.id).slice(1).filter(explicit).map(d => ({ deck: d, limit: own(d) }));
+    // `need` is what a parent must allow for this deck to really get n: n plus what the rest of the parent's family can start.
+    const mine = subtreeIds(data.decks, deck.id);
+    const parents = ancestors(data.decks, deck.id).slice(1).filter(explicit).map(d => {
+      const others = [...subtreeIds(data.decks, d.id)].filter(id => !mine.has(id)).reduce((t, id) => t + Math.min(own(data.decks.find(k => k.id === id)), left.get(id) || 0), 0);
+      return { deck: d, limit: own(d), need: n + others };
+    });
     const sub = { limit: startable(deck, false), text: 'A subdeck\'s limit holds it back' };
     const lowestParent = parents.reduce((a, b) => (b.limit < a.limit ? b : a), { limit: Infinity });
     const lowest = lowestParent.limit < sub.limit ? lowestParent : sub;
-    return { unstarted, n, now: Math.min(own(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < n) };
+    return { unstarted, n, now: Math.min(own(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < p.need) };
   };
   const newPlanHTML = (deck, info, mock = '') => {
     const { unstarted, n, now, blocked, parents } = newPlan(deck, info);
@@ -314,25 +319,27 @@ export async function renderToday(el) {
     const { n, parents } = newPlan(deck, info);
     // A parent deck with its own limit below ${n} would still cut this deck short: say so, and offer to raise it too.
     const top = parents.reduce((a, b) => (b.limit < a.limit ? b : a), parents[0] || null);
+    // The deck's own limit may already be enough: then only the parents need raising and there is nothing else to set.
+    const deckOk = Number.isFinite(deck.newPerDay) && deck.newPerDay + extraFor(data.extra, deck.id) >= n;
     openSheet(`
       <h2 id="sheetTitle">Set ${n} new cards a day?</h2>
       ${top ? `<p class="rs-warn" role="status"><b>${esc(top.deck.name)}</b> allows ${top.limit} a day, so ${esc(deck.name)} would still get fewer than ${n}.</p>` : ''}
       <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="snNo">Cancel</button>
-        ${top ? `<button class="btn ghost" type="button" id="snRaise">Raise ${esc(top.deck.name)} to ${n}</button>` : ''}
-        <button class="btn primary" type="button" id="snYes">Set ${n} a day</button>
+        ${top ? `<button class="btn ${deckOk ? 'primary' : 'ghost'}" type="button" id="snRaise">Raise ${esc(top.deck.name)} to ${top.need}</button>` : ''}
+        ${top && deckOk ? '' : `<button class="btn primary" type="button" id="snYes">Set ${n} a day</button>`}
       </div>`);
     $('snNo').addEventListener('click', closeSheet);
     $('snRaise')?.addEventListener('click', async () => {
-      // Every parent that would cut this deck short goes up to at least n a day.
-      for (const p of parents) await db.saveDeck({ ...p.deck, newPerDay: Math.max(p.deck.newPerDay, n) });
-      await db.saveDeck({ ...deck, newPerDay: n });
+      // Every parent that would cut this deck short is raised to what it needs (today's extra is not part of the saved number).
+      for (const p of parents) await db.saveDeck({ ...p.deck, newPerDay: Math.max(p.deck.newPerDay, p.need - extraFor(data.extra, p.deck.id)) });
+      if (!deckOk) await db.saveDeck({ ...deck, newPerDay: n });
       closeSheet();
-      toast(`${deck.name}: ${n} new cards a day, ${top.deck.name} raised to ${Math.max(top.deck.newPerDay, n)}`);
+      toast(`${top.deck.name}: ${top.need} new cards a day${deckOk ? '' : `, ${deck.name}: ${n}`}`);
       renderToday(el);
     });
-    $('snYes').addEventListener('click', async () => {
+    $('snYes')?.addEventListener('click', async () => {
       await db.saveDeck({ ...deck, newPerDay: n });
       closeSheet();
       toast(`${deck.name}: ${n} new cards a day`);
@@ -381,7 +388,7 @@ export async function renderToday(el) {
     if (!size) return `<div class="mt-row tdeck empty" style="--deck:${esc(deck.color)}">${name}
       <span class="mt-act"><a class="btn ghost small" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span></div>`;
     return `<div class="mt-row tdeck${c.total ? '' : ' done'}" style="--deck:${esc(deck.color)}">${name}
-      <span class="md-cell">${chip('due', c.due)}</span><span class="md-cell">${chip('new', c.fresh)}</span>
+      <span class="md-cell">${chip('due', c.due)}${data.reviewLeft.byDeck.size && c.heldByLimit > 0 ? `<span class="md-over" role="img" aria-label="${c.heldByLimit} more over the review limit" title="${c.heldByLimit} over the limit">+${c.heldByLimit}</span>` : ''}</span><span class="md-cell">${chip('new', c.fresh)}</span>
       <span class="md-cell md-mast" role="img" aria-label="${esc(deck.name)}: ${seen} of ${size} cards seen" title="${seen} of ${size} cards seen">
         <span class="md-bar"><i style="width:${width}%"></i></span><b>${esc(percent)}%</b>
       </span>

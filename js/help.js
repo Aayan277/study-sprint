@@ -43,8 +43,9 @@ export const SECTIONS = [
         <li><b>Preset</b>: the deck follows the number in Settings → Study (<b>New cards per day</b>, 20 to start, and <b>Reviews per day</b>, no limit to start). Change the Preset and every deck on Preset changes with it.</li>
         <li><b>This deck</b>: a number just for this deck.</li>
       </ul>
+      <p>A number you set in Settings before version 4.80 was one total for all decks. It now applies to each deck: 20 new cards overall became 20 new cards per deck.</p>
       <p>Reviews have no limit unless you set one. Due reviews always come before new cards, so a long day of reviews never gets pushed back by new ones.</p>
-      <p>When a review limit stops today’s reviews, Today, the deck page and the end of a session show how many are left over your limit. <b>Review N more</b> lifts that deck’s limit for the rest of today; tomorrow the limit is back. Cards in learning are never held back.</p>
+      <p>When a review limit stops today’s reviews, Today, the deck page and the end of a session show how many are left over your limit. <b>Review N more</b> lifts that deck’s limit (and its subdecks’) for the rest of today; a parent’s own limit still holds back the other subdecks. Tomorrow the limits are back. Cards in learning are never held back.</p>
       <p>A deck with <b>This deck</b> set also covers the subdecks inside it: a parent set to 20 gives at most 20 new cards across itself and all its subdecks. A parent on Preset does not limit its subdecks; each one follows its own limit (its own number, or the Preset).</p>
       <p>The number beside a deck’s own review limit is a hint: about ten times its new-card limit, a rule of thumb from Anki.</p>
       <p>Limits only decide how many cards you see today. They never change how a card is scheduled.</p>` },

@@ -395,11 +395,14 @@ export async function renderDeck(el, deckId) {
     if (saved === 'deleted') navGo(parent ? `#/deck/${parent.id}` : '#/decks'); else renderDeck(el, deckId);
   }));
   // "Review N more": lift this deck's review limit for the rest of today, then the counts and Review's queue include those cards.
-  el.addEventListener('click', async e => {
+  // (one handler per screen: renderDeck runs again on the same element, so the old one is removed first)
+  if (el._moreRev) el.removeEventListener('click', el._moreRev);
+  el._moreRev = async e => {
     if (!e.target.closest('[data-more-rev]')) return;
     await liftReviewLimit(await loadAll(), [deckId]);
     renderDeck(el, deckId);
-  });
+  };
+  el.addEventListener('click', el._moreRev);
   // The card list: search, filter, sort, edit, suspend and more. Its changes update the counts above.
   await mountBrowser($('browser'), { deckId, data: today, onChange: () => refreshCounts(el, deckId) });
   // Modern: Add card sits in the page header, as in V10 (the same button, so it opens the same editor).
@@ -652,8 +655,7 @@ function limitsHTML(deck, settings) {
           <button type="button" class="tchip" data-mode="preset" aria-pressed="${!Number.isFinite(own)}">Preset <small>${shown(preset[key])}</small></button>
           <button type="button" class="tchip" data-mode="own" aria-pressed="${Number.isFinite(own)}">This deck</button>
         </div>
-        <input id="${id}" class="num-box" type="number" inputmode="numeric" min="${min}" max="${max}" value="${Number.isFinite(own) ? own : ''}" aria-label="${label} for this deck" ${Number.isFinite(own) ? '' : 'hidden'}>
-        ${key === 'rev' ? `<span class="lim-rec" id="limRec" ${Number.isFinite(own) ? '' : 'hidden'}>≈ <b>${recFor()}</b></span>` : ''}
+        <input id="${id}" class="num-box" type="number" inputmode="numeric" min="${min}" max="${max}" value="${Number.isFinite(own) ? own : ''}" ${key === 'rev' ? `placeholder="${recFor()}"` : ''} aria-label="${label} for this deck" ${Number.isFinite(own) ? '' : 'hidden'}>
       </div>`;
   const body = row('new', 'New cards/day', 'deckNew', deck.newPerDay, 0, 999) + row('rev', 'Maximum reviews/day', 'deckRev', deck.reviewPerDay, 1, 9999);
   return `<div class="deck-group deck-limits" role="group" aria-labelledby="deckLimH" data-new-preset="${Number.isFinite(preset.new) ? preset.new : ''}" data-rev-preset="${Number.isFinite(preset.rev) ? preset.rev : ''}">
@@ -665,18 +667,17 @@ function wireLimits() {
   const presetOf = { new: box.dataset.newPreset === '' ? null : +box.dataset.newPreset, rev: box.dataset.revPreset === '' ? null : +box.dataset.revPreset };
   const input = { new: $('deckNew'), rev: $('deckRev') };
   const modeOf = key => box.querySelector(`[data-lim="${key}"] [aria-pressed="true"]`)?.dataset.mode;
-  // The hint beside a deck's own review limit: about ten times the new-card limit that applies to this deck.
+  // The faint number inside an empty review box is about ten times the new-card limit that applies to this deck (Anki's rule of thumb).
   const newNow = () => (modeOf('new') === 'own' && input.new.value !== '' ? Math.max(0, Math.min(999, Math.round(Number(input.new.value) || 0))) : presetOf.new);
   const recommend = () => {
-    $('limRec').innerHTML = `≈ <b>${recommendedReviews(newNow())}</b>`;
-    $('limRec').hidden = modeOf('rev') !== 'own';
+    input.rev.placeholder = recommendedReviews(newNow());
   };
   box.querySelectorAll('.lim-row').forEach(rowEl => rowEl.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
     const key = rowEl.dataset.lim;
     rowEl.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     input[key].hidden = b.dataset.mode !== 'own';
     if (b.dataset.mode === 'own') {
-      if (input[key].value === '') input[key].value = presetOf[key] ?? (key === 'rev' ? recommendedReviews(newNow()) : '');
+      if (input[key].value === '') input[key].value = presetOf[key] ?? '';
       input[key].focus();
     }
     recommend();

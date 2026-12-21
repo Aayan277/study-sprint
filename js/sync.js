@@ -22,9 +22,9 @@ import { planMedia, explainRefusal, fetchUsage } from './sync-quota.js';
 import { fullMessage, splitOversized, capTimes, rowLabel, rowBytes, bigRowsNote, dataFullMessage, SERVER_FULL_MESSAGE } from './quota.js';
 import { pushSafely, nextBackoff, activeBackoff, deletedThroughAfter } from './sync-push.js';
 import { SYNCED_SETTINGS } from './sync-data.js';
-import { newPreset, reviewPreset, deckNewLimit } from './queue.js';
+import { newPreset, reviewPreset, treeCapacity } from './queue.js';
 import { storedType } from './audio-type.js';
-import { planPrefetch, wantedMedia, canTry, failedAgain, PREFETCH_BYTES, NEW_AHEAD } from './lazy-media.js';
+import { planPrefetch, wantedMedia, canTry, failedAgain, PREFETCH_BYTES } from './lazy-media.js';
 import { rowFromRecord, rowFromTombstone, rowFromSetting, pullStart, startPull, pullPages, newestOnly, chunks, parseAuthLink, uploadMediaFiles, runPool, getPageSafely, withSyncLock, SKIPPED, trimForPush, overLimitDayFlags, isSoundRow, isWholeStorageError, SOUNDS_BLOCKED_NOTE, PICTURES_BLOCKED_NOTE } from './sync-merge.js';
 
 const AFTER_CHANGE = 4000;            // wait this long after a change, so a burst of changes goes in one sync
@@ -529,12 +529,15 @@ async function syncMedia(auth, person, savedBackoff) {
   const have = new Set(await db.mediaKeys());
   const cards = await db.getAll('cards');
   const settings = await db.getSettings();
-  const newCardsADay = (await db.getDecks()).reduce((n, d) => n + deckNewLimit(d, settings), 0);
   const keepAll = !!settings.keepAllMedia;
+  const statesById = new Map((await db.getAll('cardStates')).map(s => [s.cardId, s]));
+  // How many new cards a day the decks allow together (treeCapacity: only decks that still hold unseen cards count). 0 is 0: nothing to look ahead at.
+  const decks = await db.getDecks(), unseenIn = new Set(cards.filter(c => !(statesById.get(c.id)?.state > 0)).map(c => c.deckId));
+  const newCardsADay = decks.filter(d => !d.parentId).reduce((n, d) => n + treeCapacity(decks, d.id, 'newPerDay', settings, id => unseenIn.has(id)).cap, 0);
   const plan = planPrefetch({
     cards, have, keepAll, now: Date.now(),
-    newAhead: Math.min(MAX_NEW_AHEAD, newCardsADay || NEW_AHEAD),      // as many new cards as a day allows: the decks' new-card limits added up
-    statesById: keepAll ? undefined : new Map((await db.getAll('cardStates')).map(s => [s.cardId, s])),
+    newAhead: Math.min(MAX_NEW_AHEAD, newCardsADay),      // as many new cards as a day allows: the decks' new-card limits added up
+    statesById: keepAll ? undefined : statesById,
     skip: id => !canTry(failedFetches.get(id), Date.now(), 'prefetch')
   });
   let spent = 0;
