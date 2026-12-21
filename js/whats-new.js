@@ -8,7 +8,8 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
-  { version: '4.80', items: ['Each deck now has its own daily limits, so one deck no longer uses up the day\'s new cards. Set them in Edit deck → Daily limits.'] },
+  { version: '4.80', items: ['Each deck now has its own daily limits, so one deck no longer uses up the day\'s new cards. Set them in Edit deck → Daily limits.',
+    'Reviews have no limit unless you set one, and due reviews come before new cards.'] },
   { version: '4.79', items: ['Stats looks tidier: matching buttons and more even spacing.'] },
   { version: '4.78', items: ['Modern Stats fits more on screen with shorter summary cards and less space between widgets.'] },
   { version: '4.77', items: [

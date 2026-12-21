@@ -100,13 +100,14 @@ export function queueFrom(split, newLimit, reviewLimit = Infinity, answered = ne
   const news = pickNew(fresh, newLimit).map(card => ({ card, kind: 'new' }));
   const capped = capReviews(reviews, reviewLimit);
   const order = cleanLearnOrder(learnOrder);
-  if (order === 'mixed') return { queue: interleave(capped, news), waiting, newAvailable };
+  // Due reviews come before new cards are introduced (v4.80): new cards follow the reviews and learning cards of the session.
+  if (order === 'mixed') return { queue: [...capped, ...news], waiting, newAvailable };
   const learn = capped.filter(x => x.kind === 'learn'), rest = capped.filter(x => x.kind !== 'learn');
   if (order === 'before') {       // a learning card still inside the look-ahead waits for its time, as in 'mixed'
     waiting = [...waiting, ...learn.filter(x => x.due > now)].sort((a, b) => a.due - b.due);
-    return { queue: [...learn.filter(x => x.due <= now), ...interleave(rest, news)], waiting, newAvailable };
+    return { queue: [...learn.filter(x => x.due <= now), ...rest, ...news], waiting, newAvailable };
   }
-  const queue = [...interleave(rest, news), ...learn];
+  const queue = [...rest, ...news, ...learn];
   return { queue, waiting, newAvailable };
 }
 
@@ -221,27 +222,34 @@ function capReviews(items, limit) {
 
 // The daily limits every deck starts from (Settings → "Preset"). A deck's own number ("This deck") replaces them.
 // settings.newPerDay is the new-card preset; settings.reviewLimit (kept from the old "reviews per day" box, so a number
-// someone already set carries over) is the review preset. Nothing set = 20 new and 200 reviews.
-export const NEW_PRESET_DEFAULT = 20, REVIEW_PRESET_DEFAULT = 200;
+// someone already set carries over) is the review preset. Nothing set = 20 new cards and no review limit.
+export const NEW_PRESET_DEFAULT = 20;
 export const newPreset = settings => (Number.isFinite(settings?.newPerDay) ? settings.newPerDay : NEW_PRESET_DEFAULT);
-export const reviewPreset = settings => (Number.isFinite(settings?.reviewLimit) && settings.reviewLimit > 0 ? settings.reviewLimit : REVIEW_PRESET_DEFAULT);
+// (no number = no review limit, as it has always been: Infinity)
+export const reviewPreset = settings => (Number.isFinite(settings?.reviewLimit) && settings.reviewLimit > 0 ? settings.reviewLimit : Infinity);
 // A deck's limit before Custom study extras: its own number, else the preset.
 export const deckNewLimit = (deck, settings) => (Number.isFinite(deck?.newPerDay) ? deck.newPerDay : newPreset(settings));
 export const deckReviewLimit = (deck, settings) => (Number.isFinite(deck?.reviewPerDay) ? deck.reviewPerDay : reviewPreset(settings));
-// What Anki suggests for the review limit: about ten times the new-card limit.
+// A hint beside a deck's own review limit: about ten times its new-card limit (Anki's rule of thumb).
 export const recommendedReviews = newLimit => Math.max(0, Math.round(newLimit)) * 10;
 
-// What a day of reviews can hold across all decks: the review limit of each top-level deck (its own, else the Preset);
-// a deck's limit also covers the decks inside it.
-export function reviewCapacity(decks, settings) {
-  return decks.filter(d => !d.parentId).reduce((n, d) => n + deckReviewLimit(d, settings), 0) || reviewPreset(settings);
+// Which decks a card counts against. A deck always counts against its own limit. A parent counts too, but ONLY when the
+// parent has a limit of its own set ("This deck", `field` is a number): a parent on the Preset caps nobody but itself.
+//   chains  deck id → [it, its parent, …] from deck-tree.js chainMap() (without it, a deck stands alone)
+export function limitChains(decks, chains, field) {
+  const explicit = new Set(decks.filter(d => Number.isFinite(d[field])).map(d => d.id));
+  return new Map(decks.map(d => [d.id, (chains?.get(d.id) || [d.id]).filter((id, i) => i === 0 || explicit.has(id))]));
 }
+
 // How many reviews are still allowed today in each deck. There is no overall total: every deck has its own limit
-// (its reviewPerDay, else `perDay`, the preset), and a parent's limit also covers its subdecks (chains).
+// (its reviewPerDay, else `perDay`, the preset; no number at all = no limit). A parent that has its own limit set also covers its
+// subdecks (limitChains); a parent on the preset does not.
 //   perDay  the review preset (settings: reviewPreset)      decks  each deck's optional reviewPerDay
+//   lifted  deck ids whose limit is lifted for today ("Review N more", see liftedReviewsToday)
 // Reviews of graduated cards done today (in Review, or Play answers that counted) use up the limits.
-export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), chains }) {
+export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), chains: tree, lifted }) {
   const start = dayStart(now);
+  const chains = limitChains(decks, tree, 'reviewPerDay');
   const done = new Map();
   for (const l of logs) {
     if (l.timestamp < start || l.state !== REVIEW || !(l.source === 'review' || (isPracticeSource(l.source) && l.applied))) continue;
@@ -251,7 +259,7 @@ export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), ch
   const byDeck = new Map();
   for (const d of decks) {
     const limit = Number.isFinite(d.reviewPerDay) ? d.reviewPerDay : perDay;
-    if (Number.isFinite(limit)) byDeck.set(d.id, Math.max(0, limit - (done.get(d.id) || 0)));
+    if (Number.isFinite(limit) && !lifted?.has(d.id)) byDeck.set(d.id, Math.max(0, limit - (done.get(d.id) || 0)));
   }
   return { total: Infinity, byDeck, chains };
 }
@@ -294,10 +302,11 @@ function countUpChains(ids, deckOf, chains) {
 //   deckOf   Map cardId → deckId
 //   extra    extra new cards added for today with Custom study: extraNewToday() (a number is "all decks")
 // Returns { total: Infinity, byDeck: Map deckId → new cards left }.
-//   chains   optional (subdecks): deck id → [it, its parent, …] from deck-tree.js chainMap(). A subdeck's
-//            new cards count toward its parents' limits too.
-export function newLimits({ perDay, decks, logs, deckOf, extra = 0, now = Date.now(), chains }) {
+//   chains   optional (subdecks): deck id → [it, its parent, …] from deck-tree.js chainMap(). A subdeck's new cards count toward
+//            a parent's limit only when that parent has its own newPerDay set (limitChains); the result carries the narrowed chains.
+export function newLimits({ perDay, decks, logs, deckOf, extra = 0, now = Date.now(), chains: tree }) {
   const start = dayStart(now);
+  const chains = limitChains(decks, tree, 'newPerDay');
   // Play answers that were only logged (not applied) did not start a card, so they don't use up a new-card slot.
   logs = logs.filter(l => !isPracticeSource(l.source) || l.applied);
   const ids = new Set(logs.filter(l => l.timestamp >= start && l.state === NEW).map(l => l.cardId));   // new cards studied today
@@ -471,4 +480,16 @@ export function formatInterval(ms) {
   const trim = x => x.toFixed(1).replace(/\.0$/, '');
   if (d < 365) return `${trim(d / 30.4)}mo`;
   return `${trim(d / 365)}y`;
+}
+
+// "Review N more": a deck whose review limit is used up can be lifted for the rest of today. settings.extraReviews is
+// { day, byDeck: { deckId: true } } (this device only); it is ignored on any other day.
+export function liftedReviewsToday(extraReviews, now = Date.now()) {
+  return new Set(extraReviews && extraReviews.day === dayStart(now) && extraReviews.byDeck ? Object.keys(extraReviews.byDeck) : []);
+}
+// The value to save after lifting these decks too.
+export function addLiftedReviews(extraReviews, deckIds, now = Date.now()) {
+  const byDeck = Object.fromEntries([...liftedReviewsToday(extraReviews, now)].map(id => [id, true]));
+  for (const id of deckIds) byDeck[id] = true;
+  return { day: dayStart(now), byDeck };
 }

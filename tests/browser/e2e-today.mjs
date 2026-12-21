@@ -121,7 +121,13 @@ await run(async () => {
   await db.addDeckWithCards({ id: 'Cq', name: 'Under', parentId: 'Pq', color: '#46A758', created: now + 9, newPerDay: 4 }, cards('Cq', 'cq'));
 });
 await page.reload(); await page.waitForSelector('[data-newplan=Cc]');
-ok(/Parent's limit: 6 a day/.test(await page.locator('[data-newplan=Cc]').textContent()) && await page.locator('[data-setnew=Cc]').count() === 0, 'a parent deck\'s limit holds it back: a note, no button');
+// A parent with its own limit below what the deck needs: the line still offers the button, and the sheet explains the conflict and offers to raise the parent.
+ok(await page.locator('[data-setnew=Cc]').count() === 1, 'a parent deck\'s own limit: the line offers Set to N a day');
+await page.click('[data-setnew=Cc]'); await page.waitForSelector('#snYes');
+ok(/Parent<\/b>|Parent/.test(await page.textContent('#sheet .rs-warn')) && /allows 6 a day/.test(await page.textContent('#sheet .rs-warn')) && await page.locator('#snRaise').count() === 1, 'the sheet explains the parent\'s limit and offers to raise it: ' + (await page.textContent('#sheet .rs-warn')).trim());
+const planN = +/Set (\d+)/.exec(await page.textContent('#sheetTitle'))[1];
+await page.click('#snRaise'); await page.waitForFunction(() => !document.getElementById('sheet').open);
+ok(await page.evaluate(async () => { const db = await import('./js/db.js'); const [p, c] = [await db.getDeck('Pp'), await db.getDeck('Cc')]; return [p.newPerDay, c.newPerDay]; }).then(([pn, cn]) => pn >= planN && cn === planN), 'Raise sets the parent to at least N and the deck to N (' + planN + ')');
 ok(/subdeck's limit holds it back/.test(await page.locator('[data-newplan=Pq]').textContent()) && await page.locator('[data-setnew=Pq]').count() === 0, 'a subdeck\'s limit holds it back: a note, no button');
 await run(async () => { const db = await import('./js/db.js'); for (const id of ['Cc', 'Pp', 'Cq', 'Pq']) await db.deleteDeck(id); });
 await run(async () => { await (await import('./js/db.js')).deleteDeck('Nx'); });

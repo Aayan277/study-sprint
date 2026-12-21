@@ -78,7 +78,7 @@ await p.click('[data-rdays="3"]');
 await p.evaluate(async () => (await import('./js/db.js')).setSetting('reviewLimit', 60));
 await go(p, '#/today', '.rescue-banner');
 await p.click('#rescueGo'); await p.waitForSelector('#rsStart');
-ok(await p.isVisible('#rsWarn') && /limits allow 60 reviews a day in all, lower than the 70/.test(await p.textContent('#rsWarn')), 'a review limit of 60 < 50 + 20 warns: ' + (await p.textContent('#rsWarn')).trim().slice(0, 60));
+ok(await p.isVisible('#rsWarn') && /review limit of 60 reviews a day for .* is lower than the 70/.test(await p.textContent('#rsWarn')), 'a review limit of 60 < 50 + 20 warns: ' + (await p.textContent('#rsWarn')).trim().slice(0, 60));
 await p.screenshot({ path: SP + '/rescue-sheet-warn-1440-dark.png' });
 await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#sheet')?.open);
 await p.evaluate(async () => (await import('./js/db.js')).setSetting('reviewLimit', null));

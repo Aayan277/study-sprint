@@ -53,9 +53,9 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
   ok(await p.evaluate(() => { const f = document.getElementById('deckForm'), g = f.querySelector('.deck-limits'); return [...f.children].indexOf(g) <= 6 && g.getBoundingClientRect().top < innerHeight; }), `${label}: it sits near the top of Edit deck`);
   ok(await pressed(p, 'new') === 'preset' && await pressed(p, 'rev') === 'preset', `${label}: a deck with no number shows Preset`);
   ok((await p.textContent('.lim-row[data-lim=new] [data-mode=preset]')).replace(/\s+/g, ' ').trim() === 'Preset 20', `${label}: Preset shows the preset number (new 20)`);
-  ok((await p.textContent('.lim-row[data-lim=rev] [data-mode=preset]')).replace(/\s+/g, ' ').trim() === 'Preset 200', `${label}: Preset shows the preset number (reviews 200)`);
+  ok((await p.textContent('.lim-row[data-lim=rev] [data-mode=preset]')).replace(/\s+/g, ' ').trim() === 'Preset No limit', `${label}: Preset shows no limit for reviews by default`);
   ok(await p.$eval('#deckNew', e => e.hidden) && await p.$eval('#deckRev', e => e.hidden), `${label}: the number boxes appear only for This deck`);
-  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === 'recommended ≈ 200', `${label}: recommended ≈ 10× the new limit (200)`);
+  ok(await p.$eval('#limRec', e => e.hidden), `${label}: the ≈ hint is only there beside a deck's own review limit`);
   // Buttons are the app's own chips (rounded like the rest of the app, not square)
   ok(await p.$eval('.lim-row .tchip', b => parseFloat(getComputedStyle(b).borderTopLeftRadius) >= 8), `${label}: the choices use the app's chip shape`);
   if (SHOTS && ui === 'modern') { await p.locator('.deck-limits').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SHOTS}/edit-deck-limits-modern-desktop.png` }); }
@@ -64,8 +64,8 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
   ok(await p.$eval('#deckNew', e => !e.hidden && e.value === '20'), `${label}: This deck starts from the preset number`);
   await p.fill('#deckNew', '8');
   await p.dispatchEvent('#deckNew', 'input');
-  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === 'recommended ≈ 80', `${label}: recommended follows the new limit (80)`);
   await p.click('.lim-row[data-lim=rev] [data-mode=own]');
+  ok(await p.$eval('#deckRev', e => e.value === '80') && (await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === '≈ 80', `${label}: This deck for reviews starts from ≈ 10× the new limit (80)`);
   await p.fill('#deckRev', '75');
   await save(p);
   const b = await getDeck(p, 'dB');
@@ -97,9 +97,49 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
 
   // Settings: the old boxes are the Preset
   await p.goto(APP + '#/decks'); await p.waitForSelector('.deck'); await p.goto(APP + '#/settings'); await p.waitForSelector('#npd');
-  ok(await p.inputValue('#npd') === '30' && await p.inputValue('#rpd') === '200', `${label}: Settings shows the Preset (30 new, 200 reviews)`);
-  ok((await p.textContent('#studyTitle ~ .set-row')).includes('Preset'), `${label}: Settings labels the new-cards box as the Preset`);
+  ok(await p.inputValue('#npd') === '30' && await p.inputValue('#rpd') === '', `${label}: Settings shows the Preset (30 new, no review limit)`);
+  ok(await p.evaluate(() => ['npd', 'rpd'].every(id => { const row = document.getElementById(id).closest('.set-row'); return row.textContent.includes('all decks') && !!row.querySelector('a.help-link'); })), `${label}: Settings names both boxes as for all decks, each with a help link`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: no sideways scroll`);
+  await p.context().close();
+}
+
+// ---------------- reviews: no limit by default, a limit shows what is left over, Review N more lifts it for today
+for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
+  const p = await open(ui, { width: 1280, height: 900 });
+  await p.evaluate(async () => {
+    const db = await import('./js/db.js'), DAY = 86400000, now = Date.now();
+    const rc = (id, n) => Array.from({ length: n }, (_, i) => ({ id: id + i, deckId: id, front: `R ${id} ${i}?`, back: `A ${id} ${i}`, tags: [], created: 1000 + i }));
+    const st = c => ({ cardId: c.id, due: now - DAY, stability: 5, difficulty: 5, reps: 3, lapses: 0, state: 2, lastReview: now - 6 * DAY, elapsedDays: 6, scheduledDays: 5, learningSteps: 0 });
+    for (const [id, name, own] of [['rFree', 'Free', undefined], ['rCap', 'Capped', 3]]) {
+      const cs = rc(id, 10);
+      await db.addDeckWithCards({ id, name, color: '#3E63DD', created: 400 + cs.length, ...(own ? { reviewPerDay: own } : {}) }, cs);
+      await db.putMany('cardStates', cs.map(st));
+    }
+    for (const d of ['dA', 'dB', 'dC']) await db.deleteDeck(d);          // only the review decks here
+  });
+  await p.goto(APP + '#/today'); await p.reload(); await p.waitForSelector('[data-count=due]');
+  // Free has no limit (10 due), Capped has its own 3: 13 due, 7 left over the limit
+  ok(+(await p.textContent('[data-count=due]')) === 13, `${label}: no review limit by default (10), a deck's own limit of 3: 13 due`);
+  ok(/7 reviews left over your limit/.test(await p.textContent('.over-limit')) && await p.locator('#moreRevBtn').textContent().then(t => t.trim() === 'Review 7 more'), `${label}: Today says 7 reviews are left over the limit, with Review 7 more`);
+  if (SHOTS && ui === 'modern') await p.screenshot({ path: `${SHOTS}/today-over-limit-modern.png` });
+  // the deck page too
+  await p.goto(APP + '#/deck/rCap'); await p.waitForSelector('[data-more-rev]');
+  ok(/7 held to tomorrow/.test(await p.textContent('.held-note')) && (await p.textContent('[data-more-rev]')).trim() === 'Review 7 more', `${label}: the deck page shows the 7 and the button`);
+  // End of a session: answer the 3 allowed, the finish screen says what is left
+  await p.goto(APP + '#/today'); await p.waitForSelector('#startBtn');
+  await p.goto(APP + '#/review/rCap'); await p.waitForSelector('.flash, #flash');
+  for (let i = 0; i < 3; i++) { await p.keyboard.press(' '); await p.waitForSelector('.rate'); await p.keyboard.press('3'); await p.waitForTimeout(250); }
+  await p.waitForSelector('#moreRevBtn');
+  ok(/7 reviews left over your limit/.test(await p.textContent('.over-limit')), `${label}: the end-of-session screen says 7 reviews are left over your limit`);
+  if (SHOTS && ui === 'modern') await p.screenshot({ path: `${SHOTS}/finish-over-limit-modern.png` });
+  await p.click('#moreRevBtn'); await p.waitForSelector('.flash, #flash');
+  const lifted = await p.evaluate(async () => (await (await import('./js/db.js')).getSettings()).extraReviews);
+  ok(lifted && lifted.byDeck.rCap === true && lifted.day > 0, `${label}: Review 7 more stores the lift for today only: ${JSON.stringify(lifted)}`);
+  ok(await p.locator('.flash, #flash').count() > 0 && /7/.test(await p.textContent('.rv-counts, .flash-deck, #flash') || ''), `${label}: the session carries on with the 7`);
+  // it ends at tomorrow
+  await p.evaluate(async () => { const db = await import('./js/db.js'); const e = (await db.getSettings()).extraReviews; await db.setSetting('extraReviews', { ...e, day: e.day - 86400000 }); });
+  await p.goto(APP + '#/decks'); await p.waitForSelector('.deck'); await p.goto(APP + '#/today'); await p.waitForSelector('[data-count=due]');
+  ok(+(await p.textContent('[data-count=due]')) === 10 && /7 reviews left over your limit/.test(await p.textContent('.over-limit')), `${label}: yesterday's lift is ignored: the limit is back (Free 10 due, 7 left over)`);
   await p.context().close();
 }
 
@@ -116,7 +156,7 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
   ok(m.inside && m.kidsInside, '390px: the Daily limits section and its controls fit inside the sheet');
   ok(m.tap, '390px: the Preset / This deck buttons are at least 40px tall');
   ok(m.noScroll, '390px: no sideways scroll');
-  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === 'recommended ≈ 120', '390px: recommended ≈ 120 for Gamma (12 new)');
+  ok((await p.textContent('#limRec')).replace(/\s+/g, ' ').trim() === '≈ 120', '390px: ≈ 120 beside Gamma\'s own review limit (12 new)');
   if (SHOTS) { await p.locator('.deck-limits').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SHOTS}/edit-deck-limits-modern-phone.png` }); }
   await p.context().close();
 }

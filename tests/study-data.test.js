@@ -167,7 +167,7 @@ const world = ({ reviewPerDay = Infinity, suspended = [], cloze = false, examCap
   const ch = chainMap(ds), dOf = new Map(cs.map(c => [c.id, c.deckId]));
   const d = { decks: ds, cards: visible, statesById: st, deckOf: dOf, logs: [], answered: new Map(), chains: ch, rescue: null,
     newLeft: newLimits({ perDay: 20, decks: ds, logs: [], deckOf: dOf, chains: ch }),
-    reviewLeft: reviewLimits({ perDay: reviewPerDay, decks: ds, logs: [], deckOf: dOf, chains: ch }),
+    reviewLeft: reviewLimits({ perDay: Infinity, decks: Number.isFinite(reviewPerDay) ? ds.map(d => ({ ...d, reviewPerDay })) : ds, logs: [], deckOf: dOf, chains: ch }),    // (a limit of their own on every deck: a parent only covers its subdecks then)
     exam: { caps: new Map(), gain: new Map() } };
   if (examCap) st.set('a0', { ...st.get('a0'), due: now + 30 * DAY });
   if (examCap) d.exam = { caps: new Map([['a0', now - DAY]]), gain: new Map() };
@@ -185,7 +185,7 @@ test('deckCounts without limits: a parent is its own cards plus its subdecks, an
 });
 
 test('deckCounts: a daily review limit holds cards back and says how many', () => {
-  const d = world({ reviewPerDay: 6 });          // 6 reviews a day for every deck (the preset): P's family stops at 6 of 9, Q has only 5
+  const d = world({ reviewPerDay: 6 });          // 6 reviews a day for every deck: P's family stops at 6 of 9, Q has only 5
   const all = deckCounts(d, ['P', 'Q']);
   assert.equal(all.due, 11);
   assert.equal(all.heldByLimit, 3);

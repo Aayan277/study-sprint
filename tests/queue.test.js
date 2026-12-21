@@ -188,7 +188,7 @@ test('subdecks: a parent deck\'s limits cap everything inside it', () => {
   assert.deepEqual([...l.byDeck], [['P', 2], ['U1', 2], ['U2', 19], ['B', 20]]);       // Psych has 2 left (3 − 1 in Unit 2); the others use the preset 20
   assert.deepEqual(pickNew(fresh, l).map(c => c.id), ['u1a', 'u1b', 'b1']);            // Psych's 2 used by Unit 1, so none from Unit 2
   // reviews done in a subdeck count toward the parent
-  const r = reviewLimits({ perDay: null, decks: [{ id: 'P', reviewPerDay: 5 }], logs: [{ cardId: 'x', timestamp: NOW - HOUR, state: REVIEW, source: 'review' }], deckOf: new Map([['x', 'U1']]), now: NOW, chains });
+  const r = reviewLimits({ perDay: null, decks: [{ id: 'P', reviewPerDay: 5 }, { id: 'U1', parentId: 'P' }], logs: [{ cardId: 'x', timestamp: NOW - HOUR, state: REVIEW, source: 'review' }], deckOf: new Map([['x', 'U1']]), now: NOW, chains });
   assert.equal(r.byDeck.get('P'), 4);
 });
 
@@ -482,7 +482,7 @@ test('pickedQueue: spread keeps the order of the ids apart from separating sibli
 });
 
 // ---------- per-deck daily limits (v4.80): no overall total ----------
-import { newPreset, reviewPreset, deckNewLimit, deckReviewLimit, extraFor, addExtraNew, recommendedReviews, reviewCapacity } from '../js/queue.js';
+import { newPreset, reviewPreset, deckNewLimit, deckReviewLimit, extraFor, addExtraNew, recommendedReviews, limitChains, liftedReviewsToday, addLiftedReviews } from '../js/queue.js';
 
 const range = (prefix, n, deckId) => Array.from({ length: n }, (_, i) => inDeck(`${prefix}${i}`, deckId));
 
@@ -534,17 +534,18 @@ test('limits: parent and child. The parent caps the family, each child keeps its
   assert.equal(pickNew(range('x', 10, 'K1'), newLimits({ perDay: 20, decks, logs: [], deckOf: new Map(), now: NOW, chains })).length, 4);
 });
 
-test('limits: review preset is 200 by default, and a reviewLimit someone already set carries over', () => {
-  assert.equal(reviewPreset({}), 200);
-  assert.equal(reviewPreset({ reviewLimit: null }), 200);          // the old "no limit"
+test('limits: reviews have no limit by default, and a reviewLimit someone already set carries over as the preset', () => {
+  assert.equal(reviewPreset({}), Infinity);
+  assert.equal(reviewPreset({ reviewLimit: null }), Infinity);     // as before v4.80: no limit
   assert.equal(reviewPreset({ reviewLimit: 60 }), 60);             // kept as the preset
   assert.equal(newPreset({}), 20);
   assert.equal(newPreset({ newPerDay: 35 }), 35);
-  // with no setting at all, 250 due reviews in one deck stop at 200
+  // with no setting at all, 250 due reviews in one deck are all shown
   const cs = range('r', 250, 'A');
   const states = new Map(cs.map((c, i) => [c.id, { state: REVIEW, due: NOW - (i + 1) * HOUR }]));
   const l = reviewLimits({ perDay: reviewPreset({}), decks: [{ id: 'A' }], logs: [], deckOf: new Map(), now: NOW });
-  assert.equal(buildQueue(cs, states, 0, NOW, l).queue.length, 200);
+  assert.equal(l.byDeck.size, 0);
+  assert.equal(buildQueue(cs, states, 0, NOW, l).queue.length, 250);
   assert.equal(recommendedReviews(20), 200);
   assert.equal(recommendedReviews(7), 70);
 });
@@ -555,7 +556,6 @@ test('limits: each deck\'s review limit is its own too', () => {
   const l = reviewLimits({ perDay: 3, decks: [{ id: 'A' }, { id: 'B', reviewPerDay: 4 }], logs: [], deckOf: new Map(), now: NOW });
   const q = buildQueue(cs, states, 0, NOW, l).queue;
   assert.deepEqual([q.filter(x => x.card.deckId === 'A').length, q.filter(x => x.card.deckId === 'B').length], [3, 4]);
-  assert.equal(reviewCapacity([{ id: 'A' }, { id: 'B', reviewPerDay: 4 }, { id: 'K', parentId: 'B' }], { reviewLimit: 100 }), 104);
 });
 
 test('limits: learning cards are never held back, even when the deck\'s review limit is used up', () => {
@@ -591,4 +591,61 @@ test('limits: studied-today counts per deck, so one deck being finished does not
   const l = newLimits({ perDay: 20, decks, logs, deckOf, now: NOW });
   assert.deepEqual([l.byDeck.get('A'), l.byDeck.get('B')], [0, 20]);
   assert.deepEqual(pickNew([...range('a', 3, 'A'), ...range('b', 3, 'B')], l).map(c => c.id), ['b0', 'b1', 'b2']);
+});
+
+test('limits: due reviews and learning cards come before new cards (new cards follow)', () => {
+  const cs = [inDeck('n1', 'A'), inDeck('r1', 'A'), inDeck('r2', 'A'), inDeck('l1', 'A'), inDeck('n2', 'A')];
+  const states = new Map([['r1', { state: REVIEW, due: NOW - 2 * DAY }], ['r2', { state: REVIEW, due: NOW - DAY }], ['l1', { state: LEARNING, due: NOW - MIN }]]);
+  for (const order of ['mixed', 'before', 'after']) {
+    const q = buildQueue(cs, states, 5, NOW, Infinity, null, undefined, null, order).queue;
+    const firstNew = q.findIndex(x => x.kind === 'new');
+    const lastReview = q.map(x => x.kind).lastIndexOf('review');
+    assert.ok(lastReview < firstNew, `${order}: every review comes before the first new card`);
+    if (order !== 'after') assert.ok(q.findIndex(x => x.kind === 'learn') < firstNew, `${order}: learning cards too`);
+  }
+});
+
+test('limits: a parent on the Preset does not cap its subdecks; a parent with its own limit does', () => {
+  const kids = [{ id: 'K1', parentId: 'P' }, { id: 'K2', parentId: 'P' }];
+  const chains = new Map([['P', ['P']], ['K1', ['K1', 'P']], ['K2', ['K2', 'P']]]);
+  const fresh = [...range('p', 30, 'P'), ...range('x', 30, 'K1'), ...range('y', 30, 'K2')];
+  const run = parent => {
+    const decks = [parent, ...kids];
+    const l = newLimits({ perDay: 20, decks, logs: [], deckOf: new Map(), now: NOW, chains });
+    const p = pickNew(fresh, l);
+    return ['P', 'K1', 'K2'].map(d => p.filter(c => c.deckId === d).length);
+  };
+  assert.deepEqual(run({ id: 'P' }), [20, 20, 20]);                 // Preset parent: everyone has their own 20
+  assert.deepEqual(run({ id: 'P', newPerDay: 25 }), [25, 0, 0]);    // the parent's own 25 covers itself and both children
+  // the same for reviews, and a lifted deck has no limit left
+  const cs = [...range('a', 5, 'P'), ...range('b', 5, 'K1')];
+  const states = new Map(cs.map((c, i) => [c.id, { state: REVIEW, due: NOW - (i + 1) * HOUR }]));
+  const rev = (parent, lifted) => buildQueue(cs, states, 0, NOW, reviewLimits({ perDay: 3, decks: [parent, ...kids], logs: [], deckOf: new Map(), now: NOW, chains, lifted })).queue.length;
+  assert.equal(rev({ id: 'P' }), 6);                                // P 3 + K1 3
+  assert.equal(rev({ id: 'P', reviewPerDay: 4 }), 4);               // the parent's own 4 covers the family
+  assert.equal(rev({ id: 'P', reviewPerDay: 4 }, new Set(['P', 'K1', 'K2'])), 10);
+  assert.deepEqual([...limitChains([{ id: 'P', newPerDay: 3 }, { id: 'K', parentId: 'P' }], new Map([['P', ['P']], ['K', ['K', 'P']]]), 'newPerDay').get('K')], ['K', 'P']);
+  assert.deepEqual([...limitChains([{ id: 'P' }, { id: 'K', parentId: 'P' }], new Map([['P', ['P']], ['K', ['K', 'P']]]), 'newPerDay').get('K')], ['K']);
+});
+
+test('limits: Review N more is per deck, per day', () => {
+  assert.deepEqual([...liftedReviewsToday({ day: dayStart(NOW), byDeck: { A: true } }, NOW)], ['A']);
+  assert.equal(liftedReviewsToday({ day: dayStart(NOW - DAY), byDeck: { A: true } }, NOW).size, 0);      // gone the next day
+  assert.equal(liftedReviewsToday(null, NOW).size, 0);
+  const v = addLiftedReviews({ day: dayStart(NOW), byDeck: { A: true } }, ['B'], NOW);
+  assert.deepEqual(Object.keys(v.byDeck).sort(), ['A', 'B']);
+  assert.deepEqual(Object.keys(addLiftedReviews({ day: dayStart(NOW - DAY), byDeck: { A: true } }, ['B'], NOW).byDeck), ['B']);
+});
+
+test('limits: Custom study on a subdeck only still gives it new cards when a parent has its own limit', () => {
+  // (today.js adds the extra to the picked decks and to parents with their own limit)
+  const decks = [{ id: 'P', newPerDay: 5 }, { id: 'K', parentId: 'P', newPerDay: 5 }];
+  const chains = new Map([['P', ['P']], ['K', ['K', 'P']]]);
+  const fresh = range('x', 30, 'K');
+  const count = extra => pickNew(fresh, newLimits({ perDay: 20, decks, logs: [], deckOf: new Map(), extra, now: NOW, chains })).length;
+  assert.equal(count(0), 5);
+  assert.equal(count(extraNewToday(addExtraNew(null, ['K'], 10, NOW), NOW)), 5);             // only the subdeck raised: the parent still caps it
+  assert.equal(count(extraNewToday(addExtraNew(null, ['K', 'P'], 10, NOW), NOW)), 15);       // the parent with its own limit raised too
+  // and a parent on the Preset never held it back
+  assert.equal(pickNew(fresh, newLimits({ perDay: 20, decks: [{ id: 'P' }, { id: 'K', parentId: 'P', newPerDay: 5 }], logs: [], deckOf: new Map(), extra: extraNewToday(addExtraNew(null, ['K'], 10, NOW), NOW), now: NOW, chains })).length, 15);
 });

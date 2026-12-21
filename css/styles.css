@@ -3567,3 +3567,8 @@ main h2[tabindex="-1"]{outline:none}
 .hard-views .tchip{min-height:44px}
 #hardContent.hard-improving .hard-list .n{color:var(--good)}
 #hardContent.hard-improving .hard-list .n::before{background:var(--good)}
+/* "N reviews left over your limit" with Review N more (Today, the deck page and the end of a session) */
+.over-limit{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3);margin:var(--s-3) 0 0;font-size:var(--fs-sm);color:var(--text-2)}
+.over-limit b{font:600 var(--fs-sm) var(--f-num);color:var(--text)}
+.td-counts .over-limit{display:inline;margin:0}
+.held-note .btn{margin-left:var(--s-2);vertical-align:middle}

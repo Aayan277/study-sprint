@@ -13,9 +13,9 @@ import * as db from './db.js';
 import { runJob } from './worker-job.js';
 import { ratingProbs, HORIZONS, RETENTION_MIN, RETENTION_MAX, SIM_CAP, suggestion, marginalCost, pickSelected, KNEE_MIN, EXAM_TOLERANCE, EXAM_LOAD_TOLERANCE } from './retention-sim.js';
 import { TRAIN_SOURCES } from './fsrs-data.js';
-import { effectiveDeck, subtreeIds } from './deck-tree.js';
+import { effectiveDeck, subtreeIds, chainMap } from './deck-tree.js';
 import { examInfo, FINAL_DAYS } from './exam.js';
-import { deckNewLimit, deckReviewLimit, reviewCapacity } from './queue.js';
+import { deckNewLimit, deckReviewLimit } from './queue.js';
 import { deckSchedulerOptions, schedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
 import { niceMax } from './stats-calc.js';
@@ -52,16 +52,19 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
   };
   const existing = [], unseen = [];
   let skipped = 0;
+  const topOf = chainMap(decks), unseenTop = new Set(), scopeTop = new Set();     // top-level decks in scope; those with unseen cards
   for (const c of cards.slice().sort((a, b) => a.created - b.created)) {
     if (c.suspended || (inside && !inside.has(c.deckId))) continue;
     // Overall scope: a deck with its own scheduling settings does not follow the overall target, so it is left out.
     if (!deckId && effectiveDeck(decks, c.deckId).options) { skipped++; continue; }
     const st = stateOf.get(c.id);
     const grp = groupFor(c);
+    const top = (topOf.get(c.deckId) || []).at(-1);
+    scopeTop.add(top);
     if (st && st.state !== 0 && st.stability > 0) {
       const lastT = st.lastReview || st.due - (st.scheduledDays || 0) * DAY;
       existing.push({ s: st.stability, d: st.difficulty, last: Math.min(0, dayIndex(lastT)), due: Math.max(0, dayIndex(st.due)), grp });
-    } else unseen.push(grp);
+    } else { unseen.push(grp); unseenTop.add(top); }
   }
   if (!existing.length && !unseen.length) return { empty: true };
   const params = settings.fsrsParams?.w;
@@ -73,11 +76,13 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
   const inScope = new Map(cards.map(c => [c.id, inside ? inside.has(c.deckId) : !effectiveDeck(decks, c.deckId).options]));
   const usable = rows.filter(l => TRAIN_SOURCES.includes(l.source) && l.rating >= 1 && l.rating <= 4 && inScope.get(l.cardId)).length;
   const deckRow = deckId ? decks.find(d => d.id === deckId) : null;
-  // One deck: its new-card limit. All decks: the limits of the top-level decks that still have unseen cards, added up
-  // (each deck brings its own new cards a day; a deck's limit also covers the decks inside it).
-  const hasUnseen = id => { const sub = subtreeIds(decks, id); return cards.some(c => !c.suspended && sub.has(c.deckId) && !(stateOf.get(c.id)?.state > 0)); };
+  // One deck: its new-card limit. All decks: the limits of the top-level decks in scope that still have unseen cards, added up
+  // (each deck brings its own new cards a day; with a limit of its own a deck also covers the decks inside it).
+  const topDeck = id => decks.find(d => d.id === (topOf.get(id) || []).at(-1));
   const newPerDay = deckRow ? deckNewLimit(deckRow, settings)
-    : decks.filter(d => !d.parentId && hasUnseen(d.id)).reduce((n, d) => n + deckNewLimit(d, settings), 0);
+    : [...unseenTop].reduce((n, id) => n + deckNewLimit(topDeck(id), settings), 0);
+  // The review limit the same way: one deck's own, or what the top-level decks in scope allow together (null = no limit).
+  const reviewTotal = deckRow ? deckReviewLimit(deckRow, settings) : [...scopeTop].reduce((n, id) => n + deckReviewLimit(topDeck(id), settings), 0);
   return {
     input: {
       w, existing, unseen: Int16Array.from(unseen), groups: groups.map(g => ({ exam: g.exam })),
@@ -88,7 +93,7 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
     info: {
       started: existing.length, reviews: usable, unseen: unseen.length, skipped, groups, usingOwnWeights: !!params, ownProbs: probs.own,
       // One deck: its review limit. All decks: what the top-level decks' limits allow together.
-      reviewLimit: deckRow ? deckReviewLimit(deckRow, settings) : reviewCapacity(decks, settings)
+      reviewLimit: Number.isFinite(reviewTotal) && reviewTotal > 0 ? reviewTotal : null
     }
   };
 }

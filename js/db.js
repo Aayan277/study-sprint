@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS = {
   leechThreshold: 8,         // forgotten this many times = a leech (0 = off); see browse-logic.js
   leechAction: 'suspend',    // 'suspend' or 'tag'
   learnOrder: 'mixed',       // where same-day learning cards go in Review: 'before' | 'mixed' (as always) | 'after' the reviews (queue.js). Synced, newest wins
-  reviewLimit: 200,          // the Preset for reviews per day in every deck (a deck's own number replaces it). Was one total before v4.80: a number set then carries over. Synced
+  reviewLimit: null,         // the Preset for reviews per day in every deck (a deck's own number replaces it); null = no limit. Was one total before v4.80: a number set then carries over. Synced
   ignoreBefore: null,        // 'YYYY-MM-DD' or null: the optimizer and the health check ignore reviews before this day (messy early history). Synced, newest wins
   fsrsParams: null,          // your own FSRS weights from the optimizer: { w, at, reviews, cards, logLoss, rmse, version } or null (the standard ones); see sched-settings.js. Synced, newest wins
   statsLayout: null,         // Customise Stats: { order, hidden, size } or null (the default layout); see stats-layout.js. Synced, newest wins
@@ -66,6 +66,7 @@ export const DEFAULT_SETTINGS = {
   restDays: {},      // days off for the streak: { 'YYYY-MM-DD': { on, at } }, merged per day when syncing (sync-merge.js)
   rescue: null,      // catch-up plan after a break: { start, days, backlog, pauseNew, at } (queue.js rescueToday). Synced, newest wins; Today clears it when it is over
   extraNew: null,    // { day, byDeck: { deckId: n } }: extra new cards added for one day with Custom study (an old { day, n } = every deck)
+  extraReviews: null, // { day, byDeck: { deckId: true } }: decks whose review limit is lifted for one day ("Review N more"). This device only
   appBadge: false,       // Settings → Study → Reminders: show the due count on the app icon (badge.js). This device only
   reminderTime: '19:00', // the time last used for the daily calendar reminder (reminders.js). This device only
   whatsNewSeen: null, // the newest version whose "What's new" card was shown or dismissed on this device (whats-new.js). This device only

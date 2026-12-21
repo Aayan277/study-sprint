@@ -34,17 +34,19 @@ export const SECTIONS = [
       </ul>
       <p>Each button shows when the card will return. At the top of Review, <b>New</b> is cards not yet seen, <b>Learn</b> is cards on short learning steps, and <b>Due</b> is reviews waiting.</p>` },
     { id: 'daily', q: 'How much should I study each day?', a: `
-      <p>Press <b>Start</b> on Today and continue until it says <b>All done for today</b>. That is everything due plus each deck’s new cards, up to its own daily limit (20 new cards a deck unless you change it). A new day starts at 4 am.</p>
+      <p>Press <b>Start</b> on Today and continue until it says <b>All done for today</b>. That is everything due, followed by each deck’s new cards up to its own daily limit (20 new cards a deck unless you change it). A new day starts at 4 am.</p>
       <p>More new cards today means more reviews over the following days, so lower the limits if sessions feel long. <a href="#/help/daily-limits">How daily limits work</a>.</p>` },
     { id: 'daily-limits', q: 'How do daily limits work?', a: `
       <p>Every deck has its own two daily limits: <b>New cards/day</b> and <b>Maximum reviews/day</b>. There is no overall total, so one deck never uses up the day for the others. Ten decks at 20 new cards each can give you up to 200 new cards in a day.</p>
       <p>Set them in <b>Edit deck → Daily limits</b>. Each limit is either <b>Preset</b> or <b>This deck</b>:</p>
       <ul>
-        <li><b>Preset</b>: the deck follows the Preset in Settings → Study (<b>New cards per day</b>, 20 to start, and <b>Reviews per day</b>, 200 to start). Change the Preset and every deck on Preset changes with it.</li>
+        <li><b>Preset</b>: the deck follows the number in Settings → Study (<b>New cards per day</b>, 20 to start, and <b>Reviews per day</b>, no limit to start). Change the Preset and every deck on Preset changes with it.</li>
         <li><b>This deck</b>: a number just for this deck.</li>
       </ul>
-      <p>A deck’s limit also covers the subdecks inside it, and each subdeck still keeps its own limit too. So a parent set to 20 gives at most 20 new cards across itself and all its subdecks.</p>
-      <p>The <b>recommended ≈</b> number beside Maximum reviews is about ten times the new-card limit, a rule of thumb from Anki: enough room for the reviews that new cards bring later. Cards in learning are never held back by a limit.</p>
+      <p>Reviews have no limit unless you set one. Due reviews always come before new cards, so a long day of reviews never gets pushed back by new ones.</p>
+      <p>When a review limit stops today’s reviews, Today, the deck page and the end of a session show how many are left over your limit. <b>Review N more</b> lifts that deck’s limit for the rest of today; tomorrow the limit is back. Cards in learning are never held back.</p>
+      <p>A deck with <b>This deck</b> set also covers the subdecks inside it: a parent set to 20 gives at most 20 new cards across itself and all its subdecks. A parent on Preset does not limit its subdecks; each one follows its own limit (its own number, or the Preset).</p>
+      <p>The number beside a deck’s own review limit is a hint: about ten times its new-card limit, a rule of thumb from Anki.</p>
       <p>Limits only decide how many cards you see today. They never change how a card is scheduled.</p>` },
     { id: 'scheduling', q: 'How does the app decide what to review?', a: `
       <p>Study Sprint uses FSRS, a modern scheduling method that estimates how well you know each card and shows it again just before you would forget it. Each time you remember a card, the gap grows from days to weeks to months. A forgotten card starts again with short gaps.</p>
@@ -64,7 +66,7 @@ export const SECTIONS = [
     { id: 'custom-study', q: 'What is Custom study?', a: `
       <p>Open <b>Study options</b> on Today (<b>Options</b> in Classic), then <b>Custom study</b>, for extra work beyond today’s cards:</p>
       <ul>
-        <li><b>More new cards today</b>: raise today’s new-card limit for each deck you are studying (and the decks inside them).</li>
+        <li><b>More new cards today</b>: add new cards today to each deck you are studying (and the decks inside them).</li>
         <li><b>Postpone reviews</b>: push chosen reviews to later.</li>
         <li><b>Review ahead</b>: study cards that are not due yet.</li>
         <li><b>Exam prep</b>: revisit cards you haven’t seen lately (needs an exam date).</li>
@@ -113,7 +115,7 @@ export const SECTIONS = [
     { id: 'reverse', q: 'What is a reverse card?', a: `
       <p>Turn on <b>Both directions</b> under <b>More options</b> when you add or edit a card. The card is then also asked the other way round, with its own schedule, so you can learn a term and its definition separately. Review shows one of the two each day. Cloze, image-occlusion, step-by-step and elements cards cannot have one.</p>` },
     { id: 'subdecks', q: 'How do subdecks and deck options work?', a: `
-      <p>A deck’s counts include its subdecks. Open the deck and look under <b>Subdecks</b> to see each part. Study from the deck to cover everything, or from a subdeck for just that part. A deck’s daily limit covers its subdecks too, so subdeck counts can add up to more than the deck shows.</p>
+      <p>A deck’s counts include its subdecks. Open the deck and look under <b>Subdecks</b> to see each part. Study from the deck to cover everything, or from a subdeck for just that part. A deck that has its own daily limit set covers its subdecks too, so subdeck counts can add up to more than the deck shows.</p>
       <p>In <b>Edit deck → Daily limits</b>, choose <b>Preset</b> to use the limits in Settings, or <b>This deck</b> for its own numbers (<a href="#/help/daily-limits">how daily limits work</a>). <b>Read cards aloud automatically</b> and <b>Play sounds automatically</b> are also set there.</p>` },
     { id: 'glossary', q: 'What is the Glossary?', a: `
       <p>Define a term once in Settings → Study → <b>Glossary</b> and it is underlined on every Review card, with its definition a tap away. Turn the underlines off with <b>Glossary underlines</b> in Settings → Appearance.</p>` }
@@ -135,7 +137,7 @@ export const SECTIONS = [
       <p>Create an account on the old device (Settings → Sync), then sign in with the same email on the new one. Without an account, use <b>Export backup</b> on the old device and <b>Import backup</b> on the new one, both in Settings → Your data.</p>` },
     { id: 'device-only', q: 'Which settings stay on this device?', a: `
       <p>Appearance settings stay on the device where you set them, along with Single-key shortcuts, Shuffle cards, Show review intervals, Play timer, Cards due on the app icon and the reminder time.</p>
-      <p>With an account, study settings sync across devices: the Preset for New cards per day and Reviews per day, Learning cards, Target retention, the scheduling options, Play counting as reviews, your Stats layout and your Glossary.</p>` },
+      <p>With an account, study settings sync across devices: the Preset for New cards per day and Reviews per day (all decks), Learning cards, Target retention, the scheduling options, Play counting as reviews, your Stats layout and your Glossary.</p>` },
     { id: 'keep-media', q: 'What does “Keep all pictures and sounds on this device” do?', a: `
       <p>Find it in Settings → Sync → More settings. <b>Off</b>: pictures and sounds download the first time a card needs them, which saves mobile data. <b>On</b>: this device downloads everything while syncing, so every card works offline, and keeps a full copy in case your account ever loses them.</p>` },
     { id: 'recently-deleted', q: 'Can I recover something I deleted?', a: `
