@@ -73,19 +73,19 @@ const numbers = (p, ids) => p.evaluate(async ids => {
   const nav = await box(p, 'nav.tabs');
   ok(nav.x === 0 && nav.w >= 1439 && nav.h <= 74, 'the section links are in the bar, not a sidebar');
   // everything the sidebar held has a home in the bar, in one row, in the order the tab key follows
-  const items = ['.tab[data-tab="today"]', '.tab[data-tab="decks"]', '.tab[data-tab="play"]', '.tab[data-tab="stats"]', '#sideSet', '.side-add', '#sideSync', '#sideStreak'];
+  const items = ['.tab[data-tab="today"]', '.tab[data-tab="decks"]', '.tab[data-tab="play"]', '.tab[data-tab="stats"]', '#sideSet', '.side-add', '#sideSync'];
   const boxes = [];
   for (const s of items) { boxes.push(await box(p, s)); ok(await visible(p, s), `${s} is visible in the top bar`); }
   ok(boxes.every(b => b.y >= 0 && b.b <= 73), 'all of them sit inside the bar');
   ok(boxes.every((b, i) => i === 0 || b.x >= boxes[i - 1].r - 1), 'they read left to right in the DOM (tab key) order, none over another');
-  ok(boxes[7].r <= 1440 - (1440 - 1176) / 2 + 1, `the streak ends at the content edge (${Math.round(boxes[7].r)} of ${1440 - (1440 - 1176) / 2})`);
+  ok(boxes.at(-1).r <= 1440 - (1440 - 1176) / 2 + 1, `sync ends at the content edge (${Math.round(boxes.at(-1).r)} of ${1440 - (1440 - 1176) / 2})`);
   ok(!(await visible(p, '#sideHelp')) && !(await visible(p, '#sideMode')), 'V10: no ? and no light/dark button in the bar (both are in Settings)');
   ok(!(await visible(p, '#sideCollapse')), 'the collapse button is gone (there is no sidebar to collapse)');
   ok(!(await visible(p, '#sideList')), "the sidebar's deck list is hidden (the decks are on the Decks page)");
   const tabOrder = await p.evaluate(() => [...document.querySelectorAll('nav.tabs a, nav.tabs button')].filter(e => e.getBoundingClientRect().width > 1).map(e => e.id || e.getAttribute('data-tab') || e.className.split(' ')[0]));
-  ok(tabOrder.join() === 'today,decks,play,stats,sideSet,side-add,sideSync,sideStreak', `tab order: ${tabOrder.join(' ')}`);
+  ok(tabOrder.join() === 'today,decks,play,stats,sideSet,side-add,sideSync', `tab order: ${tabOrder.join(' ')}`);
   // names for the icon-only ones
-  const names = await p.evaluate(() => ['.side-add', '#sideSync', '#sideStreak', '#sideSet'].map(s => { const e = document.querySelector(s); return (e.getAttribute('aria-label') || e.textContent).trim(); }));
+  const names = await p.evaluate(() => ['.side-add', '#sideSync', '#sideSet'].map(s => { const e = document.querySelector(s); return (e.getAttribute('aria-label') || e.textContent).trim(); }));
   ok(names.every(n => n.length > 2), `every control has a name: ${names.join(' | ')}`);
   // the page lines up with the bar
   const h1 = await box(p, 'main h1'), brand = await box(p, '.brand');
@@ -106,8 +106,10 @@ const numbers = (p, ids) => p.evaluate(async ids => {
   await p.click('#sideSet'); await p.waitForTimeout(300);
   ok((await p.evaluate(() => location.hash)).startsWith('#/today'), 'Settings again goes back to where you were (Today)');
   await p.goto(URL + '#/today'); await p.waitForSelector('.mt-grid');
-  await p.click('#sideStreak'); ok((await p.evaluate(() => location.hash)).startsWith('#/stats'), 'the streak opens Stats');
-  ok(/^\d+ days?$/.test((await p.$eval('#sideStreak .side-st b', e => e.textContent)).trim()), 'Modern: the streak reads "N days"');
+  ok(!(await visible(p, '#sideStreak')), 'Modern: no duplicate streak in the top bar');
+  await p.click('.tab[data-tab="stats"]');
+  await p.waitForSelector('.stats-metrics .pc-streak');
+  ok(!(await visible(p, '#sideStreak')) && /^\d+ days?$/.test((await p.textContent('.stats-metrics .pc-streak .big')).trim()), 'Modern: the streak is in Stats');
   await p.evaluate(async () => { (await import('./js/themes.js')).applyTheme({ ui: 'original', skin: 'violet', mode: 'dark', oled: false }); });
   await p.waitForFunction(() => /-day streak/.test(document.querySelector('#sideStreak .side-st b')?.textContent || ''), null, { timeout: 3000 }).catch(() => {});
   ok(/-day streak/.test(await p.$eval('#sideStreak .side-st b', e => e.textContent)), 'switching to Original shows "N-day streak" at once');
@@ -248,7 +250,7 @@ for (const [w, h] of [[1280, 800], [1024, 768]]) {
   for (const route of ['today', 'decks']) {
     await p.goto(URL + '#/' + route); await p.waitForSelector(route === 'today' ? '.mt-grid' : '.mdecks .md-row');
     ok((await overflowX(p)) <= 0, `${route} at ${w}: no sideways scroll`);
-    const names = ['.tab[data-tab="today"]', '.tab[data-tab="decks"]', '.tab[data-tab="play"]', '.tab[data-tab="stats"]', '#sideSet', '.side-add', '#sideSync', '#sideStreak'];
+    const names = ['.tab[data-tab="today"]', '.tab[data-tab="decks"]', '.tab[data-tab="play"]', '.tab[data-tab="stats"]', '#sideSet', '.side-add', '#sideSync'];
     const bs = [];
     for (const s of names) bs.push(await box(p, s));
     ok(bs.every((b, i) => b.r <= w && b.b <= 73 && (i === 0 || b.x >= bs[i - 1].r - 1)), `${route} at ${w}: every top-bar item fits on one row without overlap`);

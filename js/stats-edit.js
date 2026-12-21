@@ -9,7 +9,9 @@
 
 import * as db from './db.js';
 import { openSheet, closeSheet, esc, icon } from './ui.js';
-import { cardInfo, normaliseLayout, setHidden, setSize, canResize, reorderVisible, addWidget, hiddenCards, resetLayout, isDefaultLayout, toSaved, editPlan, visibleOrder } from './stats-layout.js';
+import { cardInfo as layoutInfo, normaliseLayout, setHidden, setSize, canResize, reorderVisible, addWidget, hiddenCards, resetLayout, isDefaultLayout, saveLayoutEdit, editPlan, visibleOrder } from './stats-layout.js';
+
+const cardInfo = id => layoutInfo(id, document.documentElement.dataset.ui === 'modern');
 
 const LONG_PRESS = 300;       // a touch must stay put this long before the card lifts (a quicker swipe scrolls the page)
 const MOUSE_SLOP = 4;         // a mouse press must travel this far before the card lifts (a plain click does nothing)
@@ -28,7 +30,7 @@ export const editBarHTML = () => `
       </div>
     </div>
     <div class="ed-confirm" id="edConfirm" role="group" aria-labelledby="edConfirmQ" hidden>
-      <p id="edConfirmQ"><b>Reset to the default layout?</b> All cards come back, in their usual order and size.</p>
+      <p id="edConfirmQ"><b>Reset to the default layout?</b> Restore the usual widgets, order and sizes.</p>
       <div class="ed-confirm-btns"><button type="button" class="btn ghost" data-act="reset-no">Keep my layout</button><button type="button" class="btn danger" data-act="reset-yes">Reset</button></div>
     </div>
     <p class="sr-only" id="edLive" role="status" aria-live="polite"></p>
@@ -70,7 +72,7 @@ const THUMBS = {
   difficulty: [4, 9, 15, 11, 6, 3].map((h, i) => `<rect x="${7 + i * 5}" y="${31 - h}" width="3.6" height="${h}" rx="1" fill="currentColor"/>`).join('') + '<path d="M6 32h28" stroke="currentColor" opacity=".3"/>',
   mastery: Array.from({ length: 20 }, (_, i) => `<rect x="${6 + (i % 5) * 6}" y="${8 + Math.floor(i / 5) * 6.6}" width="5" height="5" rx="1.2" fill="currentColor" opacity="${i < 9 ? 1 : i < 14 ? .5 : .2}"/>`).join('')
 };
-export const thumbHTML = id => `<svg class="aw-svg" viewBox="0 0 40 40" aria-hidden="true">${THUMBS[id] || ''}</svg>`;
+export const thumbHTML = id => `<svg class="aw-svg" viewBox="0 0 40 40" aria-hidden="true">${THUMBS[id] || THUMBS.perDay}</svg>`;
 
 // ---------- the session ----------
 // el: the Stats screen. layout: the saved layout. redraw(): draws the page again (js/stats.js). onDone(): Done was pressed.
@@ -78,14 +80,14 @@ export const thumbHTML = id => `<svg class="aw-svg" viewBox="0 0 40 40" aria-hid
 export function createSession({ el, layout, redraw, onDone, onEnd, openList }) {
   const ac = new AbortController(), { signal } = ac;
   const doc = document;
-  let L = normaliseLayout(layout);
+  let L = normaliseLayout(layout), previous;
   let ended = false, drag = null, press = null, mo = null, idle = [];
   const flushIdle = () => { if (drag) return; const f = idle; idle = []; f.forEach(fn => fn()); };
 
   // ----- saving: every change is saved at once; quick changes cost one write at a time, never a queue
   let latest = null, dirty = false, busy = null;
   const save = () => {
-    latest = toSaved(L); dirty = true;
+    latest = saveLayoutEdit(L, previous); dirty = true;
     if (busy) return busy;
     return (busy = (async () => {
       try { while (dirty) { dirty = false; await db.setSetting('statsLayout', latest); } }
@@ -175,9 +177,9 @@ export function createSession({ el, layout, redraw, onDone, onEnd, openList }) {
     if (!hidden.length) { say('All widgets are already on the page.'); return; }
     openSheet(`
       <h2 id="sheetTitle">Add widget</h2>
-      <ul class="aw-list">${hidden.map(c => `<li><button type="button" class="aw-item" data-id="${c.id}" aria-label="Add ${esc(c.name)}">
+      <ul class="aw-list">${hidden.map(c => `<li><button type="button" class="aw-item" data-id="${c.id}" aria-label="Add ${esc(cardInfo(c.id).name)}">
         <span class="aw-thumb">${thumbHTML(c.id)}</span>
-        <span class="aw-txt"><b>${esc(c.name)}</b></span>
+        <span class="aw-txt"><b>${esc(cardInfo(c.id).name)}</b></span>
         <span class="aw-plus" aria-hidden="true">${icon('plus')}</span></button></li>`).join('')}</ul>
       <div class="sheet-actions"><button type="button" class="btn ghost" id="awClose">Close</button></div>`);
     document.getElementById('awClose').addEventListener('click', closeSheet);
@@ -194,7 +196,7 @@ export function createSession({ el, layout, redraw, onDone, onEnd, openList }) {
     if (on) { c.scrollIntoView({ block: 'nearest' }); c.querySelector('[data-act=reset-no]').focus(); } else q('#edReset')?.focus();
   };
   const doReset = async () => {
-    L = resetLayout();
+    L = resetLayout(L);
     await save();
     await redraw();
     q('#edReset')?.focus({ preventScroll: true });
@@ -378,7 +380,8 @@ export function createSession({ el, layout, redraw, onDone, onEnd, openList }) {
       return { y: scrollY, f };
     },
     whenNotDragging(fn) { if (drag) idle.push(fn); else fn(); },
-    mount(fresh, keep) {
+    mount(fresh, keep, savedLayout) {
+      previous = savedLayout;
       if (ended) return;
       if (fresh) L = normaliseLayout(fresh);
       clearPress(); cancelDrag(false);
