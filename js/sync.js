@@ -22,6 +22,7 @@ import { planMedia, explainRefusal, fetchUsage } from './sync-quota.js';
 import { fullMessage, splitOversized, capTimes, rowLabel, rowBytes, bigRowsNote, dataFullMessage, SERVER_FULL_MESSAGE } from './quota.js';
 import { pushSafely, nextBackoff, activeBackoff, deletedThroughAfter } from './sync-push.js';
 import { SYNCED_SETTINGS } from './sync-data.js';
+import { replayConflicts } from './sync-replay.js';
 import { storedType } from './audio-type.js';
 import { planPrefetch, wantedMedia, canTry, failedAgain, PREFETCH_BYTES, NEW_AHEAD } from './lazy-media.js';
 import { rowFromRecord, rowFromTombstone, rowFromSetting, pullStart, startPull, pullPages, newestOnly, chunks, parseAuthLink, uploadMediaFiles, runPool, getPageSafely, withSyncLock, SKIPPED, trimForPush, overLimitDayFlags, isSoundRow, isWholeStorageError, SOUNDS_BLOCKED_NOTE, PICTURES_BLOCKED_NOTE } from './sync-merge.js';
@@ -35,6 +36,10 @@ const RESEND_FAILED_NOTE = 'The re-upload couldn’t finish, maybe because this 
 
 let running = null, again = false, againSkip = false, timer = 0, started = false;
 let resendTries = 0, resendGaveUp = false, resendFailed = false, justResent = false;   // the start-over failing (see run), and a re-upload that has just run
+// Counts sign-ins and sign-outs on this device. A sync that started under an older number stops at its next step instead of writing
+// bookmarks or pulled rows over what the sign-out (or the next sign-in) just did.
+let epoch = 0;
+const staleSync = () => Object.assign(new Error('This sync was stopped because the account changed.'), { code: 'stale-sync' });
 let askedByPerson = false;    // a sync that a person asked for (Sync now, sign-in...) is waiting or running: it pushes even during a backoff (see run)
 let retrySounds = true;       // sounds the server turned away are tried again once each time the app opens, and on Sync now
 // Routine syncs that find another tab holding the lock try again a little later (nothing tells this tab what the other one saw);
@@ -109,15 +114,18 @@ async function signedIn(session, { onConflict } = {}) {
       throw new supa.SupaError('Sign-in cancelled. Nothing on this device was changed.', { code: 'cancelled' });
     }
   }
-  const { syncState } = await db.getSettings();
-  await db.setSetting('syncAuth', session);
-  await db.setSetting('pendingSignup', null);          // signed in by any route: nothing is waiting for an email link any more
-  // A different account than last time on this device (or the first): start from the beginning, so
-  // everything here is sent and everything on the server is merged in.
-  if (!syncState || syncState.userId !== session.user.id) {
-    await db.forgetSyncedMarks();   // records that came from other devices count as unsent too
-    await db.setSetting('syncState', { userId: session.user.id, lastSeq: 0, pushedUntil: 0, lastSync: 0 });
-  }
+  // (Not while a sync is running: it would write its old bookmarks over the new ones.)
+  await exclusive(async () => {
+    const { syncState } = await db.getSettings();
+    await db.setSetting('syncAuth', session);
+    await db.setSetting('pendingSignup', null);          // signed in by any route: nothing is waiting for an email link any more
+    // A different account than last time on this device (or the first): start from the beginning, so
+    // everything here is sent and everything on the server is merged in.
+    if (!syncState || syncState.userId !== session.user.id) {
+      await db.forgetSyncedMarks();   // records that came from other devices count as unsent too
+      await db.setSetting('syncState', { userId: session.user.id, lastSeq: 0, pushedUntil: 0, lastSync: 0 });
+    }
+  });
   return syncNow();
 }
 
@@ -227,7 +235,8 @@ export async function changePassword(password) {
 // How many changes made here haven't reached the server yet.
 export async function pendingChanges() {
   const { syncState } = await db.getSettings();
-  const c = await db.localChangesSince(syncState?.pushedUntil || 0);
+  const behind = syncState && !syncState.mono && syncState.pushedUntil > Date.now() + 60000;       // (a bookmark an older version left ahead of the clock: see run)
+  const c = await db.localChangesSince(behind ? 0 : syncState?.pushedUntil || 0);
   return Object.values(c.records).reduce((n, list) => n + list.length, 0) + c.tombstones.length + c.settings.length;
 }
 
@@ -302,12 +311,23 @@ export async function usage() {
 //   forget: also forget this device's sync bookmarks, so signing in again starts from scratch
 //           (used when this device's data is removed, or the server's is)
 export async function signOut({ forget = false } = {}) {
-  const { syncAuth } = await db.getSettings();
-  if (syncAuth) await supa.signOut(syncAuth.access_token);
-  resetSkips();
-  await db.setSetting('syncAuth', null);
-  if (forget) { await db.setSetting('syncState', null); await db.setSetting('mediaRefs', null); await db.setSetting('pushBackoff', null); await db.setSetting('mediaBackoff', null); }
-  emit({ state: 'signed-out', error: null });
+  await exclusive(async () => {
+    const { syncAuth } = await db.getSettings();
+    if (syncAuth) await supa.signOut(syncAuth.access_token);
+    resetSkips();
+    await db.setSetting('syncAuth', null);
+    if (forget) { await db.setSetting('syncState', null); await db.setSetting('mediaRefs', null); await db.setSetting('pushBackoff', null); await db.setSetting('mediaBackoff', null); }
+    emit({ state: 'signed-out', error: null });
+  });
+}
+// Run something that changes who this device belongs to (signing out, signing in, wiping the device) while no sync is running or can start:
+// a sync in progress is told to stop and waited for, and other windows' syncs hold the same lock. If another window keeps the lock for
+// too long the change goes ahead anyway: this window's own sync is stopped, and the person asked for it.
+export async function exclusive(fn) {
+  epoch++; again = false; resetSkips();
+  if (running) await running.catch(() => {});
+  try { return await withSyncLock(fn, { waitMs: timing.lockWait }); }
+  catch (err) { if (err?.code === 'lock-timeout') return fn(); throw err; }
 }
 
 // A sign-in that's still valid, refreshed if it's about to expire. null when signed out.
@@ -344,7 +364,10 @@ export async function healNotes() {
 // Returns { ok: true }, or { ok: false, reason } when it didn't happen: 'skipped' (a routine sync, another window is syncing), 'busy'
 // (waited a minute for another window, in vain) or 'error' (anything else, already announced in the status). Callers that must not
 // go on without a sync (app.js: Replace everywhere, Delete everywhere) stop on 'busy'.
-export function syncNow({ retry = false, skipIfBusy = false } = {}) {
+// fresh: for callers that act on what the server holds right now (Delete everywhere, Restore backup): if a sync is already running, it may have
+// read the server before the latest changes, so wait for it and run a new one.
+export function syncNow({ retry = false, skipIfBusy = false, fresh = false } = {}) {
+  if (fresh && running) return running.then(() => syncNow({ retry, skipIfBusy }));
   if (retry) retrySounds = true;
   if (!skipIfBusy) askedByPerson = true;
   if (running) { againSkip = again ? againSkip && skipIfBusy : skipIfBusy; again = true; return running; }
@@ -352,6 +375,7 @@ export function syncNow({ retry = false, skipIfBusy = false } = {}) {
   const onWait = () => emit({ state: 'syncing', progress: 'Waiting for another window to finish syncing…' });
   running = Promise.resolve(withSyncLock(run, { skipIfBusy, onWait, waitMs: timing.lockWait }))
     .then(r => (r === SKIPPED ? skipped() : (resetSkips(), { ok: true })), err => {
+      if (err?.code === 'stale-sync') return { ok: false, reason: 'cancelled' };       // (a sign-out or sign-in stopped it: nothing to report)
       console.error('Sync failed', err);
       resetSkips();
       const extra = failedNote();
@@ -376,7 +400,10 @@ function skipped() {
 }
 
 async function run() {
+  const mine = epoch, wiped = db.wipeCount();
+  const stale = () => { if (epoch !== mine || db.wipeCount() !== wiped) throw staleSync(); };
   const auth = await session();
+  stale();
   if (!auth) return;
   const person = askedByPerson; askedByPerson = false;
   emit({ state: 'syncing', error: null, progress: null });
@@ -389,6 +416,16 @@ async function run() {
   const trimmed = overLimitDayFlags(settings0.restDays);
   if (trimmed) await db.setSetting('restDays', trimmed).catch(err => console.error('Could not trim the days off', err));       // (the rest of the sync goes on)
   let st = (await db.getSettings()).syncState || { userId: auth.user.id, lastSeq: 0, pushedUntil: 0, lastSync: 0 };
+  // Bookmarks that belong to another account are never used: start from the beginning, as signing in to a new account does.
+  if (st.userId && st.userId !== auth.user.id) {
+    await db.forgetSyncedMarks();
+    st = { userId: auth.user.id, lastSeq: 0, pushedUntil: 0, lastSync: 0 };
+    await db.setSetting('syncState', st);
+  }
+  // A bookmark ahead of the clock that an older version of the app saved means the clock went back since: changes made after that were
+  // stamped before the bookmark and never sent. Sending everything again is safe (the server ignores copies it has) and finds them.
+  if (!st.mono && st.pushedUntil > Date.now() + 60000) st = { ...st, pushedUntil: 0 };
+  stale();
 
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark
   //    (pullStart, sync-merge.js): a change numbered below it can have become visible after the bookmark moved past it.
@@ -400,6 +437,7 @@ async function run() {
   ({ st } = await pullPages(st, from, PAGE, {
     get: (after, n) => getPageSafely((seq, size) => supa.getChanges(token, seq, size), after, n),
     apply: async rows => {
+      stale();
       const got = await db.applyRemote(rows);
       applied += got;
       if (got && rows.some(r => r.store === 'reviewLog')) import('./own-gate.js').then(g => g.ownSynced()).catch(() => {});      // Own's memory must be rebuilt (it never makes records for these)
@@ -407,8 +445,14 @@ async function run() {
       pulled += rows.length;
       if (pulled >= PAGE) emit({ progress: `Downloaded ${pulled.toLocaleString()} changes…` });   // big first syncs
     },
-    save: s => db.setSetting('syncState', s)      // (the bookmark only ever moves forward, and the log is saved with it)
+    save: s => { stale(); return db.setSetting('syncState', s); }      // (the bookmark only ever moves forward, and the log is saved with it)
   }));
+  stale();
+
+  // A card answered on two devices: rebuild its schedule from both histories. A card added to a deck another device deleted: keep it (Recovered).
+  const touched = db.takeTouchedCards();
+  if (touched.length) await replayConflicts(touched).catch(err => console.error(err));
+  if (applied > 0) await db.recoverOrphans().catch(err => console.error('Could not recover cards without a deck', err));
 
   // Cloze cards from two devices can disagree about their note's text: make them agree again.
   if (gotNotes) await healNotes();
@@ -420,7 +464,8 @@ async function run() {
   try { mediaNote = await syncMedia(auth, person, settings0.mediaBackoff); } catch (err) { console.error('Picture sync failed', err); mediaNote = err.message; }
 
   // 3. Push what changed here. Anything changed while this runs is caught by the next sync.
-  const pushStart = Date.now();
+  stale();
+  const pushStart = db.stampMark();          // (a time no change made from here on can be stamped before, even if the clock moves back)
   const changes = await db.localChangesSince(st.pushedUntil);
   // A clock that's ahead counts as at most a day ahead (the server does the same). A record over the server's size
   // limit is left out and remembered (named in the note), so it can't block everything else.
@@ -463,7 +508,8 @@ async function run() {
     await db.setSetting('pushBackoff', { ...nextBackoff(saved, { userId: auth.user.id, kind: pushed.full, note: spaceNote }), deletedThrough }).catch(() => {});
   } else if (saved) await db.setSetting('pushBackoff', null).catch(() => {});       // it went through: no more waiting
 
-  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : pushStart - 1, lastSync: Date.now(), tooBig: stillBig };
+  stale();
+  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : Math.max(pushStart - 1, changes.latest || 0), mono: true, lastSync: Date.now(), tooBig: stillBig };
   await db.setSetting('syncState', st);
   const note = [failedNote(), spaceNote, bigRowsNote(stillBig), mediaNote].filter(Boolean).join(' ') || null;
   const told = resendFailed;

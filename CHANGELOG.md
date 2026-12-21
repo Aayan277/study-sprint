@@ -2,6 +2,7 @@
 
 One entry per release, newest first. Up to v4.58 these are the detailed notes that used to live in PLAN.md; from v4.59 they are the short notes from `js/whats-new.js` (the app shows those under Settings → About → See what’s new). Versions before v4.8.1 have no entry here; see docs/plan-history.md.
 
+- **v4.81:** Sync is safer: changes made after your device’s clock was corrected now always upload, signing out or removing this device mid-sync can’t leave a device empty or leave the account’s cards behind, Reset → Just this device warns if anything hasn’t synced yet, and a device whose clock is far ahead no longer disagrees with the others. Two devices that answer the same card offline now both count toward its schedule. A card added offline to a deck deleted on another device moves to a Recovered deck. A sync that is too big for the server is sent in smaller pieces, and Delete everywhere and Restore backup wait for a fresh sync.
 - **v4.79:** Stats looks tidier: matching buttons and more even spacing.
 - **v4.78:** Modern Stats uses less vertical padding around summary numbers and tighter spacing between widgets on phones and desktop.
 - **v4.77:** Modern Stats brings together reviews, retention, study time and streak. Libraries with at least five decks or 250 cards get deck comparisons, rolling retention, memory by interval, compact hardest cards and learning progress. Edit offers extra widgets and keeps existing custom layouts.

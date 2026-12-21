@@ -1084,3 +1084,65 @@ test('a restored row is newer than its delete marker: it wins on every device an
   const sent = newestOnly([{ store: 'cards', id: 'c1', deleted: true, updated_at: deletedAt }, restored]);
   assert.deepEqual(sent.map(r => [r.deleted, r.updated_at]), [[false, deletedAt + 1]]);
 });
+
+// ---------- sync reliability (v4.81) ----------
+import * as dbm from '../js/db.js';
+import { replayable, addsUp, replay, sameMemory } from '../js/sync-replay.js';
+
+test('a request refused as too big (413) is sent in halves, down to single rows', async () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({ store: 'cards', id: 'c' + i, data: { n: i }, deleted: false, updated_at: i + 1 }));
+  const huge = 'c13';
+  const sizes = [];
+  const put = async part => {
+    sizes.push(part.length);
+    if (part.length > 8 || part.some(r => r.id === huge)) throw Object.assign(new Error('Payload too large'), { status: 413 });
+  };
+  const out = await pushSafely(put, rows);
+  assert.equal(out.sent.length, 39);
+  assert.deepEqual(out.bad.map(b => b.row.id), [huge]);
+  assert.equal(out.bad[0].kind, 'size');
+  assert.equal(out.held.length, 0);
+  assert.ok(sizes.includes(1));
+});
+
+test('change times never go backwards, and never fall at or before the sync bookmark', () => {
+  const real = Date.now;
+  try {
+    let clock = 1_900_000_000_000;
+    Date.now = () => clock;
+    const a = dbm.stampTime();
+    assert.ok(dbm.stampTime() > a);                                   // same millisecond: still later
+    clock -= 2 * 3600e3;                                              // the clock is corrected backwards
+    const b = dbm.stampTime();
+    assert.ok(b > a);
+    dbm.raiseStampFloor(b + 10_000);                                  // a bookmark ahead of the clock
+    assert.ok(dbm.stampTime() > b + 10_000);
+    const mark = dbm.stampMark();
+    assert.ok(dbm.stampTime() >= mark);                               // nothing stamped after the mark is at or before it
+  } finally { Date.now = real; }
+});
+
+test('a pulled row older than a copy that was already sent is taken (the server cut our time short), unless the copy never went', () => {
+  const row = { store: 'cards', id: 'c', updated_at: 500 };
+  const sent = { id: 'c', updatedAt: 900 };
+  assert.equal(dbm.settledOlder(row, sent, undefined, 1000), true);
+  assert.equal(dbm.settledOlder(row, sent, undefined, 800), false);          // not sent yet: ours stays
+  assert.equal(dbm.settledOlder(row, { ...sent, syncedAt: 900 }, undefined, 800), true);   // it came from the server itself
+  assert.equal(dbm.settledOlder(row, sent, undefined, 1000, new Set(['cards|c'])), false);   // too big to send: never reached the server
+  assert.equal(dbm.settledOlder({ ...row, updated_at: 900 }, sent, undefined, 1000), false);  // same time: nothing to do
+  assert.equal(dbm.settledOlder(row, undefined, { deletedAt: 900, synced: false }, 800), false);
+});
+
+test('rebuilding a schedule: only plain review history is replayed, in time order', () => {
+  const log = (timestamp, rating, extra = {}) => ({ uid: 'u' + timestamp, cardId: 'c', timestamp, rating, source: 'review', ...extra });
+  assert.equal(replayable([log(1, 3), log(2, 3, { source: 'anki' })]), null);
+  const rows = replayable([log(3, 1), log(1, 3), log(2, 3, { source: 'play', applied: false }), log(2, 3, { source: 'play', applied: true })]);
+  assert.deepEqual(rows.map(r => r.timestamp), [1, 2, 3]);
+  const seen = [];
+  const rate = (id, state, rating, opts, when) => { seen.push(when); return { reps: (state?.reps || 0) + 1, lastReview: when, state: 2, lapses: 0, stability: 1, difficulty: 5 }; };
+  const end = replay(rate, 'c', rows, {});
+  assert.deepEqual(seen, [1, 2, 3]);
+  assert.ok(addsUp(end, rows));
+  assert.ok(!addsUp({ ...end, reps: 2 }, rows));
+  assert.ok(sameMemory(end, { ...end, due: 5 }) && !sameMemory(end, { ...end, stability: 2 }));
+});

@@ -41,6 +41,17 @@ export async function pushSafely(put, rows, { batch = BATCH, budget = BUDGET, on
         await attempt(part.slice(mid));
         return;
       }
+      // A request the server (or the gateway in front of it) turned away as too big (HTTP 413): send it in halves, down to single rows.
+      if (err?.status === 413) {
+        if (part.length === 1) { out.bad.push({ row: part[0], kind: 'size', message: err.message }); return; }
+        if (spare <= 0) { out.held.push(...part); return; }
+        spare--;
+        const mid = part.length >> 1;
+        size = Math.max(1, Math.min(size, mid));
+        await attempt(part.slice(0, mid));
+        await attempt(part.slice(mid));
+        return;
+      }
       const kind = pushErrorKind(err);
       if (!kind) throw err;
       if (kind === 'data' || kind === 'server') {          // everything is refused alike: stop, don't split
