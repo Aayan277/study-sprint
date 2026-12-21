@@ -530,7 +530,7 @@ async function syncMedia(auth, person, savedBackoff) {
   const cards = await db.getAll('cards');
   const settings = await db.getSettings();
   const keepAll = !!settings.keepAllMedia;
-  const statesById = new Map((await db.getAll('cardStates')).map(s => [s.cardId, s]));
+  const statesById = new Map(keepAll ? [] : (await db.getAll('cardStates')).map(s => [s.cardId, s]));      // (not needed when everything is fetched)
   // How many new cards a day the decks allow together (treeCapacity: only decks that still hold unseen cards count). 0 is 0: nothing to look ahead at.
   const decks = await db.getDecks(), unseenIn = new Set(cards.filter(c => !(statesById.get(c.id)?.state > 0)).map(c => c.deckId));
   const newCardsADay = decks.filter(d => !d.parentId).reduce((n, d) => n + treeCapacity(decks, d.id, 'newPerDay', settings, id => unseenIn.has(id)).cap, 0);

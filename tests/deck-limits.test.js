@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, addListener() {} });      // ui.js (imported by the sheet) asks for it at load
 const { limitWarning, reviewTrees } = await import('../js/rescue-sheet.js');
-import { splitCards, queueFrom, reviewLimits, treeCapacity, REVIEW } from '../js/queue.js';
+import { splitCards, queueFrom, reviewLimits, treeCapacity, liftedReviewTimes, addLiftedReviews, REVIEW } from '../js/queue.js';
 
 const NOW = Date.now(), HOUR = 3600000;
 const chainsOf = decks => { const by = new Map(decks.map(d => [d.id, d])); return new Map(decks.map(d => { const c = []; for (let x = d; x; x = by.get(x.parentId)) c.push(x.id); return [d.id, c]; })); };
@@ -62,4 +62,26 @@ test('catch-up warning: a subdeck\'s own limit under an unlimited top deck is fo
   assert.match(w, /Sub/);
   assert.match(w, /20 reviews a day/);
   assert.equal(limitWarning(reviewTrees(world([{ id: 'Top', name: 'Top' }], { Top: 100 }), NOW), 50, 30), '');     // nothing limited: no warning
+});
+
+test('reviews done in a lifted subdeck after the lift are not charged to the parent; those before the lift are', () => {
+  const decks = [{ id: 'P', reviewPerDay: 5 }, { id: 'A', parentId: 'P' }, { id: 'B', parentId: 'P' }];
+  const chains = chainsOf(decks), deckOf = new Map();
+  const logs = [], log = (id, at) => { logs.push({ cardId: id, timestamp: at, state: REVIEW, source: 'review' }); deckOf.set(id, 'A'); };
+  for (let i = 0; i < 2; i++) log('before' + i, NOW - 3 * HOUR);          // 2 done before the lift: they used 2 of the parent's 5
+  for (let i = 0; i < 10; i++) log('after' + i, NOW - HOUR);              // 10 done after lifting A
+  const lifted = liftedReviewTimes(addLiftedReviews(null, ['A'], NOW - 2 * HOUR), NOW);
+  const rl = reviewLimits({ perDay: Infinity, decks, logs, deckOf, now: NOW, chains, lifted });
+  assert.equal(rl.byDeck.get('P'), 3, 'the parent keeps 5 - 2 for its other decks');
+  assert.equal(rl.byDeck.has('A'), false, 'A has no limit left');
+  assert.equal(liftedReviewTimes(addLiftedReviews({ day: addLiftedReviews(null, ['A'], NOW).day, byDeck: { A: true } }, ['B'], NOW), NOW).get('A'), 0, 'an old `true` still reads');
+});
+
+test('catch-up warning names a deck only when its own number is the cap', () => {
+  // Preset parent, preset 60 for the deck itself: the limits of the tree add up to the cap
+  const t1 = reviewTrees(world([{ id: 'Top', name: 'Top' }], { Top: 100 }, { reviewLimit: 60 }), NOW);
+  assert.match(limitWarning(t1, 50, 30), /The review limits in Top allow 60 reviews a day in all/);
+  // a subdeck with its own number: that deck is named
+  const t2 = reviewTrees(world([{ id: 'Top', name: 'Top' }, { id: 'Sub', name: 'Sub', parentId: 'Top', reviewPerDay: 20 }], { Sub: 100 }), NOW);
+  assert.match(limitWarning(t2, 50, 30), /The review limit for Sub \(20 reviews a day\) is lower/);
 });

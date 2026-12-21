@@ -232,7 +232,7 @@ export const reviewPreset = settings => (Number.isFinite(settings?.reviewLimit) 
 export const deckNewLimit = (deck, settings) => (Number.isFinite(deck?.newPerDay) ? deck.newPerDay : newPreset(settings));
 export const deckReviewLimit = (deck, settings) => (Number.isFinite(deck?.reviewPerDay) ? deck.reviewPerDay : reviewPreset(settings));
 // A hint beside a deck's own review limit: about ten times its new-card limit (Anki's rule of thumb).
-export const recommendedReviews = newLimit => Math.max(0, Math.round(newLimit)) * 10;
+export const recommendedReviews = newLimit => Math.max(1, Math.round(newLimit) * 10);
 
 // Which decks a card counts against. A deck always counts against its own limit. A parent counts too, but ONLY when the
 // parent has a limit of its own set ("This deck", `field` is a number): a parent on the Preset caps nobody but itself.
@@ -246,7 +246,8 @@ export function limitChains(decks, chains, field) {
 // (its reviewPerDay, else `perDay`, the preset; no number at all = no limit). A parent that has its own limit set also covers its
 // subdecks (limitChains); a parent on the preset does not.
 //   perDay  the review preset (settings: reviewPreset)      decks  each deck's optional reviewPerDay
-//   lifted  deck ids whose limit is lifted for today ("Review N more", see liftedReviewsToday)
+//   lifted  the decks whose limit is lifted for today ("Review N more"): a Map deck id → when, from liftedReviewTimes (a Set of ids
+//           counts as lifted since the start of the day). Reviews done in a lifted deck after the lift are not charged to its parents.
 // Reviews of graduated cards done today (in Review, or Play answers that counted) use up the limits.
 export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), chains: tree, lifted }) {
   const start = dayStart(now);
@@ -255,7 +256,10 @@ export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), ch
   for (const l of logs) {
     if (l.timestamp < start || l.state !== REVIEW || !(l.source === 'review' || (isPracticeSource(l.source) && l.applied))) continue;
     const d = deckOf.get(l.cardId);
-    if (d !== undefined) for (const a of chains?.get(d) || [d]) done.set(a, (done.get(a) || 0) + 1);
+    if (d === undefined) continue;
+    const at = lifted instanceof Map ? lifted.get(d) : lifted?.has(d) ? 0 : undefined;
+    // (done after the deck was lifted: it counts for the deck only, so the parent keeps what is left for its other decks)
+    for (const a of at !== undefined && l.timestamp >= at ? [d] : chains?.get(d) || [d]) done.set(a, (done.get(a) || 0) + 1);
   }
   const byDeck = new Map();
   for (const d of decks) {
@@ -476,14 +480,18 @@ export function formatInterval(ms) {
 }
 
 // "Review N more": a deck whose review limit is used up can be lifted for the rest of today. settings.extraReviews is
-// { day, byDeck: { deckId: true } } (this device only); it is ignored on any other day.
+// { day, byDeck: { deckId: { at } } } (this device only; `at` = when it was lifted, an old `true` means the start of the day); ignored on any other day.
 export function liftedReviewsToday(extraReviews, now = Date.now()) {
   return new Set(extraReviews && extraReviews.day === dayStart(now) && extraReviews.byDeck ? Object.keys(extraReviews.byDeck) : []);
 }
+// The same as a Map deck id → the time it was lifted, for reviewLimits.
+export function liftedReviewTimes(extraReviews, now = Date.now()) {
+  return new Map([...liftedReviewsToday(extraReviews, now)].map(id => [id, Number.isFinite(extraReviews.byDeck[id]?.at) ? extraReviews.byDeck[id].at : 0]));
+}
 // The value to save after lifting these decks too.
 export function addLiftedReviews(extraReviews, deckIds, now = Date.now()) {
-  const byDeck = Object.fromEntries([...liftedReviewsToday(extraReviews, now)].map(id => [id, true]));
-  for (const id of deckIds) byDeck[id] = true;
+  const byDeck = Object.fromEntries([...liftedReviewsToday(extraReviews, now)].map(id => [id, extraReviews.byDeck[id]]));
+  for (const id of deckIds) if (!byDeck[id]) byDeck[id] = { at: now };      // (a deck lifted earlier keeps its first time)
   return { day: dayStart(now), byDeck };
 }
 

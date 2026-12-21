@@ -644,7 +644,7 @@ function studyOptionsHTML(deck) {
     </details>`;
 }
 // "Daily limits": New cards/day and Maximum reviews/day, each either the Preset (Settings) or This deck's own number.
-// Preset is saved as null on the deck. "recommended ≈ N" is about 10× the new-card limit that applies (Anki's rule of thumb).
+// Preset is saved as null on the deck. With no review Preset, "This deck" starts from about 10× the new-card limit that applies (Anki's rule of thumb), also the faint number in an empty box.
 function limitsHTML(deck, settings) {
   const preset = { new: newPreset(settings), rev: reviewPreset(settings) };
   const shown = n => (Number.isFinite(n) ? n : 'No limit');
@@ -677,7 +677,7 @@ function wireLimits() {
     rowEl.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     input[key].hidden = b.dataset.mode !== 'own';
     if (b.dataset.mode === 'own') {
-      if (input[key].value === '') input[key].value = presetOf[key] ?? '';
+      if (input[key].value === '') input[key].value = presetOf[key] ?? (key === 'rev' ? recommendedReviews(newNow()) : '');
       input[key].focus();
     }
     recommend();

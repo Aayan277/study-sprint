@@ -22,7 +22,10 @@ export function limitWarning(trees, quota, usual) {
   for (const t of trees) {
     if (!Number.isFinite(t.cap) || !t.backlog) continue;
     const need = Math.ceil((quota + usual) * t.backlog / all);
-    if (t.cap < need) return `The review limit for ${t.by?.name || t.name} (${plural(t.cap, 'review')} a day) is lower than the ${need} this plan needs there, so it will take longer. Raise it in Edit deck or "Reviews per day" in Settings.`;
+    // Name a deck only when its own number is the cap; otherwise the limits of the whole tree add up to it.
+    if (t.cap < need) return (t.by && t.by.reviewPerDay === t.cap
+      ? `The review limit for ${t.by.name} (${plural(t.cap, 'review')} a day)`
+      : `The review limits in ${t.name} allow ${plural(t.cap, 'review')} a day`) + ` ${t.by && t.by.reviewPerDay === t.cap ? 'is' : 'in all, which is'} lower than the ${need} this plan needs there, so it will take longer. Raise it in Edit deck or "Reviews per day" in Settings.`;
   }
   return '';
 }

@@ -65,7 +65,7 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
   await p.fill('#deckNew', '8');
   await p.dispatchEvent('#deckNew', 'input');
   await p.click('.lim-row[data-lim=rev] [data-mode=own]');
-  ok(await p.$eval('#deckRev', e => e.value === '' && e.placeholder === '80'), `${label}: the empty review box shows ≈ 10× the new limit (80) as its faint number`);
+  ok(await p.$eval('#deckRev', e => e.value === '80' && e.placeholder === '80'), `${label}: with no review Preset, This deck starts from ≈ 10× the new limit (80)`);
   await p.fill('#deckRev', '75');
   await save(p);
   const b = await getDeck(p, 'dB');
@@ -139,12 +139,33 @@ for (const [ui, label] of [['modern', 'Modern'], ['original', 'Classic']]) {
   if (SHOTS && ui === 'modern') await p.screenshot({ path: `${SHOTS}/finish-over-limit-modern.png` });
   await p.click('#moreRevBtn'); await p.waitForSelector('.flash, #flash');
   const lifted = await p.evaluate(async () => (await (await import('./js/db.js')).getSettings()).extraReviews);
-  ok(lifted && lifted.byDeck.rCap === true && lifted.day > 0, `${label}: Review 7 more stores the lift for today only: ${JSON.stringify(lifted)}`);
+  ok(lifted && lifted.byDeck.rCap?.at > 0 && lifted.day > 0, `${label}: Review 7 more stores the lift for today only: ${JSON.stringify(lifted)}`);
   ok(await p.locator('.flash, #flash').count() > 0 && /7/.test(await p.textContent('.rv-counts, .flash-deck, #flash') || ''), `${label}: the session carries on with the 7`);
   // it ends at tomorrow
   await p.evaluate(async () => { const db = await import('./js/db.js'); const e = (await db.getSettings()).extraReviews; await db.setSetting('extraReviews', { ...e, day: e.day - 86400000 }); });
   await p.goto(APP + '#/decks'); await p.waitForSelector('.deck'); await p.goto(APP + '#/today'); await p.waitForSelector('[data-count=due]');
   ok(+(await p.textContent('[data-count=due]')) === 10 && /7 reviews left over your limit/.test(await p.textContent('.over-limit')), `${label}: yesterday's lift is ignored: the limit is back (Free 10 due, 7 left over)`);
+  await p.context().close();
+}
+
+// ---------------- the "+N" beside the due chip stays with it, even with 4-digit numbers (Modern)
+{
+  const p = await open('modern', { width: 1280, height: 900 });
+  await p.evaluate(async () => {
+    const db = await import('./js/db.js'), DAY = 86400000, now = Date.now();
+    await db.deleteDeck('dA'); await db.deleteDeck('dB'); await db.deleteDeck('dC');
+    const cs = Array.from({ length: 1354 }, (_, i) => ({ id: 'big' + i, deckId: 'big', front: 'Q' + i, back: 'A' + i, tags: [], created: i + 1 }));
+    await db.addDeckWithCards({ id: 'big', name: 'Big', color: '#3E63DD', created: 500, reviewPerDay: 1234, newPerDay: 5 }, cs);
+    await db.putMany('cardStates', cs.map(c => ({ cardId: c.id, due: now - DAY, stability: 5, difficulty: 5, reps: 3, lapses: 0, state: 2, lastReview: now - 6 * DAY, elapsedDays: 6, scheduledDays: 5, learningSteps: 0 })));
+  });
+  await p.goto(APP + '#/today'); await p.reload(); await p.waitForSelector('.md-over');
+  const m = await p.evaluate(() => {
+    const row = document.querySelector('.mt-row'), over = row.querySelector('.md-over').getBoundingClientRect(), chip = row.querySelector('.md-chip.due').getBoundingClientRect();
+    const next = row.querySelectorAll('.md-cell')[1].getBoundingClientRect();
+    return { text: row.querySelector('.md-over').textContent, chip: row.querySelector('.md-chip.due').textContent.trim(), gap: over.left - chip.right, clear: over.right <= next.left + next.width / 2 };
+  });
+  ok(m.chip === '1,234' && m.text === '+120' && m.gap >= 0 && m.gap < 12 && m.clear, `+120 sits right after the 1,234 chip and stays out of the New column: ${JSON.stringify(m)}`);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/today-over-limit-4digit.png` });
   await p.context().close();
 }
 

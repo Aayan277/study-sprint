@@ -3,7 +3,7 @@
 
 import * as db from './db.js';
 import { dayStart, dayEnd } from './days.js';
-import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, newPreset, reviewPreset, liftedReviewsToday, addLiftedReviews, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, RELEARNING } from './queue.js';
+import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, newPreset, reviewPreset, liftedReviewTimes, addLiftedReviews, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, RELEARNING } from './queue.js';
 import { isHidden } from './card-checks.js';
 import { chainMap, subtreeIds, treeOrder, effectiveDeck } from './deck-tree.js';
 import { examInfo, examPrepQueue, examSchedule } from './exam.js';
@@ -87,7 +87,7 @@ export async function loadAll({ history = false, fullHistory = false } = {}) {
   const chains = chainMap(decks);
   const newLeft = newLimits({ perDay: newPreset(settings), decks, logs, deckOf, extra, now, chains });
   // Reviews left today in each deck: its own limit, else the review Preset (none by default). "Review N more" lifts a deck's limit for today.
-  const reviewLeft = reviewLimits({ perDay: reviewPreset(settings), decks, logs, deckOf, now, chains, lifted: liftedReviewsToday(settings.extraReviews, now) });
+  const reviewLeft = reviewLimits({ perDay: reviewPreset(settings), decks, logs, deckOf, now, chains, lifted: liftedReviewTimes(settings.extraReviews, now) });
   const statesById = new Map(states.map(s => [s.cardId, s]));
   // Decks with an exam: cards that need a review before it are brought forward (the final pass, see exam.js).
   const exam = examSchedule(decks, visible, statesById, now, null, null, settings.easyDays, personalW20(settings));

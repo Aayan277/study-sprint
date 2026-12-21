@@ -47,7 +47,7 @@ export const SECTIONS = [
       <p>Reviews have no limit unless you set one. Due reviews always come before new cards, so a long day of reviews never gets pushed back by new ones.</p>
       <p>When a review limit stops today’s reviews, Today, the deck page and the end of a session show how many are left over your limit. <b>Review N more</b> lifts that deck’s limit (and its subdecks’) for the rest of today; a parent’s own limit still holds back the other subdecks. Tomorrow the limits are back. Cards in learning are never held back.</p>
       <p>A deck with <b>This deck</b> set also covers the subdecks inside it: a parent set to 20 gives at most 20 new cards across itself and all its subdecks. A parent on Preset does not limit its subdecks; each one follows its own limit (its own number, or the Preset).</p>
-      <p>The number beside a deck’s own review limit is a hint: about ten times its new-card limit, a rule of thumb from Anki.</p>
+      <p>When you choose <b>This deck</b> for reviews with no Preset limit, the box starts at about ten times the deck’s new-card limit, a rule of thumb from Anki. Change it to any number.</p>
       <p>Limits only decide how many cards you see today. They never change how a card is scheduled.</p>` },
     { id: 'scheduling', q: 'How does the app decide what to review?', a: `
       <p>Study Sprint uses FSRS, a modern scheduling method that estimates how well you know each card and shows it again just before you would forget it. Each time you remember a card, the gap grows from days to weeks to months. A forgotten card starts again with short gaps.</p>
