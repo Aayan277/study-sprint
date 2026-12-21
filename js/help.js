@@ -72,6 +72,10 @@ export const SECTIONS = [
       <ul>
         <li><b>Young</b> and <b>Mature</b>: cards with under 21 days, or 21 days or more, of estimated memory strength.</li>
         <li><b>Retention</b>: how often you remembered a card when it came due. Multiple choice is not counted, because it can be guessed.</li>
+        <li>Modern libraries with 5 decks or 250 cards show more learning stats. Edit lets you add widgets to a saved layout or reset it.</li>
+        <li><b>Retention trend</b> compares rolling seven-day recall with current deck targets weighted by reviews. <b>Memory by interval</b> groups recall by study days since the last scheduled answer, skipping same-day and unknown gaps. Rates need 30 reviews per group.</li>
+        <li><b>Hardest cards</b> prioritises repeated misses on separate days. Tap to reveal an answer. Review includes up to ten cards. <b>Most improved</b> shows cards recalled on two or more later study days after repeated misses.</li>
+        <li><b>Cards learned</b> counts the first successful due recall on a later study day after starting a new card. This and interval stats use up to 110 days of history. <b>Due over 4 weeks</b> includes overdue cards today and only counts currently scheduled dates.</li>
         <li><b>Difficulty</b>: the scheduler’s estimate for each card, from 1 (easy) to 10 (hard).</li>
         <li><b>Accuracy</b> on the finish screen counts every rating except Again.</li>
         <li><b>Seen</b> on a deck (Modern) counts cards you have started. Classic shows “N% learned”, the share of young or mature cards.</li>

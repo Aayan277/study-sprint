@@ -21,7 +21,7 @@ const splitSelectors = text => {
   if (cur.trim()) out.push(cur.trim());
   return out;
 };
-// Every style rule with its selector list, looking inside @media and @supports blocks.
+// Every style rule with its selector list, looking inside @media, @container and @supports blocks.
 function rules(text) {
   const found = [];
   let i = 0;
@@ -38,7 +38,7 @@ function rules(text) {
       else if (c === '}') depth--;
     }
     const body = text.slice(open + 1, j - 1);
-    if (/^@(media|supports|layer)/.test(head)) found.push(...rules(body));
+    if (/^@(media|supports|layer|container)/.test(head)) found.push(...rules(body));
     else if (head.startsWith('@')) found.push({ at: head });
     else found.push({ selectors: splitSelectors(head) });
     i = j;

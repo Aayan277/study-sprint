@@ -6,15 +6,18 @@
 
 import * as db from './db.js';
 import { openSheet, closeSheet, esc, icon, $ } from './ui.js';
-import { cardInfo, canResize, normaliseLayout, moveCard, setHidden, setSize, toSaved, isDefaultLayout, resetLayout } from './stats-layout.js';
+import { cardInfo as layoutInfo, canResize, normaliseLayout, moveCard, setHidden, setSize, saveLayoutEdit, isDefaultLayout, resetLayout } from './stats-layout.js';
 
-export async function openStatsLayoutSheet({ onChange = () => {} } = {}) {
-  let layout = normaliseLayout((await db.getSettings()).statsLayout);
+const cardInfo = id => layoutInfo(id, document.documentElement.dataset.ui === 'modern');
+
+export async function openStatsLayoutSheet({ library, onChange = () => {} } = {}) {
+  const previous = (await db.getSettings()).statsLayout;
+  let layout = normaliseLayout(previous, library);
   // Every change is saved. The page behind redraws once the saves are done: a change made while a save or a redraw is running
   // only marks the layout as changed, so quick taps cost one redraw, never a queue of them.
   let latest = null, dirty = false, busy = false;
   const save = async () => {
-    latest = toSaved(layout); dirty = true;
+    latest = saveLayoutEdit(layout, previous); dirty = true;
     if (busy) return;
     busy = true;
     try {
@@ -47,7 +50,7 @@ export async function openStatsLayoutSheet({ onChange = () => {} } = {}) {
     <h2 id="sheetTitle">Customise Stats</h2>
     <ol class="sl-list" id="slList">${layout.order.map(row).join('')}</ol>
     <div class="sl-confirm" id="slConfirm" role="group" aria-labelledby="slConfirmQ" hidden>
-      <p id="slConfirmQ"><b>Reset to the default layout?</b> All cards come back, in their usual order and size.</p>
+      <p id="slConfirmQ"><b>Reset to the default layout?</b> Restore the usual widgets, order and sizes.</p>
       <div class="sl-confirm-btns"><button type="button" class="btn ghost" id="slNo">Keep my layout</button><button type="button" class="btn danger" id="slYes">Reset</button></div>
     </div>
     <p class="sr-only" id="slLive" role="status" aria-live="polite"></p>
@@ -177,7 +180,7 @@ export async function openStatsLayoutSheet({ onChange = () => {} } = {}) {
   });
   $('slNo').addEventListener('click', () => { confirm.hidden = true; resetBtn.focus(); });
   $('slYes').addEventListener('click', () => {
-    layout = resetLayout();
+    layout = resetLayout(layout);
     confirm.hidden = true;
     paint();
     resetBtn.focus();

@@ -76,7 +76,7 @@ const seed = await page.evaluate(async () => {
 });
 await page.goto('http://localhost:8123/#/stats'); await page.waitForSelector('.pgrid .pc-ret');
 const press = async n => { await page.click(`.period-btn[data-period="${n}"]`); await page.waitForFunction(n => document.querySelector(`.period-btn[data-period="${n}"]`)?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.pgrid .pc-ret'), n); await page.waitForTimeout(150); };
-const ret = () => page.textContent('.pc-ret p').then(t => t.replace(/\s+/g, ' ').trim());
+const ret = () => page.textContent('.stats-metrics .ret-detail').then(t => t.replace(/\s+/g, ' ').trim());
 const perDayTotal = () => page.textContent('section:has(#perDay) .mhead .muted').then(t => t.replace(/\s+/g, ' ').trim());
 const sel = () => page.$$eval('.period-btn', bs => bs.map(b => `${b.dataset.period}:${b.getAttribute('aria-pressed')}`).join(' '));
 ok(await sel() === '7:false 30:true 90:false', 'the switch has 7 / 30 / 90 days and defaults to 30');
@@ -103,7 +103,7 @@ ok(/Reviews: Again 2, Hard 0, Good 3/.test(await btnN()), '30 days: rating distr
 await page.waitForSelector('#retSplit .rs-group');
 ok(await page.locator('#retSplit .rs-group').count() === 3, 'Retention vs target keeps its own 7 / 30 / 90 comparison');
 ok(await page.textContent('.rs-card .rs-periods') === '7 / 30 / 90 days' && await page.textContent('#rsTitle') === 'Retention vs target', 'the comparison title says it covers 7 / 30 / 90 days');
-ok(await page.locator('.cal-card').count() === 1 && await page.locator('#forecast .col').count() === 7, 'calendar and the 7-day forecast stay as they are');
+ok(await page.locator('.cal-card').count() === 1 && await page.locator('#forecast .col').count() === 28, 'calendar and four-week forecast stay independent of review period');
 // keyboard: arrows move between the buttons, Enter/Space presses
 await page.focus('.period-btn[data-period="30"]'); await page.keyboard.press('ArrowRight');
 ok(await page.evaluate(() => document.activeElement?.dataset.period) === '90', 'arrow keys move between the period buttons');

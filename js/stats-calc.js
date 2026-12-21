@@ -1,6 +1,8 @@
 // The numbers behind the Stats tab. Pure functions (no page, no database),
 // tested by tests/stats.test.js. Days follow the app's study day, which starts at 4am.
 
+import { chainMap } from './deck-tree.js';
+import { isHidden } from './card-checks.js';
 import { dayStart, dayEnd, ROLLOVER_HOUR } from './days.js';
 
 const NEW = 0, REVIEW = 2;
@@ -322,6 +324,46 @@ export function retention(logs, now = Date.now(), days = 30) {
   return { total: due.length, remembered, rate: due.length ? remembered / due.length : null };
 }
 
+// Match the deck picker: a top-level deck includes its children exactly once.
+// Seen and due describe the current collection. Only answer counts use the period.
+export function deckComparison(decks, cards, states, logs, now, days) {
+  const chains = chainMap(decks);
+  const groups = new Map(), byCard = new Map();
+  const since = daysAgoStart(days - 1, now), cutoff = dayEnd(now);
+  for (const deck of decks) groups.set(deck.id, { deck, cards: 0, seen: 0, due: 0, reviews: 0, recalls: 0, remembered: 0 });
+  for (const card of cards) {
+    const row = groups.get(chains.get(card.deckId)?.at(-1));
+    if (!row) continue;
+    byCard.set(card.id, row);
+    row.cards++;
+    const state = states.get(card.id);
+    if (state && state.state !== NEW) {
+      row.seen++;
+      if (state.due <= cutoff && !isHidden(card, now)) row.due++;
+    }
+  }
+  for (const log of logs) {
+    if (log.timestamp < since || log.timestamp >= cutoff || !isAnswerLog(log)) continue;
+    const row = byCard.get(log.cardId);
+    if (!row) continue;
+    row.reviews++;
+    if (!isRecallReview(log)) continue;
+    row.recalls++;
+    if (log.correct) row.remembered++;
+  }
+  return [...groups.values()].filter(r => r.cards);
+}
+
+// Small samples stay visible as counts, outside the percentage ranking.
+export function rankedDecks(rows, order) {
+  const rate = r => r.recalls >= RET_MIN_N ? r.remembered / r.recalls : Infinity;
+  return [...rows].sort((a, b) => {
+    if (order === 'reviews') return b.reviews - a.reviews || b.due - a.due;
+    if (order === 'due') return b.due - a.due || b.reviews - a.reviews;
+    return rate(a) - rate(b) || b.recalls - a.recalls || b.due - a.due;
+  });
+}
+
 // ---------- true retention, young and mature, against the target ----------
 // For each period (7, 30 and 90 days by default): of the due reviews where you had to recall the answer (isRecallReview), how many
 // you remembered, split by how long the card had waited since its previous review: under `youngDays` (21) = young, otherwise mature.
@@ -395,6 +437,17 @@ export function reviewsPerDay(logs, now = Date.now(), days = 30) {
 
 // ---------- due forecast ----------
 // How many cards come due on each of the next `days` days. Today includes anything overdue.
+// The Modern forecast reflects when scheduled cards become available.
+// Do not change the cached state objects shared with the review queue.
+export function availableForecast(cards, states, now, days) {
+  return dueForecast(cards.map(card => {
+    const state = states.get(card.id);
+    if (!state || card.suspended) return null;
+    return card.buriedUntil > now && card.buriedUntil > state.due
+      ? { ...state, due: card.buriedUntil } : state;
+  }), now, days);
+}
+
 export function dueForecast(states, now = Date.now(), days = 7) {
   const out = [], ends = [];
   for (let i = 0; i < days; i++) { out.push({ time: daysAgoStart(-i, now), count: 0 }); ends.push(dayEnd(now, i)); }
@@ -536,4 +589,52 @@ export function firstAnswerTime(perDay) {
     if (best === null || t < best) best = t;
   }
   return best;
+}
+
+// The history includes a bounded lookback for gaps and the first rolling week.
+// Index study days rather than dividing timestamps across daylight-saving changes.
+export function learningStats(cards, history, now, days, targetOf = () => null) {
+  const byCard = new Map(cards.map(c => [c.id, c.deckId]));
+  const bucket = () => ({ n: 0, ok: 0 });
+  const gaps = Array.from({ length: 5 }, bucket), times = Array.from({ length: 4 }, bucket);
+  const daily = Array.from({ length: days + 6 }, (_, i) => ({
+    ...bucket(), time: daysAgoStart(days + 5 - i, now), target: 0, targets: 0, learned: 0
+  }));
+  const index = new Map(daily.map((r, i) => [dayKey(r.time), i]));
+  const last = new Map(), started = new Map(), learned = new Set(), deckMs = new Map();
+  const count = (b, l) => { b.n++; if (l.correct) b.ok++; };
+  const rows = history.filter(l => l.timestamp <= now && byCard.has(l.cardId) && isAnswerLog(l));
+  rows.sort((a, b) => a.timestamp - b.timestamp);
+  for (const l of rows) {
+    const id = l.cardId, deck = byCard.get(id), key = dayKey(l.timestamp), i = index.get(key);
+    const scheduled = l.source === 'review' || l.source === 'anki' || l.applied;
+    if (i >= 6 && Number.isFinite(l.ms) && l.ms > 0) deckMs.set(deck, (deckMs.get(deck) || 0) + l.ms);
+    if (scheduled && l.state === NEW && !learned.has(id)) started.set(id, key);
+    const recall = isRecallReview(l) && typeof l.correct === 'boolean';
+    if (recall && l.correct && started.has(id) && started.get(id) !== key) {
+      if (i >= 6) daily[i].learned++;
+      started.delete(id);
+      learned.add(id);
+    }
+    if (i !== undefined && recall) {
+      const row = daily[i], target = targetOf(deck);
+      count(row, l);
+      if (Number.isFinite(target)) { row.target += target; row.targets++; }
+      if (i >= 6) {
+        const hour = new Date(l.timestamp).getHours();
+        count(times[hour < 6 ? 3 : hour < 12 ? 0 : hour < 18 ? 1 : 2], l);
+        if (last.has(id)) {
+          const gap = (Date.parse(key) - Date.parse(last.get(id))) / 86400000;
+          if (gap > 0) count(gaps[gap <= 3 ? 0 : gap <= 7 ? 1 : gap <= 14 ? 2 : gap <= 30 ? 3 : 4], l);
+        }
+      }
+    }
+    if (scheduled) last.set(id, key);
+  }
+  const trend = daily.slice(6).map(({ time }, i) => {
+    const week = daily.slice(i, i + 7);
+    const sum = k => week.reduce((n, d) => n + d[k], 0);
+    return { time, n: sum('n'), ok: sum('ok'), target: sum('targets') ? sum('target') / sum('targets') : null };
+  });
+  return { gaps, times, trend, deckMs, learned: daily.slice(6) };
 }

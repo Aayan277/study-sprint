@@ -16,10 +16,10 @@ import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { isOcclusion, occLabel } from './occlusion.js';
 import { imgHTML } from './media.js';
 import { isHidden } from './browse-logic.js';
-import { readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, RET_MIN_N, YOUNG_DAYS } from './stats-calc.js';
+import { learningStats, deckComparison, rankedDecks, readyEstimateText, streakFromDays, restDaySet, idleDaySet, calendarFromDays, firstAnswerTime, answerDays, daysAgoStart, retention, reviewsPerDay, availableForecast, dueForecast, hardestCards, recallPatterns, niceMax, dayKey, isAnswerLog, buttonCounts, hourly, difficultyBands, retentionByAge, retentionVerdict, RET_MIN_N, YOUNG_DAYS } from './stats-calc.js';
 import { formatInterval } from './queue.js';
 import { plainText, mathHTML } from './format.js';
-import { normaliseLayout, visibleOrder, pairRows, widths, cardInfo } from './stats-layout.js';
+import { libraryLayout, normaliseLayout, visibleOrder, pairRows, widths, cardInfo } from './stats-layout.js';
 import { esc, plural, icon, foldOpen, saveFold, ring, weekDotsHTML } from './ui.js';
 
 // Where an answer came from, for tooltips.
@@ -33,13 +33,14 @@ const LEVEL_NOTE = {
   mature: 'Remembered for 21 days or more'
 };
 
-// The fold only exists on phones; from 1024px wide everything is shown (styles.css hides the button).
+// Smaller libraries only fold the advanced charts on phones.
 const PHONE = matchMedia('(max-width:1023px)');
 // The listener is added once; each render points onPhoneChange at its own screen.
 let onPhoneChange = null;
 PHONE.addEventListener('change', () => { try { onPhoneChange?.(); } catch { /* screen is gone */ } });
 
 let deckFilter = 'all';    // kept while the app is open
+let comparisonOrder = null;
 let period = 30;           // Modern's 7 / 30 / 90 day switch (kept while the app is open); Original always uses 30
 const PERIODS = [7, 30, 90];
 let selected = null;       // card shown in the mastery detail panel
@@ -273,6 +274,81 @@ function lazyValues(defs) {
   return out;
 }
 
+function comparisonHTML(rows, days) {
+  return `<div class="deck-compare" id="deckCompare">
+    <div class="mhead"><h2 id="compareTitle">Deck performance</h2>
+      <select class="select" id="compareSort" aria-label="Sort deck performance">
+        <option value="retention">Lowest retention</option>
+        <option value="due">Most due today</option>
+        <option value="reviews">Most reviews</option>
+      </select>
+    </div>
+    <div class="dc-row dc-head" aria-hidden="true"><span>Deck</span><span>Seen</span><span>Reviews · ${days}d</span><span>Retention</span><span>Due today</span></div>
+    <div id="compareRows"></div>
+    ${rows.length > 5 ? `<button class="link" id="compareMore" type="button" aria-controls="compareRows" aria-expanded="false">Show all ${rows.length} decks</button>` : ''}
+  </div>`;
+}
+
+function comparisonRow(r) {
+  const name = esc(r.deck.name);
+  const rate = !r.recalls ? '–' : r.recalls < RET_MIN_N ? `${r.remembered} of ${r.recalls}` : `${Math.round(100 * r.remembered / r.recalls)}%`;
+  const color = /^#[0-9a-f]{6}$/i.test(r.deck.color) ? r.deck.color : 'var(--accent-text)';
+  return `<button type="button" class="dc-row" data-compare="${esc(r.deck.id)}" style="--deck:${color}"
+    aria-label="Show stats for ${name}, ${r.seen} of ${r.cards} seen, ${plural(r.reviews, 'review')}, ${r.remembered} of ${r.recalls} remembered, ${r.due} due today">
+    <span class="dc-name"><span>${name}<span class="dc-count">${plural(r.reviews, 'review')}</span></span></span>
+    <span class="dc-seen"><span class="dc-track"><i style="width:${100 * r.seen / r.cards}%"></i></span>${r.seen}/${r.cards}</span>
+    <span class="dc-reviews">${r.reviews.toLocaleString()}</span>
+    <span class="dc-rate">${rate}</span><span class="dc-due">${r.due} ${icon('chevron')}</span>
+  </button>`;
+}
+
+// Rendered from the same recall reviews as the summary, with an exact table for sparse samples.
+function trendHTML(rows) {
+  const rate = d => d.n >= RET_MIN_N ? d.ok / d.n : null;
+  const pct = v => v === null ? '–' : Math.round(100 * v) + '%';
+  const x = i => 100 * i / (rows.length - 1);
+  const lowest = Math.min(...rows.flatMap(d => [rate(d) ?? 1, d.target ?? 1]));
+  const floor = Math.max(0, Math.min(0.7, (Math.floor(10 * lowest) - 1) / 10));
+  const y = v => 100 * (1 - v) / (1 - floor);
+  const path = fn => rows.map((d, i) => fn(d) === null ? '' :
+    `${i && fn(rows[i-1]) !== null ? 'L' : 'M'}${x(i)},${y(fn(d))}`).join(' ');
+  const target = d => d.target;
+  const latest = rows[rows.length - 1];
+  return `<section class="card section insight">
+    <div class="mhead"><h2>Retention trend</h2><span class="small muted">7-day rolling</span></div>
+    <div class="trend-key"><b>${pct(rate(latest))}</b><span>Target ${pct(latest.target)}</span></div>
+    ${rows.some(r => rate(r) !== null) ? `<div class="trend-plot" aria-hidden="true">
+      ${[0,50,100].map(t => `<em style="top:${t}%">${pct(1 - (1-floor)*t/100)}</em>`).join('')}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path class="trend-goal" d="${path(target)}"/><path d="${path(rate)}"/>
+      </svg>
+      ${rows.map((d,i) => rate(d) === null ? '' : `<i style="left:${x(i)}%;top:${y(rate(d))}%"></i>`).join('')}
+    </div><div class="trend-dates"><span>${shortDate(rows[0].time)}</span><span>${shortDate(rows[Math.floor(rows.length/2)].time)}</span><span>Today</span></div>` :
+    '<p class="muted">No week with 30 recall reviews yet.</p>'}
+    <details class="chart-table"><summary>Show as table</summary><table><thead><tr><th>Week ending</th><th>Recalled</th><th>Rate</th><th>Target</th></tr></thead><tbody>
+      ${rows.map(d => `<tr><td>${shortDate(d.time)}</td><td>${d.ok}/${d.n}</td><td>${pct(rate(d))}</td><td>${pct(d.target)}</td></tr>`).join('')}
+    </tbody></table></details></section>`;
+}
+
+function insightRows(title, rows, meta = '') {
+  return `<section class="card section insight"><div class="mhead"><h2>${title}</h2><span class="muted small">${meta}</span></div>
+    <div class="insight-rows">${rows.map(([label, fraction, value, detail]) => `<div class="insight-row">
+      <span>${esc(label)}</span><div aria-hidden="true"><i style="width:${100 * fraction}%"></i></div>
+      <b>${value}</b>${detail ? `<small>${detail}</small>` : ''}</div>`).join('') || '<p class="muted">No study time recorded.</p>'}</div></section>`;
+}
+function recallRows(title, labels, buckets) {
+  return insightRows(title, buckets.map(({n, ok}, i) => [labels[i], n >= RET_MIN_N ? ok/n : 0,
+    n >= RET_MIN_N ? Math.round(ok/n*100) + '%' : '–', n ? `${ok}/${n}` : '0/0']), 'Recalled');
+}
+
+function progressHTML(counts, total) {
+  return `<section class="card section insight"><div class="mhead"><h2>Learning progress</h2>
+    <span class="muted small">${plural(total, 'card')}</span></div>
+    <div class="mbar levels-bar" aria-hidden="true">${LEVELS.map(([k]) => `<span class="lv-${k}" style="width:${total ? 100 * counts[k]/total : 0}%"></span>`).join('')}</div>
+    <div class="insight-rows">${LEVELS.map(([k,label]) => `<div class="level-line"><i class="sw lv-${k}"></i>
+      <span>${label}</span><b>${counts[k]}</b><span>${total ? Math.round(100*counts[k]/total) + '%' : '–'}</span></div>`).join('')}</div></section>`;
+}
+
 export async function renderStats(el) {
   if (edit && edit.el !== el) { edit.session.end(); edit = null; }       // (a new visit to Stats starts out of edit mode)
   if (edit && !edit.session.active) edit = null;
@@ -313,8 +389,14 @@ export async function renderStats(el) {
   const D = lazyValues({
     ret: () => retention(recent, now, days),
     perDay: () => reviewsPerDay(recent, now, days),
-    forecast: () => dueForecast(cardStates, now),
-    hardest: () => hardestCards(cards, statesById, recent, now, 10, days),
+    forecast: () => modern ? availableForecast(cards, statesById, now, 28) : dueForecast(cardStates, now),
+    hardest: () => {
+      if (!library) return hardestCards(cards, statesById, recent, now, 10, days);
+      const repeat = D.patterns.repeat.map(h => ({ ...h, misses: h.missed }));
+      const excluded = new Set([...repeat, ...D.patterns.improving].map(h => h.card.id));
+      const rest = hardestCards(cards.filter(c => !excluded.has(c.id) && !isHidden(c, now)), statesById, recent, now, cards.length, days);
+      return [...repeat, ...rest.sort((a,b) => b.misses - a.misses)].slice(0, 10);
+    },
     patterns: () => recallPatterns(cards.filter(c => !isHidden(c, now)), recent, now, days),
     leechCount: () => cards.filter(c => (c.tags || []).includes('leech')).length,
     totalDays: () => D.perDay.reduce((n, d) => n + d.total, 0),
@@ -328,20 +410,41 @@ export async function renderStats(el) {
   const cardStates = cards.map(c => statesById.get(c.id));
   const counts = { new: 0, learning: 0, young: 0, mature: 0 };
   cards.forEach(c => counts[cardLevel(statesById.get(c.id))]++);
-  // "More stats" is folded on phones; computers show everything (styles.css), so this only matters under 1024px.
+
   const moreOpen = foldOpen('stats-more');
   const hourName = h => HOUR.format(new Date(2000, 0, 1, h));
   // Settings → Appearance → "Exam readiness in Stats" (on by default, this device only). On: a searchable deck picker, and
   // when one course is picked, a readiness header with Mastery right below it. Off: the plain deck list and no header.
   const scoped = settings.statsReadiness !== false;
   const course = scoped && deckFilter !== 'all' ? decks.find(d => d.id === deckFilter) : null;
+  const editing = !!edit && edit.el === el;
+  const library = modern && (allCards.length >= 250 || decks.length >= 5 || libraryLayout(settings.statsLayout));
+  const large = library && !editing;
+  const overview = large && !inside;
+  const layout = normaliseLayout(settings.statsLayout, library);
+  const targets = new Map();
+  const targetFor = id => {
+    if (!targets.has(id)) targets.set(id, deckSchedulerOptions(settings, effectiveDeck(decks, id)).retention);
+    return targets.get(id);
+  };
+  let insights;
+  if (visibleOrder(layout).some(id => ['trend','intervals','deckTime','recallTime','learned'].includes(id))) {
+    const history = await loadRetentionLogs(logs);
+    if (!el.isConnected) return;
+    insights = learningStats(cards, history, now, days, targetFor);
+  }
+  const comparison = overview && !layout.hidden.includes('rs') ? deckComparison(decks, cards, statesById, recent, now, days) : [];
+  const compare = comparison.length > 1;
+  const compactGrid = large && cards.length >= 50;
+
   const masteryHTML = up => `
     <section class="card section stats-mastery${up ? ' up' : ''}" aria-labelledby="mTitle">
       <div class="mhead"><h2 id="mTitle">Mastery</h2><span class="muted small">${counts.mature} of ${plural(cards.length, 'card')} mature</span></div>
       <div class="mbar" aria-hidden="true">${LEVELS.map(([k]) => counts[k] ? `<span class="lv-${k}" style="width:${(counts[k] / cards.length * 100).toFixed(2)}%"></span>` : '').join('')}</div>
       <div class="legend">${LEVELS.map(([k, name]) => `<span><i class="sw lv-${k}"></i>${name} <b>${counts[k]}</b></span>`).join('')}</div>
       <div class="mdetail" id="mDetail" aria-live="polite"></div>
-      <div id="mGrid">${masteryGridHTML(decks, inside, cards, statesById)}</div>
+      ${compactGrid ? '<button type="button" class="link" id="showGrid" aria-expanded="false" aria-controls="mGrid">Show individual cards</button>' : ''}
+      <div id="mGrid" ${compactGrid ? 'hidden' : ''}>${compactGrid ? '' : masteryGridHTML(decks, inside, cards, statesById)}</div>
     </section>`;
   // The header for one course: how many of its cards you would still remember (90% or better) on exam day, or today
   // when there is no exam, if you stopped reviewing now.
@@ -367,7 +470,6 @@ export async function renderStats(el) {
       </div>
     </section>`;
   };
-  const editing = !!edit && edit.el === el;
   const customBtn = editing ? '' : `<button type="button" class="btn ghost stats-custom" id="editBtn">${icon('edit')}<span>Edit</span></button>`;
   // Modern only: the 7 / 30 / 90 day switch, a group of buttons (aria-pressed) that sits with Edit on the right.
   const periodHTML = modern ? `<div class="stats-period" role="group" aria-label="Time period">${PERIODS.map(n =>
@@ -394,10 +496,18 @@ export async function renderStats(el) {
   // saved layout; the markup of each card is unchanged.
   // Keep the existing lifetime ranking as the default. All views use
   // the same card previews and the same cap on the size of a drill.
+  const deckNames = new Map(decks.map(d => [d.id, d.name]));
   let hardView = 'all';
+  const compactRows = rows => `<ol class="hard-list quick-hard" id="hardList">${rows.map((h,i) => `
+    <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}><details>
+      <summary><span>${esc(plainText(h.card.front) || 'Image card')}</span><small>${esc(deckNames.get(h.card.deckId) || '')}</small>
+        <b>${h.misses ? h.misses + (h.misses === 1 ? ' miss' : ' misses') : 'Forgotten ' + h.lapses + '×'}</b></summary>
+      <div class="hard-reveal">${hardRow(h.card)}<small>${hardDetail(h)}</small></div>
+    </details></li>`).join('')}</ol>`;
   const hardRows = () => hardView === 'all' ? D.hardest : D.patterns[hardView].slice(0, 10);
   const drillIds = () => hardRows().filter(h => !isHidden(h.card, now)).map(h => h.card.id);
   const hardDetail = h => {
+    if (library && h.missed) return `Missed on ${h.missed} of ${h.attempts} review days`;
     if (hardView === 'all') return `${h.lapses ? `Forgotten ${h.lapses}×` : ''}${h.lapses && h.misses ? ' · ' : ''}${h.misses ? `missed ${h.misses}× in ${days} days` : ''}`;
     if (hardView === 'improving') return `Missed on ${h.missed} days · recalled on the last ${h.sinceMiss} study days`;
     const last = h.sinceMiss ? 'recalled last time' : `last miss ${shortDate(dayStart(h.lastMiss))}`;
@@ -406,14 +516,15 @@ export async function renderStats(el) {
   const hardContent = () => {
     const rows = hardRows();
     if (!rows.length) return '<p class="muted">No hard cards yet.</p>';
-    return `<ol class="hard-list" id="hardList">${rows.map((h, i) => `
-      <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${hardRow(h.card)}
-        <div class="n">${hardDetail(h)}</div></li>`).join('')}</ol>
+    return `${library ? compactRows(rows) : `<ol class="hard-list" id="hardList">${rows.map((h, i) => `
+      <li${i >= HARD_SHOWN ? ' data-more hidden' : ''}>${modern ? `<div class="hard-pair">${hardRow(h.card)}</div>
+        <span class="hard-deck">${esc(deckNames.get(h.card.deckId) || '')}</span>` : hardRow(h.card)}
+        <div class="n">${hardDetail(h)}</div></li>`).join('')}</ol>`}
       ${rows.length > HARD_SHOWN ? `<button class="btn ghost small hard-all" type="button" id="hardAll" aria-expanded="false" aria-controls="hardList">Show all ${rows.length}</button>` : ''}`;
   };
   const hardViews = () => {
     const { repeat, improving } = D.patterns;
-    if (!repeat.length && !improving.length) return '';
+    if (library || (!repeat.length && !improving.length)) return '';
     const view = (key, label) => `<button type="button" class="tchip" data-pattern="${key}" aria-pressed="${key === hardView}">${label}</button>`;
     return `<div class="chips hard-views" role="group" aria-label="Card history">
       ${view('all', 'Overall')}
@@ -439,9 +550,11 @@ export async function renderStats(el) {
         <p>${D.ret.total ? `${D.ret.remembered} of ${D.ret.total} remembered · ${days} days` : `Nothing due in the last ${days} days yet.`}</p>
       </div>`,
     rs: () => `
-    <section class="card section rs-card" aria-labelledby="rsTitle">
-      <div class="mhead"><h2 id="rsTitle">Retention vs target</h2>${modern ? '<span class="muted small rs-periods">7 / 30 / 90 days</span>' : ''}</div>
+    <section class="card section rs-card" aria-labelledby="${compare ? 'compareTitle' : 'rsTitle'}">
+      ${compare ? comparisonHTML(comparison, days) + '<details class="dc-detail"><summary>Retention vs target</summary>' : ''}
+      <div class="mhead" ${compare ? 'hidden' : ''}><h2 id="rsTitle">Retention vs target</h2>${modern ? '<span class="muted small rs-periods">7 / 30 / 90 days</span>' : ''}</div>
       <div id="retSplit"><p class="muted">Working it out…</p></div>
+      ${compare ? '</details>' : ''}
     </section>`,
     cal: () => calendarHTML(D.cal, now),
     perDay: () => `
@@ -456,18 +569,40 @@ export async function renderStats(el) {
         label: `Answers per day for the last ${days} days, from Review and Play`
       })}
     </section>`,
-    forecast: () => `
+    trend: () => trendHTML(insights.trend),
+    intervals: () => recallRows('Memory by interval', ['1–3 days','4–7 days','8–14 days','15–30 days','31+ days'], insights.gaps),
+    progress: () => progressHTML(counts, cards.length),
+    recallTime: () => recallRows('Recall by time of day', ['6am–noon','Noon–6pm','6pm–midnight','Midnight–6am'], insights.times),
+    deckTime: () => {
+      const times = [...insights.deckMs].sort((a,b) => b[1] - a[1]);
+      return insightRows('Study time by deck', times.map(([id,ms]) => {
+        const min = Math.floor(ms / 60000);
+        return [deckNames.get(id) || 'Unknown deck', ms/times[0][1], !min ? '&lt;1m' : min < 60 ? min+'m' : `${Math.floor(min/60)}h ${min%60}m`];
+      }));
+    },
+    improved: () => `<section class="card section insight"><div class="mhead"><h2>Most improved</h2><span class="muted small">Recall streak</span></div>
+      ${D.patterns.improving.slice(0, 10).map(h => `<details class="improved-row"><summary>${esc(plainText(h.card.front) || 'Image card')} <b>${plural(h.sinceMiss, 'day')}</b></summary>
+        ${esc(deckNames.get(h.card.deckId) || '')}${hardRow(h.card)}</details>`).join('') || '<p class="muted">No improving cards yet.</p>'}</section>`,
+    learned: () => `<section class="card section insight"><div class="mhead"><h2>Cards learned</h2><span class="muted small">${plural(insights.learned.reduce((n,d) => n+d.learned,0),'card')}</span></div>
+      ${columnChart({ id:'learned', rows:insights.learned, value:d => d.learned,
+        x:(d,i) => i === 0 || i === days-1 ? shortDate(d.time) : '', tip:d => [plural(d.learned,'card'),shortDate(d.time)],
+        tableHead:['Date','Learned'], tableRow:d => [shortDate(d.time),d.learned], label:'First successful later recall after starting a new card' })}</section>`,
+    forecast: () => {
+      const peak = D.forecast.reduce((a, b) => b.count > a.count ? b : a);
+      const peakText = modern && peak.count ? ` · Peak ${shortDate(peak.time)} (${peak.count})` : '';
+      return `
     <section class="card section">
-      <div class="mhead"><h2>Due in the next 7 days</h2><span class="muted small">${plural(D.forecast.reduce((n, d) => n + d.count, 0), 'card')}</span></div>
+      <div class="mhead"><h2>${modern ? 'Due over 4 weeks' : 'Due in the next 7 days'}</h2><span class="muted small">${plural(D.forecast.reduce((n, d) => n + d.count, 0), 'card')}${peakText}</span></div>
       ${columnChart({
         id: 'forecast', rows: D.forecast, value: d => d.count,
-        x: (d, i) => i === 0 ? 'Today' : weekday(d.time),
+        x: (d, i) => i === 0 ? 'Today' : !modern ? weekday(d.time) : i % 7 === 0 || i === 27 ? shortDate(d.time) : '',
         tip: (d, i) => [plural(d.count, 'card'), i === 0 ? 'Scheduled for today (before daily limits)' : `Due ${weekday(d.time)} ${shortDate(d.time)}`],
         tableHead: ['Day', 'Cards due'],
         tableRow: (d, i) => [i === 0 ? 'Today' : `${weekday(d.time)} ${shortDate(d.time)}`, d.count],
-        label: 'Cards due on each of the next 7 days'
+        label: `Cards due on each of the next ${D.forecast.length} days`
       })}
-    </section>`,
+    </section>`;
+    },
     hardest: () => `
     <section class="card section stats-hardest" aria-labelledby="hardTitle">
       <div class="mhead"><h2 id="hardTitle">Hardest cards</h2>
@@ -517,7 +652,6 @@ export async function renderStats(el) {
     </section>`,
     mastery: () => masteryHTML(false)
   };
-  const layout = normaliseLayout(settings.statsLayout);
   // With one course picked, its readiness card and Mastery sit side by side at the top, as long as Mastery is still last.
   const masteryUp = !editing && !!course && !layout.hidden.includes('mastery') && layout.order[layout.order.length - 1] === 'mastery';
   const shown = visibleOrder(layout, masteryUp ? ['mastery'] : []);
@@ -527,11 +661,35 @@ export async function renderStats(el) {
   const place = id => `data-card="${id}" data-w="${width.get(id)}"`;
   // Day streak and Retention that share a row stay one block (a joined band on phones); alone, each gets its own.
   const pair = rows.some(r => r[0] === 'streak' && r[1] === 'retention');
+  // The two editable cards still own the summary. Custom layouts that split
+  // or hide them keep their individual cards, including in the editor.
+  const summary = () => {
+    const from = daysAgoStart(days - 1, now);
+    let ms = 0;
+    for (const l of recent) {
+      if (isAnswerLog(l) && l.timestamp >= from && l.timestamp <= now && Number.isFinite(l.ms) && l.ms > 0) ms += l.ms;
+    }
+    const mins = Math.floor(ms / 60000);
+    const time = !ms ? '–' : !mins ? '&lt;1m' : mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+    const { total, remembered, rate } = D.ret;
+    const retention = !total ? '–' : total < RET_MIN_N ? `${remembered} <small>of</small> ${total}` : `${Math.round(rate * 100)}%`;
+    const detail = total ? `${remembered} of ${total} remembered · ${days} days` : `Nothing due in the last ${days} days yet.`;
+    const tile = (id, label, value, description = '') => `<div class="card metric pc-${id === 'retention' ? 'ret' : id}" data-card="${id}">
+      <h2>${label}</h2><div class="big">${value}</div>
+      ${description ? `<span class="sr-only ret-detail">${description}</span>` : ''}</div>`;
+    return `<div class="pgrid stats-metrics" data-w="full">
+      ${tile('reviews', 'Reviews', D.totalDays.toLocaleString())}
+      ${tile('retention', 'Retention', retention, detail)}
+      ${tile('time', 'Study time', time)}
+      ${tile('streak', course ? 'Overall streak' : 'Current streak', plural(streak.days, 'day'))}
+    </div>`;
+  };
   const html = id => {
     if (editing) {          // every card is its own piece with its controls (Day streak and Retention too, never a joined pair)
       const card = id === 'streak' || id === 'retention' ? `<div class="pgrid one">${parts[id]()}</div>` : parts[id]();
       return edit.mod.unitHTML(id, card, layout);
     }
+    if (modern && id === 'streak' && pair) return summary();
     if (id === 'streak' && pair) return `<div class="pgrid" data-w="full">${tag(parts.streak(), 'data-card="streak"')}${tag(parts.retention(), 'data-card="retention"')}</div>`;
     if (id === 'retention' && pair) return '';
     if (id === 'streak' || id === 'retention') return `<div class="pgrid one" data-w="${width.get(id)}">${tag(parts[id](), `data-card="${id}"`)}</div>`;
@@ -540,7 +698,7 @@ export async function renderStats(el) {
   // The page is built in exactly the order it shows (so Tab follows the eye). On a phone the "More stats" cards that come after
   // the last other card sit in a fold; the page is drawn again when the window crosses 1024px. (Editing shows every card, unfolded.)
   let cut = shown.length;
-  if (PHONE.matches && !editing) while (cut > 0 && cardInfo(shown[cut - 1]).more) cut--;
+  if ((PHONE.matches && !library) && !editing) while (cut > 0 && cardInfo(shown[cut - 1]).more) cut--;
   const foldIds = shown.slice(cut);
   const moreNames = foldIds.map(id => cardInfo(id).name).map((n, i) => (i ? n.toLowerCase() : n)).join(', ');
   const body = shown.slice(0, cut).map(html).join('\n') + (foldIds.length ? `
@@ -585,7 +743,7 @@ export async function renderStats(el) {
       // "Edit as a list": the sheet saves each change and the page redraws behind it (once its saves are done, never one redraw behind another)
       openList: async () => {
         const { openStatsLayoutSheet } = await import('./stats-layout-sheet.js');
-        openStatsLayoutSheet({ onChange: () => renderStats(el) });
+        openStatsLayoutSheet({ library, onChange: () => renderStats(el) });
         // (the page behind was drawn again, so the browser has no button to give the focus back to)
         document.getElementById('sheet').addEventListener('close', () => { if (el.isConnected) el.querySelector('[data-act=list]')?.focus({ preventScroll: true }); }, { once: true });
       }
@@ -593,7 +751,7 @@ export async function renderStats(el) {
     await renderStats(el);
     mine.session.focusDone();
   }));
-  if (editing) edit.session.mount(layout, keep);
+  if (editing) edit.session.mount(layout, keep, settings.statsLayout);
   // The period switch: a click redraws (the retrospective cards only); the arrow keys move between the three buttons.
   el.querySelectorAll('.period-btn').forEach(b => {
     b.addEventListener('click', async () => {
@@ -610,6 +768,37 @@ export async function renderStats(el) {
       all[(all.indexOf(b) + to + all.length) % all.length].focus();
     });
   });
+  if (q('compareRows')) {
+    const list = q('compareRows'), more = q('compareMore'), sort = q('compareSort');
+    sort.value = comparisonOrder || (comparison.some(r => r.recalls >= RET_MIN_N) ? 'retention' : 'due');
+    const draw = () => {
+      const sorted = rankedDecks(comparison, sort.value);
+      const expanded = more?.getAttribute('aria-expanded') === 'true';
+      list.innerHTML = (expanded ? sorted : sorted.slice(0, 5)).map(comparisonRow).join('');
+      if (more) more.textContent = expanded ? 'Show fewer decks' : `Show all ${sorted.length} decks`;
+    };
+    draw();
+    sort.addEventListener('change', () => { comparisonOrder = sort.value; draw(); });
+    more?.addEventListener('click', () => {
+      more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
+      draw();
+    });
+    list.addEventListener('click', async e => {
+      const row = e.target.closest('[data-compare]');
+      if (!row) return;
+      deckFilter = row.dataset.compare;
+      selected = null;
+      await renderStats(el);
+      (q('sDeckBtn') || q('sDeck'))?.focus();
+    });
+  }
+  q('showGrid')?.addEventListener('click', () => {
+    const grid = q('mGrid'), btn = q('showGrid');
+    if (!grid.childElementCount) grid.innerHTML = masteryGridHTML(decks, inside, cards, statesById);
+    grid.hidden = !grid.hidden;
+    btn.setAttribute('aria-expanded', String(!grid.hidden));
+    btn.textContent = grid.hidden ? 'Show individual cards' : 'Hide individual cards';
+  });
   q('sDeck')?.addEventListener('change', e => { deckFilter = e.target.value; selected = null; renderStats(el); });
   q('sDeckBtn')?.addEventListener('click', () => openDeckPicker({
     decks, selected: deckFilter === 'all' ? '' : deckFilter, title: 'Show stats for',
@@ -620,20 +809,23 @@ export async function renderStats(el) {
   q('readyExam')?.addEventListener('click', () => openExamSheet(course.id, () => renderStats(el)));
   el.querySelectorAll('.chart').forEach(wireChart);
   // Retention vs target: read after the page is drawn (the split needs a longer stretch of the log).
-  let deckOfAll = null;       // (one card -> deck map, built once)
-  if (q('retSplit')) loadRetentionLogs(logs).then(rows => {      // (not read at all when the card is hidden)
-    const box = q('retSplit');
-    if (!box || !el.isConnected) return;
+  const split = q('retSplit');
+  const loadSplit = () => loadRetentionLogs(logs).then(rows => {
+    if (!split.isConnected) return;
     const mine = ids ? rows.filter(l => ids.has(l.cardId)) : rows;
-    const deckOf = deckOfAll ||= new Map(allCards.map(c => [c.id, c.deckId]));
-    const byDeck = new Map();
-    const targetOf = id => {
-      const deckId = deckOf.get(id);
-      if (!byDeck.has(deckId)) byDeck.set(deckId, deckSchedulerOptions(settings, effectiveDeck(decks, deckId)).retention);
-      return byDeck.get(deckId);
+    const deckOf = new Map(allCards.map(c => [c.id, c.deckId]));
+    const targetOf = id => targetFor(deckOf.get(id));
+    split.innerHTML = retSplitHTML(retentionByAge(mine, Date.now(), RS_PERIODS, { targetOf }), mine.some(l => l.timestamp >= daysAgoStart(89) && l.state === 2), modern);
+  }).catch(err => { console.error(err); if (split.isConnected) split.innerHTML = '<p class="muted">Couldn’t work this out.</p>'; });
+  const detail = split?.closest('.dc-detail');
+  if (detail) {
+    const reveal = () => {
+      if (!detail.open) return;
+      detail.removeEventListener('toggle', reveal);
+      loadSplit();
     };
-    box.innerHTML = retSplitHTML(retentionByAge(mine, Date.now(), RS_PERIODS, { targetOf }), mine.some(l => l.timestamp >= daysAgoStart(89) && l.state === 2), modern);
-  }).catch(err => { console.error(err); const box = q('retSplit'); if (box) box.innerHTML = '<p class="muted">Couldn’t work this out.</p>'; });
+    detail.addEventListener('toggle', reveal);
+  } else if (split) loadSplit();
   wireCalendar(el, () => { const c = calendarFromDays(pickedDays, now, 53, { rest, from: firstAnswerTime(pickedDays) }); return c.weeks.length < D.cal.weeks.length ? calendarHTML(c, now) : null; });
   q('planRest')?.addEventListener('click', async () => {
     (await import('./streak-sheet.js')).openStreakSheet({ onChange: () => renderStats(el), returnFocus: 'planRest' });

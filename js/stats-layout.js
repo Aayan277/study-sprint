@@ -26,47 +26,77 @@ export const CARDS = [
   { id: 'mastery', name: 'Mastery', size: 'full', sizes: BOTH, more: true, desc: 'Every card as a square, coloured by how well you know it.' }
 ];
 export const IDS = CARDS.map(c => c.id);
-const BY_ID = new Map(CARDS.map(c => [c.id, c]));
-export const cardInfo = id => BY_ID.get(id);
+const extras = [
+  ['trend', 'Retention trend'], ['intervals', 'Memory by interval'], ['progress', 'Learning progress'],
+  ['improved', 'Most improved'], ['deckTime', 'Study time by deck'], ['recallTime', 'Recall by time of day'], ['learned', 'Cards learned']
+].map(([id, name]) => ({ id, name, size: 'half', sizes: BOTH }));
+const libraryOrder = ['streak','retention','rs','trend','intervals','hardest','progress','perDay','cal',
+  'forecast','improved','deckTime','recallTime','learned','buttons','hours','difficulty','mastery'];
+export const libraryLayout = l => Array.isArray(l?.order) && extras.some(c => l.order.includes(c.id));
+const BY_ID = new Map([...CARDS, ...extras].map(c => [c.id, c]));
+export function cardInfo(id, modern = false) {
+  const info = BY_ID.get(id);
+  return id === 'forecast' && modern ? { ...info, name: 'Due over 4 weeks' } : info;
+}
 export const SIZES = ['half', 'full'];
 const isSize = v => v === 'half' || v === 'full';
 // Can this card be made half or full width? Only a card that works at both has a size control.
 export const canResize = id => (BY_ID.get(id)?.sizes.length || 0) > 1;
 const allowed = (id, size) => isSize(size) && !!BY_ID.get(id)?.sizes.includes(size);
 
-export function defaultLayout() {
+export function defaultLayout(library = false) {
+  if (library) return { order: [...libraryOrder], hidden: libraryOrder.slice(9),
+    size: Object.fromEntries(libraryOrder.map(id => [id, id === 'perDay' ? 'full' : BY_ID.get(id).size])) };
   return { order: [...IDS], hidden: [], size: Object.fromEntries(CARDS.map(c => [c.id, c.size])) };
 }
 
 // Any value in, a complete clean layout out.
 // (Versions: an older device that receives a layout with ids it does not know drops them, and its next save sends the shorter
 // list back, so a card added by a newer version can lose its place in the order. Its hidden/size choice is lost the same way.)
-export function normaliseLayout(raw) {
-  const out = defaultLayout();
+export function normaliseLayout(raw, library = libraryLayout(raw)) {
+  const out = defaultLayout(library);
+  const ids = out.order;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   // Order: the saved ids that exist (each once), then each missing card right after the card before it in the default order.
+  // A previously customised library keeps every existing position and visibility.
+  if (library && !libraryLayout(raw)) {
+    const old = normaliseLayout(raw, false);
+    return { order: [...old.order, ...extras.map(c => c.id)], hidden: [...old.hidden, ...extras.map(c => c.id)],
+      size: { ...out.size, ...old.size } };
+  }
   const seen = new Set();
-  const order = Array.isArray(raw.order) ? raw.order.filter(id => typeof id === 'string' && BY_ID.has(id) && !seen.has(id) && seen.add(id)) : [];
-  for (let i = 0; i < IDS.length; i++) {
-    const id = IDS[i];
+  const order = Array.isArray(raw.order) ? raw.order.filter(id => typeof id === 'string' && ids.includes(id) && !seen.has(id) && seen.add(id)) : [];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
     if (seen.has(id)) continue;
-    const prev = i ? order.indexOf(IDS[i - 1]) : -1;       // (the card before it is already in `order`, saved or just added)
+    const prev = i ? order.indexOf(ids[i - 1]) : -1;       // (the card before it is already in `order`, saved or just added)
     order.splice(prev + 1, 0, id);
     seen.add(id);
   }
   out.order = order;
   if (Array.isArray(raw.hidden)) out.hidden = order.filter(id => raw.hidden.includes(id));
-  if (raw.size && typeof raw.size === 'object') for (const id of IDS) if (allowed(id, raw.size[id])) out.size[id] = raw.size[id];
+  if (raw.size && typeof raw.size === 'object') for (const id of ids) if (allowed(id, raw.size[id])) out.size[id] = raw.size[id];
   return out;
 }
 
 export function isDefaultLayout(layout) {
-  const l = normaliseLayout(layout), d = defaultLayout();
-  return l.order.join() === d.order.join() && !l.hidden.length && IDS.every(id => l.size[id] === d.size[id]);
+  const l = normaliseLayout(layout), d = defaultLayout(libraryLayout(l));
+  return l.order.join() === d.order.join() && l.hidden.join() === d.hidden.join() && d.order.every(id => l.size[id] === d.size[id]);
 }
 
 // What to save: null for the default, so a reset is one small value.
 export const toSaved = layout => (isDefaultLayout(layout) ? null : normaliseLayout(layout));
+
+// Classic edits only the shared slots. Keep Modern-only widgets in place,
+// including their widths and visibility, when either Classic editor saves.
+export function saveLayoutEdit(layout, previous) {
+  if (libraryLayout(layout) || !libraryLayout(previous)) return toSaved(layout);
+  const prior = normaliseLayout(previous), edited = normaliseLayout(layout);
+  let i = 0;
+  const order = prior.order.map(id => IDS.includes(id) ? edited.order[i++] : id);
+  const hidden = order.filter(id => (IDS.includes(id) ? edited : prior).hidden.includes(id));
+  return toSaved({ order, hidden, size: { ...prior.size, ...edited.size } });
+}
 
 // The changes. Each returns a new layout and leaves its input alone.
 export function moveCard(layout, id, dir) {
@@ -78,12 +108,12 @@ export function moveCard(layout, id, dir) {
 }
 export function setHidden(layout, id, hide) {
   const l = normaliseLayout(layout);
-  if (!BY_ID.has(id)) return l;
+  if (!l.order.includes(id)) return l;
   return { ...l, hidden: l.order.filter(x => (x === id ? !!hide : l.hidden.includes(x))) };
 }
 export function setSize(layout, id, size) {
   const l = normaliseLayout(layout);
-  return allowed(id, size) ? { ...l, size: { ...l.size, [id]: size } } : l;
+  return l.order.includes(id) && allowed(id, size) ? { ...l, size: { ...l.size, [id]: size } } : l;
 }
 // Drag and drop: `ids` is the new order of the cards that are shown. The hidden cards keep their places in the saved order and the
 // shown ones fill the other places in the new order. Anything that is not exactly the shown cards leaves the layout alone.
@@ -96,11 +126,11 @@ export function reorderVisible(layout, ids) {
 // "Add widget": a hidden card comes back at the end of the page.
 export function addWidget(layout, id) {
   const l = normaliseLayout(layout);
-  if (!BY_ID.has(id)) return l;
+  if (!l.order.includes(id)) return l;
   return { ...l, order: [...l.order.filter(x => x !== id), id], hidden: l.hidden.filter(x => x !== id) };
 }
 export const hiddenCards = layout => normaliseLayout(layout).hidden.map(id => BY_ID.get(id));
-export const resetLayout = () => defaultLayout();
+export const resetLayout = layout => defaultLayout(libraryLayout(layout));
 
 // The cards shown, in order (skip: ids the page places itself).
 export function visibleOrder(layout, skip = []) {
