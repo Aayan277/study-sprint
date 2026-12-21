@@ -1,6 +1,6 @@
-// Makes the screenshots the README and the app manifest use, from the real app (Violet Dark, with a realistic set of decks):
-//   docs/screenshots/{today,review,play,stats,decks,import}.png   phone shots, 750x1624 (375x812 at 2x)
-//   docs/screenshots/desktop.png                                   a computer shot, 1440x900
+// Makes the screenshots the README and the app manifest use, from the real app (Modern, Violet Dark, with a realistic set of decks):
+//   docs/screenshots/{today,review,play,stats,decks,import}.png   phone shots, 750x1624 (375x812 at 2x), for the manifest
+//   docs/screenshots/desktop{,-review,-play,-decks,-import}.png    computer shots, 1440x900, the ones the README shows
 // Run it again whenever the look of the app changes:  node tests/browser/readme-shots.mjs
 // (docs/hero.png, docs/hero-light.png and icons/og-1200x630.png are made from these shots by tests/browser/promo-images.mjs.)
 // It serves the app itself on http://localhost:8125 (change with PORT=...) and needs Playwright, like the browser tests.
@@ -98,4 +98,19 @@ await shoot('import', ...PHONE, async p => {
   await p.$eval('#pasteBox', e => { window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 90); });          // paste box at the top, the start of the preview below it
 });
 await shoot('desktop', 1440, 900, 1, async () => {});
+// Computer shots of the other screens (the README shows only these; the phone shots above are for the manifest)
+const DESK = [1440, 900, 1];
+await shoot('desktop-review', ...DESK, async p => {
+  await p.click('#startBtn'); await p.waitForSelector('#flash, .rv-card');
+  await p.keyboard.press('Space'); await p.waitForSelector('.rate');
+});
+await shoot('desktop-play', ...DESK, async p => { await p.goto(URL_ + '#/play'); await p.waitForSelector('main h1'); });
+await shoot('desktop-decks', ...DESK, async p => { await p.goto(URL_ + '#/decks'); await p.waitForSelector('.deck, .mt-row'); });
+await shoot('desktop-import', ...DESK, async p => {
+  await p.goto(URL_ + '#/import'); await p.waitForSelector('#pasteBox');
+  await p.fill('#pasteBox', 'Mitochondria - Makes ATP for the cell\nRibosome - Builds proteins\nNucleus - Holds the DNA\nGolgi apparatus - Packs proteins for export\nLysosome - Digests waste');
+  await p.fill('#newName', 'Cell Biology');
+  await p.waitForSelector('#saveBtn:not([disabled])');
+  await p.waitForSelector('#preview:not([hidden])');
+});
 await browser.close(); server.close();

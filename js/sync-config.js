@@ -12,5 +12,5 @@ export const CAPTCHA = { provider: 'turnstile', siteKey: '' };
 
 // Where people can reach the app's developer (used by privacy.html, terms.html and Settings → About).
 // contactEmail: the Study Sprint email address, once it exists (see docs/owner-launch-checklist.md step 3). While it is empty,
-// the pages say "Contact: see the project page" and link to projectUrl instead.
+// the pages say "Contact: open an issue on GitHub" and link to projectUrl instead.
 export const SITE = { contactEmail: '', projectUrl: 'https://github.com/aayan277/study-sprint' };
