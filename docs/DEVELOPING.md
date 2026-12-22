@@ -88,7 +88,7 @@ Phones keep the old copy of the app files until `CACHE` in `sw.js` changes. So o
 
 1. Bump `APP_VERSION` in `js/app.js` (for example `4.52` to `4.53`) and `CACHE` in `sw.js` (for example `study-sprint-v128` to `study-sprint-v129`), and add a "What's new" entry in `js/whats-new.js`.
 2. Run `node tests/update-sw-hash.mjs` to save the files' new fingerprint in `sw.js` (it covers `css/`, `js/`, `icons/`, `fonts/`, `index.html` and the manifest). `npm test` fails with a reminder until the `CACHE` bump and this step are both done.
-3. Before merging, run `npm test` and the full `node tests/browser/run.mjs` (see below).
+3. Before merging, run `npm test` and the browser tests that match the risk: the screens touched for a visual-only change, the full `node tests/browser/run.mjs` for sync, import, the database or the Own model (see below; the `release` skill has the details).
 
 Branches that are worked on side by side don't bump `sw.js`; do one bump when they are merged. Changes to files that aren't in `sw.js` (the README, for one) need no bump.
 
