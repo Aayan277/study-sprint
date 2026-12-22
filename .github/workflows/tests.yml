@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0              # tests/sw.test.js compares with origin/main; without it that test skips itself
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
