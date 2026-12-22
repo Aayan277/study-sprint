@@ -14,6 +14,6 @@ Look for, in this order:
 4. **Tests:** is the important behaviour tested, and did the browser tests that match the risk really run? A run that reports 0 test files doesn't count.
 5. **Maintainability and speed**, where it matters in practice.
 
-These block a merge: a missing `aria-label`, helper text on a screen, a rule in `css/modern.css` that isn't scoped to Modern, a stale `sw.js` hash, or a skipped or weakened test.
+These block a merge: a missing `aria-label`, helper text on a screen that the owner didn't ask for, a rule in `css/modern.css` that isn't scoped to Modern, a stale `sw.js` hash, or a skipped or weakened test.
 
 Reply APPROVE or CHANGES NEEDED. Give each finding a file:line, what goes wrong and why, and a concrete fix. Keep blockers separate from suggestions, and report everything in one round, in plain language.

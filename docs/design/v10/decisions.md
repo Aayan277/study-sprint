@@ -6,6 +6,7 @@ Decisions the owner made. Newest first. Each one is final until the owner change
 
 - **Who writes code and how much is tested** now follows `CLAUDE.md` and the `release` skill. This replaces "Model use" below and the writer and full-test-run lines in [plan.md](plan.md) and [worker-brief.md](worker-brief.md), which are kept as history.
 - **Modern is on by default** since v4.75 (everyone moved in v4.76), and Original is called Classic. This replaces "Off by default" below.
+- **Helper text: none on screens unless the owner asks.** If something is very confusing, flag it and ask the owner. This replaces the exception under "Captions" below.
 
 ## 2026-12-15 (after Codex's design review)
 

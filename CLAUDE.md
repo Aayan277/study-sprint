@@ -21,7 +21,7 @@
 - It stays a static site with no build step: plain HTML, CSS and JavaScript modules, with CDN libraries at pinned versions. GitHub Pages serves `main` directly, so a merge goes live.
 - Get a phone (390px, touch) right first, then a computer (1024px and wider). Touch targets are at least 44px.
 - There are two styles, Modern (the default) and Classic (its id is `original`), each in light and dark. Check all four. Rules in `css/modern.css` stay scoped to `html[data-ui="modern"]`.
-- No helper, tagline or caption text on screens. Explanations go in `js/help.js`. Keep only warnings, errors, legal/privacy and data-loss notes. A control without visible text needs an `aria-label`.
+- No helper, tagline or caption text on screens unless I ask for it. If something is very confusing without it, flag it and ask me; don't add it yourself. Explanations go in `js/help.js`. Keep only warnings, errors, legal/privacy and data-loss notes. A control without visible text needs an `aria-label`.
 - FSRS-6 stays the default scheduler and the fallback. Keep "Back to Today" and the Settings Appearance heading.
 
 ## Tests
