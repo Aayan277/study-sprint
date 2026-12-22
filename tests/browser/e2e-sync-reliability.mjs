@@ -275,6 +275,7 @@ await section('9. A clock far ahead once', async () => {
   ok(top.m <= top.now + DAY + 60e3 && top.pu <= top.now + DAY + 60e3 && top.next <= top.now + DAY + 60e3, `far-ahead clock: nothing stays more than a day ahead (newest record ${top.m - top.now - DAY}ms, bookmark ${top.pu - top.now - DAY}ms, next stamp ${top.next - top.now - DAY}ms over a day)`);
   await ev(A, async () => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === 'sample-2'); await db.saveCards([{ ...c, front: 'A-EDIT' }]); });
   await sync(A);
+  await skew(B, 2 * DAY);          // (B's clock is wrong too, so its edit is newer than A's copy, which the server kept at most a day ahead)
   await ev(B, async () => { const db = await import('./js/db.js'); await (await import('./js/sync.js')).syncNow(); const c = (await db.getAll('cards')).find(c => c.id === 'sample-2'); await db.saveCards([{ ...c, front: 'B-EDIT' }]); });
   await sync(B); await sync(A);
   ok((await local(A, 'cards')).find(c => c.id === 'sample-2').front === 'B-EDIT' && (await local(B, 'cards')).find(c => c.id === 'sample-2').front === 'B-EDIT', `far-ahead clock: after it is corrected, a later edit from another device wins everywhere (this device stamps by the clock again; A=${(await local(A, 'cards')).find(c => c.id === 'sample-2').front} B=${(await local(B, 'cards')).find(c => c.id === 'sample-2').front} server=${serverRows('p9@example.com', 'cards').find(r => r.id === 'sample-2').data.front})`);
@@ -379,5 +380,24 @@ await section('15. Reset race', async () => {
   });
   ok(r === 6, `reset: the sync generation moves on instead of going back to 0 (${r})`);
 });
+
+// ===== 16. Editing something that was sent with a fast clock, after the clock is corrected =====
+for (const [label, fastMs, legacy] of [['2 minutes fast, old bookmark', 2 * 60e3, true], ['3 days fast', 3 * DAY, false]]) {
+  await section('16. ' + label, async () => {
+    const A = await device('A16'), B = await device('B16');
+    const email = `p16-${fastMs}@example.com`;
+    await signUp(A, email); await signIn(B, email);
+    await skew(A, fastMs);
+    await ev(A, async () => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === 'sample-0'); await db.saveCards([{ ...c, front: 'FAST' }]); });
+    await sync(A);
+    if (legacy) await ev(A, async () => { const db = await import('./js/db.js'); const { mono, ...st } = (await db.getSettings()).syncState; await db.setSetting('syncState', st); });
+    await skew(A, 0);
+    await sync(A);                                        // (the corrected clock is noticed)
+    await ev(A, async () => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === 'sample-0'); await db.saveCards([{ ...c, front: 'FIXED' }]); });
+    await sync(A); await sync(B);
+    const srv = fake.userRows(email).find(r => r.store === 'cards' && r.id === 'sample-0').data.front;
+    ok(srv === 'FIXED' && (await local(B, 'cards')).find(c => c.id === 'sample-0').front === 'FIXED', `fast clock then corrected (${label}): an edit of what was sent reaches the server and the other device (server="${srv}")`);
+  });
+}
 
 await browser.close();

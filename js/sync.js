@@ -34,6 +34,7 @@ const BATCH = 500;                    // rows per request when pushing
 const RESEND_TRIES = 3;               // a re-upload whose start-over keeps failing is given up after this many syncs
 const RESEND_FAILED_NOTE = 'The re-upload couldn’t finish, maybe because this device is short of space. Syncing carries on as normal; you can try Re-upload everything again later.';
 
+let runSeq = 0;          // counts the syncs started (a stopped one only reports if no newer one has started)
 let running = null, again = false, againSkip = false, timer = 0, started = false;
 let resendTries = 0, resendGaveUp = false, resendFailed = false, justResent = false;   // the start-over failing (see run), and a re-upload that has just run
 // Counts sign-ins and sign-outs on this device. A sync that started under an older number stops at its next step instead of writing
@@ -375,10 +376,11 @@ export function syncNow({ retry = false, skipIfBusy = false, fresh = false } = {
   if (running) { againSkip = again ? againSkip && skipIfBusy : skipIfBusy; again = true; return running; }
   // (Two tabs of the app take turns, where the browser has Web Locks, so they can't mix up the bookmarks.)
   const onWait = () => emit({ state: 'syncing', progress: 'Waiting for another window to finish syncing…' });
+  const myRun = ++runSeq;
   running = Promise.resolve(withSyncLock(run, { skipIfBusy, onWait, waitMs: timing.lockWait }))
     .then(r => (r === SKIPPED ? skipped() : (resetSkips(), { ok: true })), err => {
       if (err?.code === 'stale-sync') {          // (a sign-out or sign-in stopped it: nothing to report, but the status must not stay "syncing")
-        return account().then(a => { emit(a ? { state: 'idle', error: null, progress: null } : { state: 'signed-out', error: null, progress: null }); return { ok: false, reason: 'cancelled' }; });
+        return account().then(a => { if (runSeq === myRun) emit(a ? { state: 'idle', error: null, progress: null } : { state: 'signed-out', error: null, progress: null }); return { ok: false, reason: 'cancelled' }; });
       }
       console.error('Sync failed', err);
       resetSkips();
@@ -434,9 +436,10 @@ async function run() {
   // devices did since. The new bookmark is saved before pulling, so the first pulled page doesn't take unsent changes for sent ones.
   if (!st.mono && st.pushedUntil > Date.now() + 60000) {
     await db.markSentBetween(Date.now(), st.pushedUntil);
+    const covered = st.pushedUntil;
     st = { ...st, pushedUntil: 0, mono: true };
     await db.saveSyncState(st, gen);
-    db.resetStampFloor(Date.now() - 1);
+    db.resetStampFloor(Math.min(covered, Date.now() + 86400000));          // (an edit of something sent with a fast-clock time must still be newer than the server's copy)
   }
   stale();
 
@@ -444,12 +447,13 @@ async function run() {
   // ahead, so what is above the limit is brought down to it (what the bookmark covered counts as sent; later changes stay unsent).
   const limit = Date.now() + 86400000;
   if (st.mono && st.pushedUntil > limit) {
-    await db.capLocalTimes(limit, st.pushedUntil);
+    const covered = st.pushedUntil;
+    await db.capLocalTimes(limit, covered);
     // (Changes made since the correction can't be told apart from what the bookmark covered, so everything not marked sent goes again, once:
     // the server ignores copies it already has.)
     st = { ...st, pushedUntil: 0 };
     await db.saveSyncState(st, gen);
-    db.resetStampFloor(Date.now() - 1);          // (and new stamps come back down to the clock too)
+    db.resetStampFloor(limit);          // (new stamps come down to at most a day ahead, as the server's own copies are; never below them)
   }
 
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark

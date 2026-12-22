@@ -1527,26 +1527,29 @@ export async function saveReplayedState(state, notBefore = 0, expected) {
 export const RECOVERED_DECK = 'recovered';
 export async function recoverOrphans() {
   const db = await openDB();
-  const tx = db.transaction(['decks', 'cards', 'cardStates', 'deleted'], 'readwrite');
+  const tx = db.transaction(['decks', 'cards', 'cardStates', 'deleted', 'settings'], 'readwrite');
   const out = { moved: 0, states: 0 };
   await inTx(tx, async () => {
     const now = stampTime();
+    const sentUntil = ((await done(tx.objectStore('settings').get('syncState'))) || {}).pushedUntil || 0;
     const decks = await done(tx.objectStore('decks').getAll());
     const deckIds = new Set(decks.map(d => d.id));
     // Only the delete markers of decks are read (not the cards): a deck that is gone and has a marker, and the cards still pointing at it.
     const markers = await done(tx.objectStore('deleted').getAll(IDBKeyRange.bound('decks:', 'decks:\uffff')));
     const gone = new Map(markers.map(t => [t.id, t]));
-    const wanted = (r, mark) => (r.updatedAt || 0) > (mark.deletedAt || 0) || r.syncedAt !== r.updatedAt;
+    // A card changed after the deck's delete is one somebody still wants. So is a card that was made here and not seen by the deleting device: a
+    // card the deleting device had would have been deleted with the deck (it has its own delete marker, and the card would be gone here too). Such a
+    // card is told apart by never having come from the server (no syncedAt), not by its time, which a clock set back can put before the delete.
+    const wantedCard = (c, mark) => (c.updatedAt || 0) > (mark.deletedAt || 0) || c.syncedAt !== c.updatedAt;
+    // A subdeck is not deleted with its parent, so it needs the narrower rule: changed after the delete, or changed here and not sent yet.
+    const wantedDeck = (d, mark) => (d.updatedAt || 0) > (mark.deletedAt || 0) || needsPush(d, sentUntil);
     const lost = [];
     for (const [id, mark] of gone) {
       if (deckIds.has(id)) continue;
-      // A card changed after the deck's delete is a card somebody still wants (an older one would have been deleted with the deck).
-      // (A card changed after the deck's delete, or one the deleting device never got because it was made here and not sent before the delete
-      // reached us, is a card somebody still wants; an older one that came from the server would have been deleted with the deck.)
-      for (const c of await done(tx.objectStore('cards').index('deckId').getAll(id))) if (wanted(c, mark)) lost.push(c);
+      for (const c of await done(tx.objectStore('cards').index('deckId').getAll(id))) if (wantedCard(c, mark)) lost.push(c);
     }
     // A subdeck whose parent was deleted comes back to the top level.
-    const loose = decks.filter(d => d.parentId && !deckIds.has(d.parentId) && gone.has(d.parentId) && wanted(d, gone.get(d.parentId)));
+    const loose = decks.filter(d => d.parentId && !deckIds.has(d.parentId) && gone.has(d.parentId) && wantedDeck(d, gone.get(d.parentId)));
     if (lost.length || loose.length) {
       if (lost.length && !deckIds.has(RECOVERED_DECK)) {
         tx.objectStore('decks').put(stamp('decks', { id: RECOVERED_DECK, name: 'Recovered', color: '#46A758', created: now }, now));
@@ -1590,7 +1593,7 @@ export async function capLocalTimes(limit, sentUpTo = Infinity) {
     for (const t of await done(del.index('deletedAt').getAll(IDBKeyRange.bound(limit, sentUpTo, true, false)))) { del.put({ ...t, deletedAt: limit, synced: true }); n++; }
     const os = tx.objectStore('settings');
     const times = await done(os.get(SETTING_TIMES));
-    if (times && Object.values(times).some(t => t > limit && t <= sentUpTo)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit && t <= sentUpTo ? limit : t])), SETTING_TIMES); n++; }
+    if (times && Object.values(times).some(t => t > limit && t <= sentUpTo)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit && t <= sentUpTo ? 0 : t])), SETTING_TIMES); n++; }       // (time 0: not sent again, any server copy is newer)
   });
   if (n) bumpVersion();
   return n;
