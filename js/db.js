@@ -78,10 +78,42 @@ export const DEFAULT_SETTINGS = {
 // back after a sync (it was wrong and got corrected), plain clock times would fall before the bookmark and those changes would never be sent.
 // So a stamp is never at or before the last one, nor at or before the bookmark: it runs a little ahead of the clock until the clock catches up.
 let lastStamp = 0, stampFloor = 0;
-export function stampTime() { lastStamp = Math.max(Date.now(), lastStamp + 1, stampFloor + 1); return lastStamp; }
+const DAY_MS = 86400000;
+// (The floor never runs more than a day ahead of the clock: the server keeps no time further ahead than that, so a floor beyond it would
+// only make every later change look newer than other devices' edits. See capLocalTimes.)
+const floorNow = () => Math.min(stampFloor, Date.now() + DAY_MS);
+const lastNow = () => Math.min(lastStamp, Date.now() + DAY_MS);
+export function stampTime() { lastStamp = Math.max(Date.now(), lastNow() + 1, floorNow() + 1); return lastStamp; }
 // The time the next stamp will be at least (a sync takes its bookmark from this: everything stamped before it is at or below the bookmark).
-export const stampMark = () => Math.max(Date.now(), lastStamp + 1, stampFloor + 1);
-export function raiseStampFloor(t) { if (Number.isFinite(t) && t > stampFloor) stampFloor = t; }
+export const stampMark = () => Math.max(Date.now(), lastNow() + 1, floorNow() + 1);
+export function raiseStampFloor(t, tell = false) {
+  if (!Number.isFinite(t) || t <= stampFloor) return;
+  stampFloor = t;
+  if (tell) tabs?.postMessage({ floor: t });          // other open tabs must not stamp below the bookmark either
+}
+// A counter kept in the settings store (local only), bumped whenever something takes the account away from running syncs (sync.js exclusive).
+// A sync remembers the number it started under and its writes check it inside their own transaction, so a sync in another tab stops too.
+export async function syncGeneration() { return (await getSettingRaw('syncGen')) || 0; }
+export async function bumpSyncGeneration() {
+  const db = await openDB();
+  const tx = db.transaction('settings', 'readwrite');
+  const os = tx.objectStore('settings');
+  os.get('syncGen').onsuccess = e => os.put((e.target.result || 0) + 1, 'syncGen');
+  await finished(tx);
+}
+const staleGen = () => Object.assign(new Error('This sync was stopped because the account changed.'), { code: 'stale-sync' });
+// Save the sync bookmark, unless the generation moved since the sync started.
+export async function saveSyncState(state, gen) {
+  const db = await openDB();
+  const tx = db.transaction('settings', 'readwrite');
+  const os = tx.objectStore('settings');
+  let stale = false;
+  os.get('syncGen').onsuccess = e => { if ((e.target.result || 0) !== gen) stale = true; else os.put(state, 'syncState'); };
+  await finished(tx);
+  if (stale) throw staleGen();
+  raiseStampFloor(state?.pushedUntil, true);
+}
+
 // Counts wipes of this device (resetAll), so a sync that started before one can tell and stop (sync.js run).
 let wipes = 0;
 export const wipeCount = () => wipes;
@@ -324,7 +356,7 @@ export async function addImport({ decks = [], cards = [], reviewLog = [], cardSt
   const skipped = new Set();
   // For undoImport: what this save added, and the rows it replaced. at = when it was saved (a review log row made after it is a
   // review made since); after = the change time each updated card was saved with (a different one later means it was edited since).
-  const undo = { at: now, decks: [], cards: [], cardStates: [], reviewLog: [], before: emptySnapshot(), after: [], filled: [], notes: cards.filter(c => c.noteId).map(c => [c.id, c.noteId]) };
+  const undo = { at: Date.now(), decks: [], cards: [], cardStates: [], reviewLog: [], before: emptySnapshot(), after: [], filled: [], notes: cards.filter(c => c.noteId).map(c => [c.id, c.noteId]) };
   await inTx(tx, async () => {
     if (onlyIfNoProgress.length) {
       const cardsOs = tx.objectStore('cards'), statesOs = tx.objectStore('cardStates'), logsByCard = tx.objectStore('reviewLog').index('cardId');
@@ -897,7 +929,7 @@ export async function setSetting(key, value, { at: given } = {}) {
   const tx = db.transaction('settings', 'readwrite');
   const os = tx.objectStore('settings');
   os.put(value, key);
-  if (key === 'syncState') raiseStampFloor(value?.pushedUntil);
+  if (key === 'syncState') raiseStampFloor(value?.pushedUntil, true);
   if (isSyncedSetting(key)) {
     // A merged setting must beat the version the server already holds even if another device's clock is ahead.
     os.get(SETTING_TIMES).onsuccess = e => {
@@ -1260,7 +1292,7 @@ export async function deleteEverything() {
 //   whatsNewSeen  the newest version whose "What's new" card was seen on this device (whats-new.js): each device tells its own story
 //   pendingSignup  { email, at }: an account was made and its confirmation email has not been followed yet (Settings → Sync shows it for 7 days)
 //   mediaTotals, mediaIndexed, mp:<id>   book-keeping for pictures and sounds (see "pictures" below): sizes, and which files are not uploaded yet
-export const LOCAL_ONLY = ['syncAuth', 'syncState', 'mediaTotals', 'mediaIndexed', 'resendPending', 'resendTries', 'resendFailed', 'syncDamaged', 'pushBackoff', 'mediaBackoff', 'lastBackup', 'mediaCleanedAt', 'keepAllMedia', 'mediaRefs', 'appBadge', 'reminderTime', 'reminderUid', 'whatsNewSeen', 'styleMoved', 'pendingSignup', 'trashReadFailedAt'];
+export const LOCAL_ONLY = ['syncAuth', 'syncState', 'syncGen', 'mediaTotals', 'mediaIndexed', 'resendPending', 'resendTries', 'resendFailed', 'syncDamaged', 'pushBackoff', 'mediaBackoff', 'lastBackup', 'mediaCleanedAt', 'keepAllMedia', 'mediaRefs', 'appBadge', 'reminderTime', 'reminderUid', 'whatsNewSeen', 'styleMoved', 'pendingSignup', 'trashReadFailedAt'];
 // (Media deletion marks, "mdel:<id>", do sync but are left out of backups; "mseen:<id>" never leaves the device: see media-sweep.js.)
 export const isLocalOnly = k => LOCAL_ONLY.includes(k) || String(k).startsWith(PENDING) || isMarkKey(k) || isSeenKey(k);
 
@@ -1278,7 +1310,7 @@ function changed(still) {
 let dataChanges = 0;
 export const dataVersion = () => dataChanges;
 const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('study-sprint-db') : null;
-if (tabs) { tabs.onmessage = () => { dataChanges++; }; tabs.unref?.(); }   // unref: lets Node tests exit
+if (tabs) { tabs.onmessage = e => { if (e?.data?.floor) raiseStampFloor(e.data.floor); else dataChanges++; }; tabs.unref?.(); }   // unref: lets Node tests exit
 // `still`: kept reads (see getAllCached) that this change left right, which move on to the new version instead of being dropped.
 function bumpVersion(still = []) {
   dataChanges++;
@@ -1337,7 +1369,7 @@ export async function forgetSyncedMarks() {
 // Returns how many rows changed something here.
 // A row that can't be a record (sync-merge.js badRow) is skipped, not fatal: it used to roll the whole page back, so that account's
 // bookmark never moved again. Skipped rows are counted and listed in the local-only setting "syncDamaged" (see damagedNote).
-export async function applyRemote(rows) {
+export async function applyRemote(rows, { gen } = {}) {
   if (!rows.length) return 0;
   const bad = [];
   rows = rows.filter(row => { const why = badRow(row); if (why) bad.push({ store: String(row?.store ?? ''), id: String(row?.id ?? '').slice(0, 60), seq: Number(row?.seq) || 0, why }); return !why; });
@@ -1347,6 +1379,7 @@ export async function applyRemote(rows) {
   await inTx(tx, async () => {
     const settingsStore = tx.objectStore('settings');
     const deleted = tx.objectStore('deleted');
+    if (gen !== undefined && ((await done(settingsStore.get('syncGen'))) || 0) !== gen) throw staleGen();
     if (bad.length) settingsStore.put(addDamaged(await done(settingsStore.get('syncDamaged')), bad), 'syncDamaged');
     let times = (await done(settingsStore.get(SETTING_TIMES))) || {};
     // What this device has already sent: a copy of that is "settled". If the server's version of it is older than ours, the server cut our
@@ -1394,18 +1427,20 @@ export async function applyRemote(rows) {
     const found = await Promise.all([...todo.values()].map(async row => {
       const os = tx.objectStore(row.store);
       // Review-log rows are found by uid; everything else by its id.
-      const [local, tomb] = await Promise.all([
+      const cid = row.store === 'reviewLog' ? row.data?.cardId : undefined;
+      const [local, tomb, state] = await Promise.all([
         done(row.store === 'reviewLog' ? os.index('uid').get(row.id) : os.get(typeof row.data?.[SYNC_ID[row.store]] === 'number' ? Number(row.id) : row.id)),      // (a number id, which backups allow, is looked up as the number it is saved as)
-        done(deleted.get(tombstoneKey(row.store, row.id)))
+        done(deleted.get(tombstoneKey(row.store, row.id))),
+        cid === undefined || cid === null ? undefined : done(tx.objectStore('cardStates').get(cid))       // (the card's schedule, for noteNewLog)
       ]);
-      return { row, local, tomb };
+      return { row, local, tomb, state };
     }));
-    for (const { row, local, tomb } of found) {
+    for (const { row, local, tomb, state } of found) {
       const os = tx.objectStore(row.store);
       let action = decide(row, Math.max(local?.updatedAt || 0, tomb?.deletedAt || 0));
       // Answers from another device: remember the card (and its schedule as it was), the schedule is checked against the history after the pull (sync-replay.js).
       if (row.store === 'cardStates' && !row.deleted) noteState(local, row);
-      if (row.store === 'reviewLog' && !local && action === 'put') await noteNewLog(tx, row);
+      if (row.store === 'reviewLog' && !local && action === 'put') noteNewLog(row, state);
       if (action === 'skip' && settledOlder(row, local, tomb, sentUntil, tooBig)) action = row.deleted ? 'delete' : 'put';
       if (action === 'skip') continue;
       if (action === 'delete') {
@@ -1444,26 +1479,36 @@ export function settledOlder(row, local, tomb, sentUntil, tooBig = new Set()) {
 const touched = new Map();
 const touch = (cardId, before) => touched.get(String(cardId)) || touched.set(String(cardId), { cardId, before: before || null, remoteAt: 0, remoteLogs: new Set() }).get(String(cardId));
 function noteState(local, row) { const t = touch(local?.cardId ?? row.data?.cardId ?? row.id, local); t.remoteAt = Math.max(t.remoteAt, row.updated_at); }
-async function noteNewLog(tx, row) {
+function noteNewLog(row, state) {
   const id = row.data?.cardId;
   if (id === undefined || id === null) return;
-  const t = touched.get(String(id)) || touch(id, await done(tx.objectStore('cardStates').get(id)));
+  const t = touched.get(String(id)) || touch(id, state);
   t.remoteLogs.add(row.id);
 }
+export const forgetTouchedCards = () => touched.clear();
 export function takeTouchedCards() {
   const out = [...touched.values()].filter(t => t.before && t.remoteLogs.size);
   touched.clear();
   return out;
 }
 // Save a schedule rebuilt from the history. It is stamped newer than both versions it replaces, so it wins everywhere.
-export async function saveReplayedState(state, notBefore = 0) {
+// expected: the updatedAt of the schedule the rebuild was worked out against; if the schedule changed since (an answer given meanwhile), nothing is saved.
+export async function saveReplayedState(state, notBefore = 0, expected) {
   const db = await openDB();
   const tx = db.transaction('cardStates', 'readwrite');
+  const os = tx.objectStore('cardStates');
   const { syncedAt, ...rest } = state;
-  tx.objectStore('cardStates').put(stamp('cardStates', rest, Math.max(stampTime(), notBefore + 1)));
+  let saved = false;
+  os.get(state.cardId).onsuccess = e => {
+    if (expected !== undefined && (e.target.result?.updatedAt || 0) !== expected) return;
+    os.put(stamp('cardStates', rest, Math.max(stampTime(), notBefore + 1)));
+    saved = true;
+  };
   await finished(tx);
+  if (!saved) return false;
   scheduleChanges++;
   changed();
+  return true;
 }
 
 // ---------- cards left without a deck ----------
@@ -1477,22 +1522,35 @@ export async function recoverOrphans() {
   const out = { moved: 0, states: 0 };
   await inTx(tx, async () => {
     const now = stampTime();
-    const deckIds = new Set(await done(tx.objectStore('decks').getAllKeys()));
-    const deckGone = new Set((await done(tx.objectStore('deleted').getAll())).filter(t => t.store === 'decks').map(t => t.id));
-    const cards = await done(tx.objectStore('cards').getAll());
-    const lost = cards.filter(c => c.deckId && !deckIds.has(c.deckId) && deckGone.has(c.deckId));
-    if (lost.length) {
-      if (!deckIds.has(RECOVERED_DECK)) {
+    const decks = await done(tx.objectStore('decks').getAll());
+    const deckIds = new Set(decks.map(d => d.id));
+    // Only the delete markers of decks are read (not the cards): a deck that is gone and has a marker, and the cards still pointing at it.
+    const markers = await done(tx.objectStore('deleted').getAll(IDBKeyRange.bound('decks:', 'decks:\uffff')));
+    const gone = new Map(markers.map(t => [t.id, t]));
+    const lost = [];
+    for (const [id, mark] of gone) {
+      if (deckIds.has(id)) continue;
+      // A card changed after the deck's delete is a card somebody still wants (an older one would have been deleted with the deck).
+      for (const c of await done(tx.objectStore('cards').index('deckId').getAll(id))) if ((c.updatedAt || 0) > (mark.deletedAt || 0)) lost.push(c);
+    }
+    // A subdeck whose parent was deleted comes back to the top level.
+    const loose = decks.filter(d => d.parentId && !deckIds.has(d.parentId) && gone.has(d.parentId));
+    if (lost.length || loose.length) {
+      if (lost.length && !deckIds.has(RECOVERED_DECK)) {
         tx.objectStore('decks').put(stamp('decks', { id: RECOVERED_DECK, name: 'Recovered', color: '#46A758', created: now }, now));
         tx.objectStore('deleted').delete(tombstoneKey('decks', RECOVERED_DECK));
       }
       for (const c of lost) { const { syncedAt, ...rest } = c; tx.objectStore('cards').put(stamp('cards', { ...rest, deckId: RECOVERED_DECK }, now)); }
-      out.moved = lost.length;
+      for (const d of loose) { const { syncedAt, ...rest } = d; tx.objectStore('decks').put(stamp('decks', { ...rest, parentId: '' }, now)); }
+      out.moved = lost.length + loose.length;
     }
-    const have = new Set(cards.map(c => c.id));
+    // A schedule whose card is gone is deleted, but only when the card has a delete marker: a card that never reached the server or was
+    // skipped as damaged is not "deleted", and its progress must stay.
+    const have = new Set(await done(tx.objectStore('cards').getAllKeys()));
     const states = tx.objectStore('cardStates');
     for (const key of await done(states.getAllKeys())) {
       if (have.has(key)) continue;
+      if (!(await done(tx.objectStore('deleted').getKey(tombstoneKey('cards', key))))) continue;
       states.delete(key);
       markDeleted(tx, 'cardStates', key, now);
       out.states++;
@@ -1500,6 +1558,47 @@ export async function recoverOrphans() {
   });
   if (out.moved || out.states) { scheduleChanges++; changed(); }
   return out;
+}
+
+// ---------- change times the server would not keep ----------
+// The server keeps no time more than a day ahead of its own clock (supabase/setup.sql), and a push sends such times capped. After a push,
+// anything here still stamped further ahead is brought down to the same limit, so the bookmark (and the change-time floor) can't be dragged
+// far ahead of the clock by a clock that was wrong once. They count as sent. Also used for the one-time re-send of an old bookmark.
+export async function capLocalTimes(limit, sentUpTo = Infinity) {
+  const db = await openDB();
+  const tx = db.transaction([...Object.keys(SYNC_ID), 'deleted', 'settings'], 'readwrite');
+  let n = 0;
+  await inTx(tx, async () => {
+    for (const name of Object.keys(SYNC_ID)) {
+      const os = tx.objectStore(name);
+      for (const r of await done(os.index('updatedAt').getAll(IDBKeyRange.lowerBound(limit, true)))) { os.put(r.updatedAt <= sentUpTo ? { ...r, updatedAt: limit, syncedAt: limit } : { ...r, updatedAt: limit }); n++; }
+    }
+    const del = tx.objectStore('deleted');
+    for (const t of await done(del.index('deletedAt').getAll(IDBKeyRange.lowerBound(limit, true)))) { del.put(t.deletedAt <= sentUpTo ? { ...t, deletedAt: limit, synced: true } : { ...t, deletedAt: limit }); n++; }
+    const os = tx.objectStore('settings');
+    const times = await done(os.get(SETTING_TIMES));
+    if (times && Object.values(times).some(t => t > limit)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit ? limit : t])), SETTING_TIMES); n++; }
+  });
+  if (n) bumpVersion();
+  return n;
+}
+// An old bookmark that ran ahead of the clock (see sync.js run): what is stamped after the real now and up to that bookmark was covered by it
+// (it was sent), so it is marked as sent instead of being sent again over what other devices have done since.
+export async function markSentBetween(from, to) {
+  const db = await openDB();
+  const tx = db.transaction([...Object.keys(SYNC_ID), 'deleted', 'settings'], 'readwrite');
+  await inTx(tx, async () => {
+    const range = IDBKeyRange.bound(from, to, true, false);
+    for (const name of Object.keys(SYNC_ID)) {
+      const os = tx.objectStore(name);
+      for (const r of await done(os.index('updatedAt').getAll(range))) if (r.syncedAt !== r.updatedAt) os.put({ ...r, syncedAt: r.updatedAt });
+    }
+    const del = tx.objectStore('deleted');
+    for (const t of await done(del.index('deletedAt').getAll(range))) if (!t.synced) del.put({ ...t, synced: true });
+    const os = tx.objectStore('settings');
+    const times = await done(os.get(SETTING_TIMES));
+    if (times && Object.values(times).some(t => t > from && t <= to)) os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > from && t <= to ? 0 : t])), SETTING_TIMES);       // (time 0: not sent again, and any server copy is newer)
+  });
 }
 
 // ---------- pictures (used by media.js and sync.js) ----------

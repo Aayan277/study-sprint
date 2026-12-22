@@ -325,6 +325,8 @@ export async function signOut({ forget = false } = {}) {
 // too long the change goes ahead anyway: this window's own sync is stopped, and the person asked for it.
 export async function exclusive(fn) {
   epoch++; again = false; resetSkips();
+  db.forgetTouchedCards();
+  await db.bumpSyncGeneration().catch(() => {});          // (a sync running in another window stops at its next write: db.saveSyncState, applyRemote)
   if (running) await running.catch(() => {});
   try { return await withSyncLock(fn, { waitMs: timing.lockWait }); }
   catch (err) { if (err?.code === 'lock-timeout') return fn(); throw err; }
@@ -401,7 +403,9 @@ function skipped() {
 
 async function run() {
   const mine = epoch, wiped = db.wipeCount();
+  const gen = await db.syncGeneration();
   const stale = () => { if (epoch !== mine || db.wipeCount() !== wiped) throw staleSync(); };
+  const check = async () => { stale(); if ((await db.syncGeneration()) !== gen) throw staleSync(); };       // (also sees a sign-out in another window)
   const auth = await session();
   stale();
   if (!auth) return;
@@ -420,12 +424,27 @@ async function run() {
   if (st.userId && st.userId !== auth.user.id) {
     await db.forgetSyncedMarks();
     st = { userId: auth.user.id, lastSeq: 0, pushedUntil: 0, lastSync: 0 };
-    await db.setSetting('syncState', st);
+    await db.saveSyncState(st, gen);
   }
   // A bookmark ahead of the clock that an older version of the app saved means the clock went back since: changes made after that were
-  // stamped before the bookmark and never sent. Sending everything again is safe (the server ignores copies it has) and finds them.
-  if (!st.mono && st.pushedUntil > Date.now() + 60000) st = { ...st, pushedUntil: 0 };
+  // stamped before the bookmark and never sent. Sending everything again finds them (the server ignores copies it has). What was stamped
+  // after the real now, up to that bookmark, was covered by it (stamped by the fast clock, and sent), so it is not sent again over what other
+  // devices did since. The new bookmark is saved before pulling, so the first pulled page doesn't take unsent changes for sent ones.
+  if (!st.mono && st.pushedUntil > Date.now() + 60000) {
+    await db.markSentBetween(Date.now(), st.pushedUntil);
+    st = { ...st, pushedUntil: 0, mono: true };
+    await db.saveSyncState(st, gen);
+  }
   stale();
+
+  // A bookmark more than a day ahead of the clock (the clock was fast when it was saved and has been corrected): the server keeps no time that far
+  // ahead, so what is above the limit is brought down to it (what the bookmark covered counts as sent; later changes stay unsent).
+  const limit = Date.now() + 86400000;
+  if (st.mono && st.pushedUntil > limit) {
+    await db.capLocalTimes(limit, st.pushedUntil);
+    st = { ...st, pushedUntil: Date.now() - 1 };          // (changes made since the correction are stamped a little ahead of the clock: they stay above it)
+    await db.saveSyncState(st, gen);
+  }
 
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark
   //    (pullStart, sync-merge.js): a change numbered below it can have become visible after the bookmark moved past it.
@@ -438,14 +457,14 @@ async function run() {
     get: (after, n) => getPageSafely((seq, size) => supa.getChanges(token, seq, size), after, n),
     apply: async rows => {
       stale();
-      const got = await db.applyRemote(rows);
+      const got = await db.applyRemote(rows, { gen });
       applied += got;
       if (got && rows.some(r => r.store === 'reviewLog')) import('./own-gate.js').then(g => g.ownSynced()).catch(() => {});      // Own's memory must be rebuilt (it never makes records for these)
       if (got && rows.some(r => r.store === 'cards' && r.data?.noteId)) gotNotes = true;     // (rows read again that changed nothing don't count)
       pulled += rows.length;
       if (pulled >= PAGE) emit({ progress: `Downloaded ${pulled.toLocaleString()} changes…` });   // big first syncs
     },
-    save: s => { stale(); return db.setSetting('syncState', s); }      // (the bookmark only ever moves forward, and the log is saved with it)
+    save: s => { stale(); return db.saveSyncState(s, gen); }      // (the bookmark only ever moves forward, and the log is saved with it)
   }));
   stale();
 
@@ -461,7 +480,7 @@ async function run() {
   //    devices use (so they work offline). A picture problem (e.g. storage not set up yet) doesn't stop the
   //    rest of the sync; it's reported as a note.
   let mediaNote = null;
-  try { mediaNote = await syncMedia(auth, person, settings0.mediaBackoff); } catch (err) { console.error('Picture sync failed', err); mediaNote = err.message; }
+  try { mediaNote = await syncMedia(auth, person, settings0.mediaBackoff, check); } catch (err) { console.error('Picture sync failed', err); mediaNote = err.message; }
 
   // 3. Push what changed here. Anything changed while this runs is caught by the next sync.
   stale();
@@ -508,9 +527,12 @@ async function run() {
     await db.setSetting('pushBackoff', { ...nextBackoff(saved, { userId: auth.user.id, kind: pushed.full, note: spaceNote }), deletedThrough }).catch(() => {});
   } else if (saved) await db.setSetting('pushBackoff', null).catch(() => {});       // it went through: no more waiting
 
-  stale();
-  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : Math.max(pushStart - 1, changes.latest || 0), mono: true, lastSync: Date.now(), tooBig: stillBig };
-  await db.setSetting('syncState', st);
+  await check();
+  // Times the server wouldn't keep (more than a day ahead) are brought down to its limit here too, so the bookmark can't run far ahead of the clock.
+  const cap = Date.now() + 86400000;
+  if (!pushed.held.length) await db.capLocalTimes(cap);
+  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : Math.min(Math.max(pushStart - 1, changes.latest || 0), cap), mono: true, lastSync: Date.now(), tooBig: stillBig };
+  await db.saveSyncState(st, gen);
   const note = [failedNote(), spaceNote, bigRowsNote(stillBig), mediaNote].filter(Boolean).join(' ') || null;
   const told = resendFailed;
   emit({ state: 'done', at: st.lastSync, applied, sent: pushed.sent.length, error: null, progress: null, note });
@@ -522,7 +544,7 @@ async function run() {
 // Returns a note to show under Settings → Sync (or null); a problem with the whole storage setup is thrown.
 const MAX_NEW_AHEAD = 50;
 const checkedOnServer = new Set();      // kept-back files already asked about (sync-quota.js alreadyOnServer); starts empty each time the app opens
-async function syncMedia(auth, person, savedBackoff) {
+async function syncMedia(auth, person, savedBackoff, check = async () => {}) {
   const token = auth.access_token, uid = auth.user.id;
   const rows = await db.mediaToUpload();         // without their bytes; each file is loaded just before it is sent
   // Sounds the server turned away stay put (and aren't re-sent every time) until the app is opened again or Sync now is pressed.
@@ -544,7 +566,7 @@ async function syncMedia(auth, person, savedBackoff) {
     upload = { sent: [], blocked: [], failed: [] };
     if (gate.send.length) gate.note = mediaWait.note || SERVER_FULL_MESSAGE;
   } else try {
-    upload = await uploadMediaFiles(gate.send, async m => supa.uploadMedia(token, uid, m.id, m.type, (await db.getMedia(m.id)).data), {
+    upload = await uploadMediaFiles(gate.send, async m => { await check(); return supa.uploadMedia(token, uid, m.id, m.type, (await db.getMedia(m.id)).data); }, {
       onSent: m => db.markUploaded([m.id]),
       onProgress: (i, n, kind) => { if (n > 3) emit({ progress: `Sending ${kind}s: ${i + 1} of ${n}…` }); }
     });
@@ -582,6 +604,7 @@ async function syncMedia(auth, person, savedBackoff) {
   let spent = 0;
   const budget = keepAll ? Infinity : PREFETCH_BYTES;
   await runPool(plan.ids, async id => {
+    await check();
     if (spent >= budget) return;
     const got = await loadMedia(id, 'prefetch');
     if (got.error && isWholeStorageError(got.error)) throw got.error;      // storage isn't set up: say so (the note), don't try the rest

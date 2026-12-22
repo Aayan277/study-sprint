@@ -775,7 +775,9 @@ function confirmResetSynced() {
   $('rsHere').addEventListener('click', async () => {
     // Send what is waiting first: this clears the device, and anything not sent would be lost.
     if (!armedHere) {
+      $('rsHere').disabled = true;          // (busy while it syncs)
       await sync.syncNow();
+      $('rsHere').disabled = false;
       const pending = await sync.pendingChanges().catch(() => 0);
       if (pending) {          // a second tap confirms losing them
         armedHere = true;

@@ -50,8 +50,7 @@ export async function replayConflicts(cards, { rate: given } = {}) {
       if (!sameMemory(replay(rate, c.cardId, rows.filter(l => !c.remoteLogs.has(l.uid)), opts), c.before)) continue;
       const state = replay(rate, c.cardId, rows, opts);
       if (!state) continue;
-      await db.saveReplayedState({ ...state, replayed: logs.length }, Math.max(c.remoteAt || 0, current.updatedAt || 0, c.before.updatedAt || 0));
-      rebuilt++;
+      if (await db.saveReplayedState({ ...state, replayed: logs.length }, Math.max(c.remoteAt || 0, current.updatedAt || 0, c.before.updatedAt || 0), current.updatedAt)) rebuilt++;
     } catch (err) { console.error('Could not rebuild a schedule from the history', err); }
   }
   return rebuilt;
