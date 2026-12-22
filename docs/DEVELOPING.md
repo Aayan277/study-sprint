@@ -41,6 +41,7 @@ Smaller modules, such as the practice test, Suggest cards and Suggest tags, say 
 | `js/deck-picker.js` | A searchable deck tree in a sheet (Stats uses it; written to be reused) |
 | `js/exam-sheet.js` | Setting an exam date: the short "Add exam date" sheet, and the save shared with Edit deck |
 | `supabase/setup.sql`, `supabase/media.sql`, `supabase/limits.sql`, `docs/sync-setup.md` | Setting up a Supabase project for sync (tables, pictures, space limits, account deletion; email, captcha and keep-awake steps) |
+| `.github/workflows/tests.yml` | Runs the quick tests on every pull request and after every merge to `main` |
 | `.github/workflows/keep-supabase-awake.yml` | Daily ping so the free Supabase project doesn't pause |
 | `.github/workflows/backup.yml` | Nightly encrypted copy of the database (the free plan makes none) |
 | `.github/workflows/keep-workflows-enabled.yml` | Weekly job that stops GitHub from switching off the scheduled jobs after 60 days of no activity |
