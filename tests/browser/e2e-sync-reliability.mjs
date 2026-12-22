@@ -248,7 +248,7 @@ await section('8. Orphan cleanup is careful', async () => {
     await put('deleted', { key: 'cards:was-deleted', store: 'cards', id: 'was-deleted', deletedAt: now, synced: true });
     // A card older than its deck's delete stays (it would have been deleted with the deck); a newer one is kept in Recovered.
     await put('deleted', { key: 'decks:zz', store: 'decks', id: 'zz', deletedAt: 5000, synced: true });
-    await put('cards', { id: 'old-in-zz', deckId: 'zz', front: 'o', back: 'o', tags: [], created: 1, updatedAt: 1 });
+    await put('cards', { id: 'old-in-zz', deckId: 'zz', front: 'o', back: 'o', tags: [], created: 1, updatedAt: 1, syncedAt: 1 });
     await put('cards', { id: 'new-in-zz', deckId: 'zz', front: 'n', back: 'n', tags: [], created: 1, updatedAt: 9000 });
     // A subdeck whose parent was deleted goes to the top level.
     await put('deleted', { key: 'decks:pp', store: 'decks', id: 'pp', deletedAt: 5000, synced: true });
@@ -273,9 +273,11 @@ await section('9. A clock far ahead once', async () => {
   await sync(A); await sync(A);
   const top = await ev(A, async () => { const db = await import('./js/db.js'); let m = 0; for (const n of ['decks', 'cards', 'cardStates', 'reviewLog']) for (const r of await db.getAll(n)) m = Math.max(m, r.updatedAt); const st = (await db.getSettings()).syncState; return { m, pu: st.pushedUntil, next: db.stampTime(), now: Date.now() }; });
   ok(top.m <= top.now + DAY + 60e3 && top.pu <= top.now + DAY + 60e3 && top.next <= top.now + DAY + 60e3, `far-ahead clock: nothing stays more than a day ahead (newest record ${top.m - top.now - DAY}ms, bookmark ${top.pu - top.now - DAY}ms, next stamp ${top.next - top.now - DAY}ms over a day)`);
+  await ev(A, async () => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === 'sample-2'); await db.saveCards([{ ...c, front: 'A-EDIT' }]); });
+  await sync(A);
   await ev(B, async () => { const db = await import('./js/db.js'); await (await import('./js/sync.js')).syncNow(); const c = (await db.getAll('cards')).find(c => c.id === 'sample-2'); await db.saveCards([{ ...c, front: 'B-EDIT' }]); });
   await sync(B); await sync(A);
-  ok((await local(A, 'cards')).find(c => c.id === 'sample-2').front === 'B-EDIT', 'far-ahead clock: an edit from another device afterwards is not dropped');
+  ok((await local(A, 'cards')).find(c => c.id === 'sample-2').front === 'B-EDIT' && (await local(B, 'cards')).find(c => c.id === 'sample-2').front === 'B-EDIT', `far-ahead clock: after it is corrected, a later edit from another device wins everywhere (this device stamps by the clock again; A=${(await local(A, 'cards')).find(c => c.id === 'sample-2').front} B=${(await local(B, 'cards')).find(c => c.id === 'sample-2').front} server=${serverRows('p9@example.com', 'cards').find(r => r.id === 'sample-2').data.front})`);
   ok((await local(A, 'reviewLog')).length === 2 && serverRows('p9@example.com', 'reviewLog').length === 2 || console.log('DBG', (await local(A, 'reviewLog')).length, serverRows('p9@example.com', 'reviewLog').length), 'far-ahead clock: both reviews reached the server');
 });
 
@@ -325,6 +327,8 @@ await section('12. Sign out in another window', async () => {
   await ev(A2, async () => { await (await import('./js/sync.js')).signOut({ forget: true }); });
   const r = await slow;
   const st = await ev(A, async () => { const s = await (await import('./js/db.js')).getSettings(); return { state: s.syncState || null, auth: !!s.syncAuth }; });
+  const shown = await ev(A, async () => (await import('./js/sync.js')).lastStatus().state);
+  ok(shown !== 'syncing', `sign out in another window: the stopped window no longer says syncing (${shown})`);
   ok(!r.ok && !st.state && !st.auth, `sign out in another window: the running sync stops and writes nothing back (${JSON.stringify(r)}, state=${JSON.stringify(st.state)})`);
 });
 
@@ -341,6 +345,39 @@ await section('13. Rebuilt schedule guard', async () => {
     return { stale, fresh, now: (await db.getAll('cardStates')).find(x => x.cardId === 'sample-0').stability };
   });
   ok(!r.stale && r.fresh && r.now === 77, 'rebuilt schedule: skipped when the schedule changed meanwhile, saved when it did not');
+});
+
+// ===== 14. A card added offline before another device deleted its deck =====
+await section('14. Card made before the deck was deleted', async () => {
+  const A = await device('A14'), B = await device('B14');
+  await signUp(A, 'p14@example.com');
+  await ev(A, async () => { const db = await import('./js/db.js'); await db.addDeckWithCards({ id: 'dk', name: 'DK', color: '#46A758', created: Date.now() }, [{ id: 'dk-0', deckId: 'dk', front: 'q', back: 'a', tags: [], created: Date.now() }]); });
+  await sync(A); await signIn(B, 'p14@example.com');
+  await B.ctx.setOffline(true);
+  await skew(B, -2 * DAY);                                         // Monday: B adds a card while offline
+  await ev(B, async () => { await (await import('./js/db.js')).saveCards([{ id: 'dk-mon', deckId: 'dk', front: 'monday', back: 'a', tags: [], created: 1 }]); });
+  await skew(B, 0);
+  await ev(A, async () => { await (await import('./js/db.js')).deleteDeck('dk'); });       // Tuesday: A deletes the deck
+  await sync(A);
+  await B.ctx.setOffline(false);                                    // Wednesday: B syncs
+  await sync(B); await sync(A); await sync(B);
+  for (const [name, p] of [['A', A], ['B', B]]) {
+    const v = await ev(p, async () => { const db = await import('./js/db.js'); return { decks: await db.getAll('decks'), cards: await db.getAll('cards') }; });
+    const rec = v.decks.find(d => d.name === 'Recovered');
+    ok(rec && v.cards.find(c => c.id === 'dk-mon')?.deckId === rec.id, `old card, deleted deck: ${name} keeps the card from before the delete in Recovered`);
+  }
+});
+
+// ===== 15. Reset keeps the sync generation moving =====
+await section('15. Reset race', async () => {
+  const A = await device('A15');
+  const r = await ev(A, async () => {
+    const db = await import('./js/db.js'), idb = await db.openDB();
+    await new Promise(res => { const tx = idb.transaction('settings', 'readwrite'); tx.objectStore('settings').put(5, 'syncGen'); tx.oncomplete = res; });
+    await db.resetAll();
+    return db.syncGeneration();
+  });
+  ok(r === 6, `reset: the sync generation moves on instead of going back to 0 (${r})`);
 });
 
 await browser.close();

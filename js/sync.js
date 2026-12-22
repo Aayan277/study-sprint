@@ -377,7 +377,9 @@ export function syncNow({ retry = false, skipIfBusy = false, fresh = false } = {
   const onWait = () => emit({ state: 'syncing', progress: 'Waiting for another window to finish syncing…' });
   running = Promise.resolve(withSyncLock(run, { skipIfBusy, onWait, waitMs: timing.lockWait }))
     .then(r => (r === SKIPPED ? skipped() : (resetSkips(), { ok: true })), err => {
-      if (err?.code === 'stale-sync') return { ok: false, reason: 'cancelled' };       // (a sign-out or sign-in stopped it: nothing to report)
+      if (err?.code === 'stale-sync') {          // (a sign-out or sign-in stopped it: nothing to report, but the status must not stay "syncing")
+        return account().then(a => { emit(a ? { state: 'idle', error: null, progress: null } : { state: 'signed-out', error: null, progress: null }); return { ok: false, reason: 'cancelled' }; });
+      }
       console.error('Sync failed', err);
       resetSkips();
       const extra = failedNote();
@@ -434,6 +436,7 @@ async function run() {
     await db.markSentBetween(Date.now(), st.pushedUntil);
     st = { ...st, pushedUntil: 0, mono: true };
     await db.saveSyncState(st, gen);
+    db.resetStampFloor(Date.now() - 1);
   }
   stale();
 
@@ -442,8 +445,11 @@ async function run() {
   const limit = Date.now() + 86400000;
   if (st.mono && st.pushedUntil > limit) {
     await db.capLocalTimes(limit, st.pushedUntil);
-    st = { ...st, pushedUntil: Date.now() - 1 };          // (changes made since the correction are stamped a little ahead of the clock: they stay above it)
+    // (Changes made since the correction can't be told apart from what the bookmark covered, so everything not marked sent goes again, once:
+    // the server ignores copies it already has.)
+    st = { ...st, pushedUntil: 0 };
     await db.saveSyncState(st, gen);
+    db.resetStampFloor(Date.now() - 1);          // (and new stamps come back down to the clock too)
   }
 
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark
@@ -485,6 +491,7 @@ async function run() {
   // 3. Push what changed here. Anything changed while this runs is caught by the next sync.
   stale();
   const pushStart = db.stampMark();          // (a time no change made from here on can be stamped before, even if the clock moves back)
+  await check();          // (an account change in another window since the pull: nothing is sent)
   const changes = await db.localChangesSince(st.pushedUntil);
   // A clock that's ahead counts as at most a day ahead (the server does the same). A record over the server's size
   // limit is left out and remembered (named in the note), so it can't block everything else.
@@ -500,16 +507,17 @@ async function run() {
   const rows = allRows.filter(r => !(r.deleted && r.updated_at <= deletesDone));
   const waiting = person || !rows.length ? null : activeBackoff(saved, auth.user.id);
   // (Deletes free space, so they are still sent during a backoff: one request. If that is refused too, they are held like the rest.)
+  const put = async part => { await check(); return supa.putRows(token, part); };
   const sendDeletes = async () => {
     // (The bookmark can't move while puts are held, so deletes sent already are remembered: deletedThrough.)
     const dels = rows.filter(r => r.deleted && r.updated_at > (waiting.deletedThrough || 0));
-    const part = dels.length ? await pushSafely(part => supa.putRows(token, part), dels) : { sent: [], held: [], bad: [], full: null };
+    const part = dels.length ? await pushSafely(put, dels) : { sent: [], held: [], bad: [], full: null };
     if (part.sent.length && !part.held.length) await db.setSetting('pushBackoff', { ...waiting, deletedThrough: Math.max(...dels.map(r => r.updated_at)) }).catch(() => {});
     return { ...part, held: [...part.held, ...rows.filter(r => !r.deleted)], full: waiting.kind };
   };
   const pushed = waiting
     ? await sendDeletes()
-    : await pushSafely(part => supa.putRows(token, part), rows, {
+    : await pushSafely(put, rows, {
       onProgress: (i, n) => { if (n > BATCH) emit({ progress: `Sending ${i.toLocaleString()} of ${n.toLocaleString()} changes…` }); }
     });
   // Records too big to send, kept until they are shortened (editing one makes it a new change, which is tried again)
@@ -530,7 +538,7 @@ async function run() {
   await check();
   // Times the server wouldn't keep (more than a day ahead) are brought down to its limit here too, so the bookmark can't run far ahead of the clock.
   const cap = Date.now() + 86400000;
-  if (!pushed.held.length) await db.capLocalTimes(cap);
+  if (!pushed.held.length) await db.capLocalTimes(cap, changes.latest || 0);
   st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : Math.min(Math.max(pushStart - 1, changes.latest || 0), cap), mono: true, lastSync: Date.now(), tooBig: stillBig };
   await db.saveSyncState(st, gen);
   const note = [failedNote(), spaceNote, bigRowsNote(stillBig), mediaNote].filter(Boolean).join(' ') || null;

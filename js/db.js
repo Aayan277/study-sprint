@@ -81,8 +81,10 @@ let lastStamp = 0, stampFloor = 0;
 const DAY_MS = 86400000;
 // (The floor never runs more than a day ahead of the clock: the server keeps no time further ahead than that, so a floor beyond it would
 // only make every later change look newer than other devices' edits. See capLocalTimes.)
-const floorNow = () => Math.min(stampFloor, Date.now() + DAY_MS);
-const lastNow = () => Math.min(lastStamp, Date.now() + DAY_MS);
+// A floor or last stamp from further ahead than that is from a clock that was wrong and has been corrected: it is ignored, so new changes are
+// stamped by the clock again (sync.js run brings the bookmark down to it).
+const floorNow = () => (stampFloor > Date.now() + DAY_MS ? 0 : stampFloor);
+const lastNow = () => (lastStamp > Date.now() + DAY_MS ? 0 : lastStamp);
 export function stampTime() { lastStamp = Math.max(Date.now(), lastNow() + 1, floorNow() + 1); return lastStamp; }
 // The time the next stamp will be at least (a sync takes its bookmark from this: everything stamped before it is at or below the bookmark).
 export const stampMark = () => Math.max(Date.now(), lastNow() + 1, floorNow() + 1);
@@ -90,6 +92,11 @@ export function raiseStampFloor(t, tell = false) {
   if (!Number.isFinite(t) || t <= stampFloor) return;
   stampFloor = t;
   if (tell) tabs?.postMessage({ floor: t });          // other open tabs must not stamp below the bookmark either
+}
+// The bookmark was brought down to the clock (a clock that was fast has been corrected): stamps may come back down to it. Other tabs too.
+export function resetStampFloor(t, tell = true) {
+  stampFloor = t; lastStamp = t;
+  if (tell) tabs?.postMessage({ floorReset: t });
 }
 // A counter kept in the settings store (local only), bumped whenever something takes the account away from running syncs (sync.js exclusive).
 // A sync remembers the number it started under and its writes check it inside their own transaction, so a sync in another tab stops too.
@@ -173,7 +180,7 @@ export function openDB() {
       // New changes must be stamped after the sync bookmark, whatever the clock says now (see stampTime).
       try {
         const get = req.result.transaction('settings', 'readonly').objectStore('settings').get('syncState');
-        get.onsuccess = () => { raiseStampFloor(get.result?.pushedUntil); resolve(req.result); };
+        get.onsuccess = () => { const st = get.result; if (st?.mono || !(st?.pushedUntil > Date.now() + 60000)) raiseStampFloor(st?.pushedUntil); resolve(req.result); };       // (an old bookmark ahead of the clock is healed by the next sync, not stamped after)
         get.onerror = () => resolve(req.result);
       } catch { resolve(req.result); }
     };
@@ -968,7 +975,9 @@ export async function resetAll() {
   const db = await openDB();
   const names = ['decks', 'cards', 'cardStates', 'reviewLog', 'settings', 'deleted', 'media'];
   const tx = db.transaction(names, 'readwrite');
+  const gen = tx.objectStore('settings').get('syncGen');          // (read before the clear; a sync running in another window must still see its number change)
   names.forEach(n => tx.objectStore(n).clear());
+  gen.onsuccess = () => tx.objectStore('settings').put((gen.result || 0) + 1, 'syncGen');
   wipes++;
   await finished(tx);
   bumpVersion();        // (nothing is left: what was kept of the cards and schedules is out of date, and so are Stats' reads)
@@ -1310,7 +1319,7 @@ function changed(still) {
 let dataChanges = 0;
 export const dataVersion = () => dataChanges;
 const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('study-sprint-db') : null;
-if (tabs) { tabs.onmessage = e => { if (e?.data?.floor) raiseStampFloor(e.data.floor); else dataChanges++; }; tabs.unref?.(); }   // unref: lets Node tests exit
+if (tabs) { tabs.onmessage = e => { if (e?.data?.floorReset !== undefined) resetStampFloor(e.data.floorReset, false); else if (e?.data?.floor) raiseStampFloor(e.data.floor); else dataChanges++; }; tabs.unref?.(); }   // unref: lets Node tests exit
 // `still`: kept reads (see getAllCached) that this change left right, which move on to the new version instead of being dropped.
 function bumpVersion(still = []) {
   dataChanges++;
@@ -1527,14 +1536,17 @@ export async function recoverOrphans() {
     // Only the delete markers of decks are read (not the cards): a deck that is gone and has a marker, and the cards still pointing at it.
     const markers = await done(tx.objectStore('deleted').getAll(IDBKeyRange.bound('decks:', 'decks:\uffff')));
     const gone = new Map(markers.map(t => [t.id, t]));
+    const wanted = (r, mark) => (r.updatedAt || 0) > (mark.deletedAt || 0) || r.syncedAt !== r.updatedAt;
     const lost = [];
     for (const [id, mark] of gone) {
       if (deckIds.has(id)) continue;
       // A card changed after the deck's delete is a card somebody still wants (an older one would have been deleted with the deck).
-      for (const c of await done(tx.objectStore('cards').index('deckId').getAll(id))) if ((c.updatedAt || 0) > (mark.deletedAt || 0)) lost.push(c);
+      // (A card changed after the deck's delete, or one the deleting device never got because it was made here and not sent before the delete
+      // reached us, is a card somebody still wants; an older one that came from the server would have been deleted with the deck.)
+      for (const c of await done(tx.objectStore('cards').index('deckId').getAll(id))) if (wanted(c, mark)) lost.push(c);
     }
     // A subdeck whose parent was deleted comes back to the top level.
-    const loose = decks.filter(d => d.parentId && !deckIds.has(d.parentId) && gone.has(d.parentId));
+    const loose = decks.filter(d => d.parentId && !deckIds.has(d.parentId) && gone.has(d.parentId) && wanted(d, gone.get(d.parentId)));
     if (lost.length || loose.length) {
       if (lost.length && !deckIds.has(RECOVERED_DECK)) {
         tx.objectStore('decks').put(stamp('decks', { id: RECOVERED_DECK, name: 'Recovered', color: '#46A758', created: now }, now));
@@ -1565,23 +1577,27 @@ export async function recoverOrphans() {
 // anything here still stamped further ahead is brought down to the same limit, so the bookmark (and the change-time floor) can't be dragged
 // far ahead of the clock by a clock that was wrong once. They count as sent. Also used for the one-time re-send of an old bookmark.
 export async function capLocalTimes(limit, sentUpTo = Infinity) {
+  if (!(sentUpTo > limit)) return 0;          // (nothing sent is above the limit)
   const db = await openDB();
   const tx = db.transaction([...Object.keys(SYNC_ID), 'deleted', 'settings'], 'readwrite');
   let n = 0;
   await inTx(tx, async () => {
     for (const name of Object.keys(SYNC_ID)) {
       const os = tx.objectStore(name);
-      for (const r of await done(os.index('updatedAt').getAll(IDBKeyRange.lowerBound(limit, true)))) { os.put(r.updatedAt <= sentUpTo ? { ...r, updatedAt: limit, syncedAt: limit } : { ...r, updatedAt: limit }); n++; }
+      for (const r of await done(os.index('updatedAt').getAll(IDBKeyRange.bound(limit, sentUpTo, true, false)))) { os.put({ ...r, updatedAt: limit, syncedAt: limit }); n++; }
     }
     const del = tx.objectStore('deleted');
-    for (const t of await done(del.index('deletedAt').getAll(IDBKeyRange.lowerBound(limit, true)))) { del.put(t.deletedAt <= sentUpTo ? { ...t, deletedAt: limit, synced: true } : { ...t, deletedAt: limit }); n++; }
+    for (const t of await done(del.index('deletedAt').getAll(IDBKeyRange.bound(limit, sentUpTo, true, false)))) { del.put({ ...t, deletedAt: limit, synced: true }); n++; }
     const os = tx.objectStore('settings');
     const times = await done(os.get(SETTING_TIMES));
-    if (times && Object.values(times).some(t => t > limit)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit ? limit : t])), SETTING_TIMES); n++; }
+    if (times && Object.values(times).some(t => t > limit && t <= sentUpTo)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit && t <= sentUpTo ? limit : t])), SETTING_TIMES); n++; }
   });
   if (n) bumpVersion();
   return n;
 }
+// (Rows above sentUpTo, made after what was sent, are left as they are: they still go out.)
+// An old bookmark that ran ahead of the clock (see sync.js run), once. If the clock was wrong again before this ran, a second old
+// bookmark can cover changes that were never sent; Re-upload everything in Settings finds those.
 // An old bookmark that ran ahead of the clock (see sync.js run): what is stamped after the real now and up to that bookmark was covered by it
 // (it was sent), so it is marked as sent instead of being sent again over what other devices have done since.
 export async function markSentBetween(from, to) {
