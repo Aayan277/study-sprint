@@ -6,11 +6,18 @@
       "Bash(git stash)",
       "Bash(git stash *)",
       "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout -f*)",
+      "Bash(git checkout * -- *)",
       "Bash(git restore *)",
       "Bash(git push *--force*)",
       "Bash(git push -f*)",
       "Bash(git push * -f*)",
       "Bash(git push * +*)",
+      "Bash(git -C * stash*)",
+      "Bash(git -C * clean *)",
+      "Bash(git -C * restore *)",
+      "Bash(git -C * push *--force*)",
       "Bash(pkill *)",
       "Bash(killall *)"
     ]

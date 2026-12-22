@@ -1,5 +1,7 @@
 # Study Sprint: working rules
 
+"I" and "me" below always mean the owner.
+
 ## Working with the owner
 - The owner is new to coding: explain in plain language, and keep code readable, with short comments where the logic isn't obvious.
 - Do what I asked. If you notice other work worth doing, list it at the end and leave it alone.
@@ -26,9 +28,10 @@
 - `npm test` runs the quick tests. `node tests/browser/run.mjs <filter>` runs the browser tests whose file name contains the filter; without one it runs them all (about 40 minutes).
 - Testing matches the risk (details in the `release` skill): don't do the full browser run for a visual-only change, and don't re-run passing tests unless the code has changed since.
 - Two browser runs can't share a checkout, so use separate worktrees. A worktree needs a `node_modules` symlink to the main checkout.
+- Playwright is already installed in cloud sessions: don't run `playwright install`.
 - Never skip or weaken a test to get it to pass.
 
 ## Safety
-- Stop only programs you started, by process id, never by name. `git stash`, force pushes and commands that throw away unsaved work are blocked in `.claude/settings.json`; don't work around a block.
+- Stop only programs you started, by process id, never by name. Never use `git stash`, force-push, or throw away unsaved work. `.claude/settings.json` blocks the usual forms, but the rule covers every form, so a command that isn't blocked isn't automatically safe.
 - Tests never send a request to the live sync server (`*.supabase.co`).
 - Never commit or print secrets, and never commit the owner's decks, Own model files (`*.own`) or research datasets. The repo is public.
