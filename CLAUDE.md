@@ -1,4 +1,4 @@
 Owner is new to coding: explain in plain language. Opus plans, and writes small fixes and risky code (sync, import, the database, the Own model) itself; Sonnet agents (`.claude/agents`) write larger, well-planned routine work. Code Reviewer before every merge. UI-only changes can merge after review. Anything touching sync, import, the database or the Own model: open the PR, give me a 3-line phone test checklist, and wait for my OK. Never `pkill` by pattern. Before a release or merge, use the `release` skill.
-Testing matches the risk (details in the `release` skill): don't do the full browser run for a visual-only change, and don't re-run passing tests without a reason.
+Testing matches the risk (details in the `release` skill): don't do the full browser run for a visual-only change, and don't re-run passing tests unless the code has changed since.
 Do what I asked. If you notice other work worth doing, list it at the end and leave it alone.
 No helper, tagline or caption text on screens. Explanations go in js/help.js. A control without visible text needs an aria-label. Keep only warnings, errors, legal/privacy and data-loss notes.

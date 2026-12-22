@@ -11,6 +11,8 @@ description: Study Sprint release and merge checklist (sw.js version bump, hash 
   - Visual-only change: the browser tests for the screens it touches (`node tests/browser/run.mjs <filter>`, one filter per run).
   - Sync, import, the database or the Own model: the full `node tests/browser/run.mjs` (about 40 minutes), once, on the final code.
   - Anything else: the browser tests for the features it touches. Do the full run if it changes code that many screens share, or if you can't tell what it affects.
+  - If a change fits more than one line, use the strictest. For styling that many screens share, test a representative set of screens.
+  - Filters match file names, not screens; `docs/design/v10/feature-map.md` lists tests by feature. Check that the run didn't report 0 files: that counts as not tested.
   - Tell the owner which browser tests ran and which didn't.
 
 ## Browser tests
