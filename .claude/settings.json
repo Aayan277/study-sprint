@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git * --hard*)",
+      "Bash(git clean *)",
+      "Bash(git stash)",
+      "Bash(git stash *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(pkill *)",
+      "Bash(killall *)"
+    ]
+  }
+}
