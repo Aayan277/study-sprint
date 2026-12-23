@@ -440,9 +440,10 @@ async function run() {
   if (!st.mono && st.pushedUntil > Date.now() + 60000) {
     await db.markSentBetween(Date.now(), st.pushedUntil);
     const covered = st.pushedUntil;
-    st = { ...st, pushedUntil: 0, mono: true };
+    const floor = Math.min(covered, Date.now() + 86400000);
+    st = { ...st, pushedUntil: 0, mono: true, floor };          // (floor: saved, so it still counts after the app is reopened; db.js openDB)
     await db.saveSyncState(st, gen);
-    db.resetStampFloor(Math.min(covered, Date.now() + 86400000));          // (an edit of something sent with a fast-clock time must still be newer than the server's copy)
+    db.resetStampFloor(floor);          // (an edit of something sent with a fast-clock time must still be newer than the server's copy)
   }
   stale();
 
@@ -454,7 +455,7 @@ async function run() {
     await db.capLocalTimes(limit, covered);
     // (Changes made since the correction can't be told apart from what the bookmark covered, so everything not marked sent goes again, once:
     // the server ignores copies it already has.)
-    st = { ...st, pushedUntil: 0 };
+    st = { ...st, pushedUntil: 0, floor: limit };
     await db.saveSyncState(st, gen);
     db.resetStampFloor(limit);          // (new stamps come down to at most a day ahead, as the server's own copies are; never below them)
   }
@@ -549,7 +550,7 @@ async function run() {
   const cap = Date.now() + 86400000;
   const fast = !pushed.held.length && changes.latest > cap;
   if (fast) await db.capLocalTimes(cap, changes.latest);
-  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : fast ? pushStart - 1 : Math.max(pushStart - 1, changes.latest || 0), mono: true, lastSync: Date.now(), tooBig: stillBig };
+  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : fast ? pushStart - 1 : Math.max(pushStart - 1, changes.latest || 0), mono: true, lastSync: Date.now(), tooBig: stillBig, floor: fast ? cap : st.floor };
   await db.saveSyncState(st, gen);
   if (fast) db.resetStampFloor(cap);          // (an edit of something just brought down to the limit must still be newer than the server's copy)
   const note = [failedNote(), spaceNote, bigRowsNote(stillBig), mediaNote].filter(Boolean).join(' ') || null;

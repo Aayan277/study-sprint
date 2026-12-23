@@ -444,4 +444,68 @@ for (const [label, fastMs, legacy] of [['3 days fast', 3 * DAY, false], ['3 days
   });
 }
 
+// ===== 19. Two windows, a clock less than a day fast that was corrected: the other window's changes go up too =====
+await section('19. Two windows after a corrected clock', async () => {
+  const A = await device('A19'), B = await device('B19');
+  const email = 'p19@example.com';
+  const edit = (p, id, front) => ev(p, async ({ id, front }) => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === id); await db.saveCards([{ ...c, front }]); }, { id, front });
+  const onServer = id => fake.userRows(email).find(r => r.store === 'cards' && r.id === id)?.data.front;
+  await signUp(A, email); await signIn(B, email); await sync(A);
+  const A2 = await A.ctx.newPage(); await A2.goto(APP + '#/decks'); await A2.waitForSelector('.deck');
+  await ev(A2, async () => { await (await import('./js/db.js')).getSettings(); });
+  await skew(A, 2 * HOUR); await edit(A, 'sample-0', 'FAST'); await skew(A, 0);       // (not synced before the correction)
+  await sync(A); await wait(300);
+  await edit(A2, 'sample-1', 'OTHER WINDOW');
+  ok((await pending(A)) > 0, 'two windows: a change made in the other window counts as not sent yet');
+  await sync(A); await sync(B);
+  const [here, there] = [(await local(A, 'cards')).find(c => c.id === 'sample-1').front, (await local(B, 'cards')).find(c => c.id === 'sample-1').front];
+  ok(onServer('sample-1') === 'OTHER WINDOW' && here === 'OTHER WINDOW' && there === 'OTHER WINDOW', `two windows: the other window's edit is kept, sent and reaches the other device (server="${onServer('sample-1')}" here="${here}" there="${there}")`);
+});
+
+// (The same, step by step: a sync in one window reads a change stamped 2 hours ahead and saves its bookmark there. The other window must hear of it.)
+await section('19b. The other window hears of the bookmark', async () => {
+  const A = await device('A19b');
+  const A2 = await A.ctx.newPage(); await A2.goto(APP + '#/decks'); await A2.waitForSelector('.deck');
+  await ev(A2, async () => { await (await import('./js/db.js')).getSettings(); });
+  const mark = await ev(A, async () => {
+    const db = await import('./js/db.js'), idb = await db.openDB();
+    await new Promise(res => { const tx = idb.transaction('cards', 'readwrite'); tx.objectStore('cards').put({ id: 'ahead', deckId: 'sample', front: 'x', back: 'x', tags: [], created: 1, updatedAt: Date.now() + 2 * 3600e3 }); tx.oncomplete = res; });
+    const { latest } = await db.localChangesSince(0);
+    await db.saveSyncState({ userId: 'u', lastSeq: 0, pushedUntil: latest, lastSync: 0, mono: true }, await db.syncGeneration());
+    return latest;
+  });
+  await wait(300);
+  const next = await ev(A2, async () => (await import('./js/db.js')).stampTime());
+  ok(next > mark, `two windows: the other window stamps its changes after the new bookmark (${Math.round((next - mark) / 1000)} s after it)`);
+});
+
+// ===== 20. The app is reopened after a fast clock was corrected, then the same card is edited again =====
+await section('20. Reopened after a corrected clock', async () => {
+  const A = await device('A20');
+  const email = 'p20@example.com';
+  const edit = front => ev(A, async front => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === 'sample-0'); await db.saveCards([{ ...c, front }]); }, front);
+  await signUp(A, email); await sync(A);
+  await skew(A, 3 * DAY); await edit('FAST'); await skew(A, 0);
+  await sync(A);
+  await A.reload(); await A.waitForSelector('.deck');
+  await edit('AFTER REOPEN'); await sync(A); await sync(A);
+  const srv = fake.userRows(email).find(r => r.store === 'cards' && r.id === 'sample-0').data.front, here = (await local(A, 'cards')).find(c => c.id === 'sample-0').front;
+  ok(srv === 'AFTER REOPEN' && here === 'AFTER REOPEN', `reopened after a corrected clock: the new edit is kept and sent (server="${srv}" here="${here}")`);
+  ok((await pending(A)) === 0, 'reopened after a corrected clock: nothing is left unsent');
+});
+
+// ===== 21. A change stamped far ahead does not make the app forget a bookmark that is a little ahead =====
+await section('21. Far-ahead change and a bookmark ahead', async () => {
+  const A = await device('A21');
+  const r = await ev(A, async () => {
+    const db = await import('./js/db.js'), idb = await db.openDB();
+    const mark = Date.now() + 12 * 3600e3;
+    await db.setSetting('syncState', { userId: 'u', lastSeq: 0, pushedUntil: mark, lastSync: 0, mono: true });
+    await new Promise(res => { const tx = idb.transaction('cards', 'readwrite'); tx.objectStore('cards').put({ id: 'far', deckId: 'sample', front: 'far', back: 'x', tags: [], created: 1, updatedAt: Date.now() + 3 * 864e5 }); tx.oncomplete = res; });
+    await db.localChangesSince(mark);
+    return { next: db.stampTime(), mark, now: Date.now() };
+  });
+  ok(r.next > r.mark && r.next < r.now + DAY, `far-ahead change: new changes are still stamped just after the bookmark (${Math.round((r.next - r.mark) / 1000)} s after it)`);
+});
+
 await browser.close();

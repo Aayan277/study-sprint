@@ -90,7 +90,8 @@ export function stampTime() { lastStamp = Math.max(Date.now(), lastNow() + 1, fl
 // The time the next stamp will be at least (a sync takes its bookmark from this: everything stamped before it is at or below the bookmark).
 export const stampMark = () => Math.max(Date.now(), lastNow() + 1, floorNow() + 1);
 export function raiseStampFloor(t, tell = false) {
-  if (!Number.isFinite(t) || t <= stampFloor) return;
+  // (A time over a day ahead would be ignored by floorNow, so it must not replace a floor that counts. Nor does an ignored floor block a lower one.)
+  if (!Number.isFinite(t) || t > Date.now() + DAY_MS || t <= floorNow()) return;
   stampFloor = t;
   if (tell) tabs?.postMessage({ floor: t });          // other open tabs must not stamp below the bookmark either
 }
@@ -181,7 +182,7 @@ export function openDB() {
       // New changes must be stamped after the sync bookmark, whatever the clock says now (see stampTime).
       try {
         const get = req.result.transaction('settings', 'readonly').objectStore('settings').get('syncState');
-        get.onsuccess = () => { const st = get.result; if (st?.mono || !(st?.pushedUntil > Date.now() + 60000)) raiseStampFloor(st?.pushedUntil); resolve(req.result); };       // (an old bookmark ahead of the clock is healed by the next sync, not stamped after)
+        get.onsuccess = () => { const st = get.result; if (st?.mono || !(st?.pushedUntil > Date.now() + 60000)) raiseStampFloor(st?.pushedUntil); raiseStampFloor(st?.floor); resolve(req.result); };       // (an old bookmark ahead of the clock is healed by the next sync, not stamped after)
         get.onerror = () => resolve(req.result);
       } catch { resolve(req.result); }
     };
@@ -1350,7 +1351,7 @@ export async function localChangesSince(since) {
   for (const list of Object.values(records)) for (const r of list) if (r.updatedAt > latest) latest = r.updatedAt;
   for (const t of tombstones) if (t.deletedAt > latest) latest = t.deletedAt;
   for (const x of settings) if (x.time > latest) latest = x.time;
-  raiseStampFloor(latest);
+  raiseStampFloor(latest, true);          // (other windows too: the bookmark is about to reach it)
   return { records, tombstones, settings, latest };
 }
 
