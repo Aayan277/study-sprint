@@ -8,7 +8,7 @@ The owner is new to coding and usage-limited. Work efficiently: read only what y
 
 All reference docs are read-only, at `/Users/aayansiddiqui/Coding Projects/study-sprint-v10/docs/design/v10/` (call it DOCS):
 
-1. Your repo's `CLAUDE.md`: no helper/caption text on screens (except a short line where a setting is genuinely confusing), explanations go in `js/help.js`, an `aria-label` for every control without visible text.
+1. Your repo's `CLAUDE.md`: no helper/caption text on screens, explanations go in `js/help.js`, an `aria-label` for every control without visible text.
 2. `DOCS/decisions.md`: owner decisions. They win over the mockup.
 3. `DOCS/plan.md`: your PR's section and "Rules every PR keeps".
 4. `DOCS/feature-map.md`: every row for your screens must still work and must have a home in the Modern layout. No feature may be lost. A missing control in the mockup is never permission to remove it.

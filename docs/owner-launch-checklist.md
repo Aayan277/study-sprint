@@ -141,7 +141,7 @@ Not needed now. When you buy a domain:
 
 ## Monthly routine (10 minutes)
 
-- [ ] GitHub **Actions** tab: all four workflows green, none with a "disabled" banner.
+- [ ] GitHub **Actions** tab: all workflows green, none with a "disabled" banner.
 - [ ] Supabase **Project Settings → Usage**: database **under 400 MB**, storage **under 800 MB**, egress (downloads) **under 4 GB**. Over any of these, read "Server full" below.
 - [ ] Supabase **SQL Editor**: run everything in `supabase/owner.sql` to see the top users and the two project-wide totals.
 - [ ] In that same result, glance at `marker_pct` (how much of their row cap or data limit deleted-record markers use; `marker_rows` is the count). If anyone is at about 15 or more, tell the developer: the prune plan (`docs/design/prune-plan.md`) is then worth building.

@@ -1,0 +1,31 @@
+# Runs the quick tests (npm test, under a minute) on every pull request and after every merge to main.
+# A green tick on the pull request means they passed; a red cross means something broke.
+# It does not run the browser tests (about 40 minutes): the release skill says when those are needed.
+#
+# The job's name, "Quick tests", is what main's protection rule on GitHub waits for. Renaming it, or adding a filter that
+# skips it for some files, would leave pull requests waiting for a check that never arrives.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read                # it only needs to read the code; it uses no secrets
+
+jobs:
+  quick:
+    name: Quick tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0              # tests/sw.test.js compares with origin/main; without it that test skips itself
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test

@@ -2,6 +2,12 @@
 
 Decisions the owner made. Newest first. Each one is final until the owner changes it.
 
+## 2026-12-22
+
+- **Who writes code and how much is tested** now follows `CLAUDE.md` and the `release` skill. This replaces "Model use" below and the writer and full-test-run lines in [plan.md](plan.md) and [worker-brief.md](worker-brief.md), which are kept as history.
+- **Modern is on by default** since v4.75 (everyone moved in v4.76), and Original is called Classic. This replaces "Off by default" below.
+- **Helper text: none on screens unless the owner asks.** If something is very confusing, flag it and ask the owner. This replaces the exception under "Captions" below.
+
 ## 2026-12-15 (after Codex's design review)
 
 - **Owner prefers Codex's V10 look.** The full brief is in [owner-brief-codex.md](owner-brief-codex.md) and supersedes conflicting visual decisions above. In short: restore V10's Today hero artwork, mastery column, V10 nav icons (keep our Play icon), no ? or sun/moon in Modern's desktop top bar (both stay in Settings), Play at 1176px with V10's three mode cards and artwork, a focused Finish screen without nav, V10 type sizes, V10 dialogs, and a consistency pass on every other screen. Browse stays at 1000px. Use the source in ~/Downloads/Study-Sprint-V10.zip, not approximations. Original unchanged, no new features, no helper text.
