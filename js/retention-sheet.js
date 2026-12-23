@@ -15,6 +15,7 @@ import { ratingProbs, HORIZONS, RETENTION_MIN, RETENTION_MAX, SIM_CAP, suggestio
 import { TRAIN_SOURCES } from './fsrs-data.js';
 import { effectiveDeck, subtreeIds } from './deck-tree.js';
 import { examInfo, FINAL_DAYS } from './exam.js';
+import { treeCapacity } from './queue.js';
 import { deckSchedulerOptions, schedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
 import { niceMax } from './stats-calc.js';
@@ -51,16 +52,18 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
   };
   const existing = [], unseen = [];
   let skipped = 0;
+  const unseenIn = new Set(), scopeIn = new Set();     // decks in scope that hold unseen cards / any counted cards directly
   for (const c of cards.slice().sort((a, b) => a.created - b.created)) {
     if (c.suspended || (inside && !inside.has(c.deckId))) continue;
     // Overall scope: a deck with its own scheduling settings does not follow the overall target, so it is left out.
     if (!deckId && effectiveDeck(decks, c.deckId).options) { skipped++; continue; }
     const st = stateOf.get(c.id);
     const grp = groupFor(c);
+    scopeIn.add(c.deckId);
     if (st && st.state !== 0 && st.stability > 0) {
       const lastT = st.lastReview || st.due - (st.scheduledDays || 0) * DAY;
       existing.push({ s: st.stability, d: st.difficulty, last: Math.min(0, dayIndex(lastT)), due: Math.max(0, dayIndex(st.due)), grp });
-    } else unseen.push(grp);
+    } else { unseen.push(grp); unseenIn.add(c.deckId); }
   }
   if (!existing.length && !unseen.length) return { empty: true };
   const params = settings.fsrsParams?.w;
@@ -72,7 +75,12 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
   const inScope = new Map(cards.map(c => [c.id, inside ? inside.has(c.deckId) : !effectiveDeck(decks, c.deckId).options]));
   const usable = rows.filter(l => TRAIN_SOURCES.includes(l.source) && l.rating >= 1 && l.rating <= 4 && inScope.get(l.cardId)).length;
   const deckRow = deckId ? decks.find(d => d.id === deckId) : null;
-  const newPerDay = Number.isFinite(deckRow?.newPerDay) ? deckRow.newPerDay : settings.newPerDay;
+  // What a day allows, by the same rule as the queue (treeCapacity): each top-level deck in scope brings the limits of the decks that
+  // still hold unseen cards (new cards) or any counted cards (reviews). One deck: just that deck's tree.
+  const roots = deckRow ? [deckRow] : decks.filter(d => !d.parentId);
+  const capOf = (field, has) => roots.reduce((n, d) => n + treeCapacity(decks, d.id, field, settings, has).cap, 0);
+  const newPerDay = capOf('newPerDay', id => unseenIn.has(id));
+  const reviewTotal = capOf('reviewPerDay', id => scopeIn.has(id));
   return {
     input: {
       w, existing, unseen: Int16Array.from(unseen), groups: groups.map(g => ({ exam: g.exam })),
@@ -82,7 +90,8 @@ export async function gatherInput({ deckId = '', now = Date.now(), current = nul
     },
     info: {
       started: existing.length, reviews: usable, unseen: unseen.length, skipped, groups, usingOwnWeights: !!params, ownProbs: probs.own,
-      reviewLimit: Number.isFinite(settings.reviewLimit) && settings.reviewLimit > 0 ? settings.reviewLimit : null
+      // One deck: its review limit. All decks: what the top-level decks' limits allow together.
+      reviewLimit: Number.isFinite(reviewTotal) && reviewTotal > 0 ? reviewTotal : null
     }
   };
 }

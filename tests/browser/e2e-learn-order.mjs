@@ -61,7 +61,7 @@ const runAll = async (p, rating = '4') => {
   ok(await p.locator('#learnOrderRow a.help-link[href="#/help/learn-order"]').getAttribute('aria-label') === 'About where learning cards go', 'the ? link goes to Help, and has a label');
   ok(!(await p.locator('#learnOrderRow').textContent()).match(/the order|because|so that/i), 'no helper text on the screen: only the label and the choices');
   await start(p);
-  ok(await runAll(p) === 'r1 r2 r3 n1 L2 L1 n2', 'default order is by due time with new cards spread through: ' + 'r1 r2 r3 n1 L2 L1 n2');
+  ok(await runAll(p) === 'r1 r2 r3 L2 L1 n1 n2', 'default order is by due time, then the new cards (due reviews come before new cards): ' + 'r1 r2 r3 L2 L1 n1 n2');
   await ctx.close();
 }
 
@@ -75,7 +75,7 @@ const runAll = async (p, rating = '4') => {
   const first = await front(p);
   ok(first === 'L2', 'Before reviews: the first card is a learning card: ' + first);
   ok(await p.locator('.c-learn.now').count() === 1, 'and the Learn count is the underlined one');
-  ok(await runAll(p) === 'L2 L1 r1 r2 n1 r3 n2', 'Before reviews: learning cards, then reviews with new cards between them');
+  ok(await runAll(p) === 'L2 L1 r1 r2 r3 n1 n2', 'Before reviews: learning cards, then the reviews, then the new cards');
   await ctx.close();
 }
 
@@ -84,7 +84,7 @@ const runAll = async (p, rating = '4') => {
   const { ctx, p } = await open();
   await setOrder(p, 'After reviews');
   await start(p);
-  ok(await runAll(p) === 'r1 r2 n1 r3 n2 L2 L1', 'After reviews: reviews and new cards, then the learning cards');
+  ok(await runAll(p) === 'r1 r2 r3 n1 n2 L2 L1', 'After reviews: reviews, then new cards, then the learning cards');
   await ctx.close();
 }
 
@@ -102,7 +102,7 @@ const runAll = async (p, rating = '4') => {
     await p.keyboard.press('Space'); await p.waitForSelector('#flash.flipped'); await p.keyboard.press('4');
     await p.waitForFunction(prev => !document.querySelector('#flash') || document.querySelector('#flash .rv-front .flash-front')?.textContent.trim() !== prev, f);
   }
-  ok(rest.join(' ') === 'r2 n1 r3 n2 L2 L1 r1', 'After reviews: the card pressed Again comes back after everything else: ' + rest.join(' '));
+  ok(rest.join(' ') === 'r2 r3 n1 n2 L2 L1 r1', 'After reviews: the card pressed Again comes back after everything else: ' + rest.join(' '));
   await ctx.close();
 }
 

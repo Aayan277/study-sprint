@@ -12,6 +12,9 @@ export const NOTES = [
     'Sync is safer: changes made after your device’s clock was corrected now always upload, and signing out mid-sync can’t leave a device empty.',
     'Reset warns if anything hasn’t synced yet. Two devices that answer the same card offline now usually both count toward its schedule.',
   ] },
+  { version: '4.80', items: ['Each deck now has its own daily limits, so one deck no longer uses up the day\'s new cards. Set them in Edit deck → Daily limits.',
+    'Reviews have no limit unless you set one, and due reviews come before new cards.',
+    'A daily number you set in Settings before now applies to each deck, not to all decks together.'] },
   { version: '4.79', items: ['Stats looks tidier: matching buttons and more even spacing.'] },
   { version: '4.78', items: ['Modern Stats fits more on screen with shorter summary cards and less space between widgets.'] },
   { version: '4.77', items: [

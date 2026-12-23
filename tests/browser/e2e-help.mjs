@@ -58,7 +58,7 @@ for (const [w, h] of [[375, 740], [1280, 800]]) {
   // the answers hold what the shortened screen lines used to say
   const ans = async id => (await p.textContent('#h-' + id)).replace(/\s+/g, ' ');
   ok(/Anyone with the link/.test(await ans('sheets')) && /column A|Column A/.test(await ans('sheets')) && /back/.test(await ans('sheets')), tag + 'sheets: Anyone with the link, column A front and B back');
-  ok(/Daily limits are shared/.test(await ans('subdecks')) && /Anki progress/.test(await ans('anki-import')) && /backups/.test(await ans('anki-import')) && /60 new cards/.test(await ans('exam-date')) && /Readiness today/.test(await ans('stats-terms')), tag + 'subdecks, anki-import, exam-date and stats-terms hold the sentences moved off the screens');
+  ok(/own daily limit set covers its subdecks/.test(await ans('subdecks')) && /Anki progress/.test(await ans('anki-import')) && /backups/.test(await ans('anki-import')) && /60 new cards/.test(await ans('exam-date')) && /Readiness today/.test(await ans('stats-terms')), tag + 'subdecks, anki-import, exam-date and stats-terms hold the sentences moved off the screens');
   // search: type a word, only matching answers stay, sections without a match hide, the empty state says so
   ok(await p.locator('#helpQ').getAttribute('aria-label') === 'Search help' && await p.locator('#helpQ').isVisible(), tag + 'Help has a labelled search box');
   await p.fill('#helpQ', 'streak');

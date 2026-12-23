@@ -33,16 +33,16 @@ test('the default is mixed, and anything unknown means mixed', () => {
   assert.equal(DEFAULT_SETTINGS.learnOrder, 'mixed');
 });
 
-test('mixed gives exactly the queue the app built before the setting existed', () => {
+test('mixed: reviews and learning cards by due time, then the new cards (due reviews come before new cards since v4.80)', () => {
   const w = world();
   const old = buildQueue(w.cards, w.states, 3, NOW, Infinity, null, undefined, null);        // no setting passed at all
   assert.deepEqual(ids(build('mixed').queue), ids(old.queue));
-  // reviews and learning cards by due time, new cards spread through them (checked against js/queue.js of v4.57)
-  assert.deepEqual(ids(old.queue), ['r1', 'r2', 'r3', 'n1', 'r4', 'L3', 'n2', 'L1', 'L2', 'n3']);
+  // reviews and learning cards by due time (unchanged since v4.57); the new cards used to be spread through them, now they follow
+  assert.deepEqual(ids(old.queue), ['r1', 'r2', 'r3', 'r4', 'L3', 'L1', 'L2', 'n1', 'n2', 'n3']);
 });
 
-test('before: learning cards first (by due time), then reviews with the new cards spread through them', () => {
-  assert.deepEqual(ids(build('before').queue), ['L3', 'L1', 'r1', 'r2', 'n1', 'r3', 'n2', 'r4', 'n3']);
+test('before: learning cards first (by due time), then the reviews, then the new cards', () => {
+  assert.deepEqual(ids(build('before').queue), ['L3', 'L1', 'r1', 'r2', 'r3', 'r4', 'n1', 'n2', 'n3']);
 });
 
 test('before: a learning card not yet due waits in the waiting list, and takeNext never returns it early', () => {
@@ -61,8 +61,8 @@ test('mixed and after keep a learning card inside the look-ahead in the queue, a
   for (const o of ['mixed', 'after']) { const b = build(o); assert.ok(ids(b.queue).includes('L2')); assert.deepEqual(b.waiting, []); }
 });
 
-test('after: reviews with the new cards spread through them, then the learning cards', () => {
-  assert.deepEqual(ids(build('after').queue), ['r1', 'r2', 'n1', 'r3', 'n2', 'r4', 'n3', 'L3', 'L1', 'L2']);
+test('after: the reviews, then the new cards, then the learning cards', () => {
+  assert.deepEqual(ids(build('after').queue), ['r1', 'r2', 'r3', 'r4', 'n1', 'n2', 'n3', 'L3', 'L1', 'L2']);
 });
 
 test('all three modes hold the same cards (queue and waiting together), and the same newAvailable', () => {
@@ -108,7 +108,7 @@ test('with no learning cards, all three modes agree', () => {
   const out = LEARN_ORDERS.map(o => ids(buildQueue(cards, states, 2, NOW, Infinity, null, undefined, null, o).queue));
   assert.deepEqual(out[0], out[1]);
   assert.deepEqual(out[1], out[2]);
-  assert.deepEqual(out[0], ['r1', 'r2', 'n1', 'r3', 'n2']);
+  assert.deepEqual(out[0], ['r1', 'r2', 'r3', 'n1', 'n2']);
 });
 
 test('with only learning cards, or nothing at all, nothing breaks', () => {

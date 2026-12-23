@@ -41,6 +41,7 @@ Smaller modules, such as the practice test, Suggest cards and Suggest tags, say 
 | `js/deck-picker.js` | A searchable deck tree in a sheet (Stats uses it; written to be reused) |
 | `js/exam-sheet.js` | Setting an exam date: the short "Add exam date" sheet, and the save shared with Edit deck |
 | `supabase/setup.sql`, `supabase/media.sql`, `supabase/limits.sql`, `docs/sync-setup.md` | Setting up a Supabase project for sync (tables, pictures, space limits, account deletion; email, captcha and keep-awake steps) |
+| `.github/workflows/tests.yml` | Runs the quick tests on every pull request and after every merge to `main` |
 | `.github/workflows/keep-supabase-awake.yml` | Daily ping so the free Supabase project doesn't pause |
 | `.github/workflows/backup.yml` | Nightly encrypted copy of the database (the free plan makes none) |
 | `.github/workflows/keep-workflows-enabled.yml` | Weekly job that stops GitHub from switching off the scheduled jobs after 60 days of no activity |
@@ -88,7 +89,7 @@ Phones keep the old copy of the app files until `CACHE` in `sw.js` changes. So o
 
 1. Bump `APP_VERSION` in `js/app.js` (for example `4.52` to `4.53`) and `CACHE` in `sw.js` (for example `study-sprint-v128` to `study-sprint-v129`), and add a "What's new" entry in `js/whats-new.js`.
 2. Run `node tests/update-sw-hash.mjs` to save the files' new fingerprint in `sw.js` (it covers `css/`, `js/`, `icons/`, `fonts/`, `index.html` and the manifest). `npm test` fails with a reminder until the `CACHE` bump and this step are both done.
-3. Before merging, run `npm test` and the full `node tests/browser/run.mjs` (see below).
+3. Before merging, run `npm test` and the browser tests that match the risk: the screens touched for a visual-only change, the full `node tests/browser/run.mjs` for sync, import, the database or the Own model, and the features touched for anything else (see below; the `release` skill has the details).
 
 Branches that are worked on side by side don't bump `sw.js`; do one bump when they are merged. Changes to files that aren't in `sw.js` (the README, for one) need no bump.
 
@@ -112,7 +113,7 @@ npm test
 import and export, sync (against a fake Supabase), subdecks and more. Each check prints PASS or FAIL.
 
 ```
-npm run test:browser            # all of them (a few minutes)
+npm run test:browser            # all of them (about 40 minutes)
 npm run test:browser review     # only the ones with "review" in the name
 ```
 

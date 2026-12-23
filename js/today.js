@@ -9,10 +9,10 @@
 import * as db from './db.js';
 import { deckSchedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
-import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday } from './study-data.js';
+import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday, withSubdecks, liftReviewLimit } from './study-data.js';
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
-import { buildQueue, cleanLearnOrder, extraNewToday, NEW } from './queue.js';
+import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
 import { dueForecast } from './stats-calc.js';
@@ -99,6 +99,9 @@ export async function renderToday(el) {
   const draw = () => {
     const ids = chosen.length ? chosen : allIds;
     const c = countFor(data, ids);
+    // Reviews held back by a daily review limit (only worked out when some limit exists): "N reviews left over your limit" + Review N more.
+    const over = data.reviewLeft.byDeck.size ? c.heldByLimit : 0;
+    const overHTML = over > 0 ? `<p class="over-limit"><span><b>${over.toLocaleString('en')}</b> ${over === 1 ? 'review' : 'reviews'} left over your limit</span> <button class="btn ghost small" type="button" id="moreRevBtn">Review ${over.toLocaleString('en')} more</button></p>` : '';
     drawSidebar({ data, streak, chosen });          // the sidebar shows the same count as Start, from the data loaded here
     const tr = todayRing(data, chosen, c);                 // the same decks as the cards still to go
     const resume = live.resume && live.resume.day === dayStart() && live.resume.version === db.scheduleVersion() ? live.resume : null;
@@ -161,7 +164,7 @@ export async function renderToday(el) {
       return `
       ${resumeHTML}
       <div class="mt-grid">
-        <section class="today-hero mt-hero" aria-label="Today's work">${hero}</section>
+        <section class="today-hero mt-hero" aria-label="Today's work">${hero}${overHTML}</section>
         ${progress}
         <div class="mt-main">
           ${rescueHTML()}
@@ -201,6 +204,7 @@ export async function renderToday(el) {
           : `<div class="th-done">
               <p>Nothing is due right now. ${[nextDueText(data, c.cards), data.hiddenCount ? `${data.hiddenCount.toLocaleString('en')} hidden` : ''].filter(Boolean).join(' · ')}</p>
               <button class="btn ghost th-extra" type="button" id="customLink">Extra study</button></div>`}
+        ${overHTML}
       </section>
       ${rescueHTML()}
       <div id="whatsNewSlot"></div>
@@ -267,28 +271,39 @@ export async function renderToday(el) {
     const inside = subtreeIds(data.decks, deck.id);
     const unstarted = data.cards.filter(c => inside.has(c.deckId) && !(data.statesById.get(c.id)?.state > NEW)).length;
     const n = newPerDayToFinish(unstarted, info.daysLeft);
-    // What a day allows: the lowest of the limits that apply, each raised by today's Custom study extra.
+    // What a day allows: the lowest of the limits that apply (each deck's own, else the Preset), each raised by that deck's Custom study extra.
     // Limits other than the deck's own are listed in `others`; the deck's own limit is the one the button sets.
-    const own = d => (Number.isFinite(d.newPerDay) ? d.newPerDay + data.extra : Infinity);
+    const own = d => deckNewLimit(d, data.settings) + extraFor(data.extra, d.id);
     const left = new Map();                                 // deck id → unstarted cards sitting directly in it
     for (const c of data.cards) if (!(data.statesById.get(c.id)?.state > NEW)) left.set(c.deckId, (left.get(c.deckId) || 0) + 1);
     // How many new cards a day a deck and its subdecks can start: its own limit, or what its cards and subdecks allow.
-    const startable = (d, ownToo = true) =>
-      Math.min(ownToo ? own(d) : Infinity, (left.get(d.id) || 0) + data.decks.filter(k => k.parentId === d.id).reduce((t, k) => t + startable(k), 0));
-    const others = [
-      { limit: data.settings.newPerDay + data.extra, text: `Settings limit too low (needs ${n})` },
-      ...ancestors(data.decks, deck.id).slice(1).filter(d => Number.isFinite(d.newPerDay))
-        .map(d => ({ limit: own(d), text: `${d.name}'s limit: ${own(d)} a day` })),
-      { limit: startable(deck, false), text: 'A subdeck\'s limit holds it back' }
-    ];
-    const lowest = others.reduce((a, b) => (b.limit < a.limit ? b : a));
-    return { unstarted, n, now: Math.min(own(deck), lowest.limit), blocked: lowest.limit < n ? lowest.text : '' };
+    // (A parent only caps what is inside it when it has a limit of its own set; on the Preset it caps just its own cards.)
+    const explicit = d => Number.isFinite(d.newPerDay);
+    const startable = (d, ownToo = true) => {
+      const direct = left.get(d.id) || 0, kids = data.decks.filter(k => k.parentId === d.id).reduce((t, k) => t + startable(k), 0);
+      if (!ownToo) return direct + kids;
+      return explicit(d) ? Math.min(own(d), direct + kids) : Math.min(own(d), direct) + kids;
+    };
+    // Parents with a limit of their own that is below what this deck needs: the sheet explains it and offers to raise them.
+    // `need` is what a parent must allow for this deck to really get n: n plus what the rest of the parent's family can start.
+    const anc = ancestors(data.decks, deck.id), path = new Set(anc.map(a => a.id));   // this deck first, then its parent, up to the top
+    const parents = anc.slice(1).map((d, i) => ({ d, i })).filter(({ d }) => explicit(d)).map(({ d, i }) => {
+      // what the rest of the parent's family can start: for every deck from this deck's parent up to the parent, its own cards
+      // (up to its limit) and each direct subdeck that is not on the way down to this deck
+      let others = 0;
+      for (const a of anc.slice(1, i + 2)) others += Math.min(own(a), left.get(a.id) || 0) + data.decks.filter(k => k.parentId === a.id && !path.has(k.id)).reduce((t, k) => t + startable(k), 0);
+      return { deck: d, limit: own(d), need: n + others };
+    });
+    const sub = { limit: startable(deck, false), text: 'A subdeck\'s limit holds it back' };
+    const lowestParent = parents.reduce((a, b) => (b.limit < a.limit ? b : a), { limit: Infinity });
+    const lowest = lowestParent.limit < sub.limit ? lowestParent : sub;
+    return { unstarted, n, now: Math.min(own(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < p.need) };
   };
   const newPlanHTML = (deck, info, mock = '') => {
-    const { unstarted, n, now, blocked } = newPlan(deck, info);
+    const { unstarted, n, now, blocked, parents } = newPlan(deck, info);
     const inside = subtreeIds(data.decks, deck.id);
     const total = data.cards.filter(c => inside.has(c.deckId)).length, started = total - unstarted;
-    const ok = !!unstarted && info.daysLeft >= 1 && now >= n;
+    const ok = !!unstarted && info.daysLeft >= 1 && now >= n && !parents.length;
     const by = new Date(info.start).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     // A button only when setting this deck's limit is enough; otherwise say which limit holds it back.
     const plan = !unstarted || info.daysLeft < 1 ? '' : `<p class="exam-new" data-newplan="${esc(deck.id)}">
@@ -304,16 +319,31 @@ export async function renderToday(el) {
     const deck = data.decks.find(d => d.id === deckId);
     const info = examInfo(deck);
     if (!deck || !info) return;
-    const { n } = newPlan(deck, info);
+    const { n, parents } = newPlan(deck, info);
+    // A parent deck with its own limit below ${n} would still cut this deck short: say so, and offer to raise it too.
+    const top = parents.reduce((a, b) => (b.limit < a.limit ? b : a), parents[0] || null);
+    // The deck's own limit may already be enough: then only the parents need raising and there is nothing else to set.
+    const deckOk = Number.isFinite(deck.newPerDay) && deck.newPerDay + extraFor(data.extra, deck.id) >= n;
+    // Every parent that would cut this deck short is raised to what it needs (today's extra is not part of the saved number).
+    const raised = new Map(parents.map(p => [p.deck.id, Math.max(p.deck.newPerDay, p.need - extraFor(data.extra, p.deck.id))]));
     openSheet(`
       <h2 id="sheetTitle">Set ${n} new cards a day?</h2>
-      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the overall limit of ' + data.settings.newPerDay}. You can change it any time in Edit deck.</p>
+      ${top ? `<p class="rs-warn" role="status"><b>${esc(top.deck.name)}</b> allows ${top.limit} a day, so ${esc(deck.name)} would still get fewer than ${n}.</p>` : ''}
+      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="snNo">Cancel</button>
-        <button class="btn primary" type="button" id="snYes">Set ${n} a day</button>
+        ${top ? `<button class="btn ${deckOk ? 'primary' : 'ghost'}" type="button" id="snRaise">Raise ${esc(top.deck.name)} to ${raised.get(top.deck.id)}</button>` : ''}
+        ${top && deckOk ? '' : `<button class="btn primary" type="button" id="snYes">Set ${n} a day</button>`}
       </div>`);
     $('snNo').addEventListener('click', closeSheet);
-    $('snYes').addEventListener('click', async () => {
+    $('snRaise')?.addEventListener('click', async () => {
+      for (const p of parents) await db.saveDeck({ ...p.deck, newPerDay: raised.get(p.deck.id) });
+      if (!deckOk) await db.saveDeck({ ...deck, newPerDay: n });
+      closeSheet();
+      toast(`${top.deck.name}: ${raised.get(top.deck.id)} new cards a day${deckOk ? '' : `, ${deck.name}: ${n}`}`);
+      renderToday(el);
+    });
+    $('snYes')?.addEventListener('click', async () => {
       await db.saveDeck({ ...deck, newPerDay: n });
       closeSheet();
       toast(`${deck.name}: ${n} new cards a day`);
@@ -340,6 +370,7 @@ export async function renderToday(el) {
         ${deck.course ? `<span class="deck-code">${esc(deck.course)}</span>` : ''}
         <span class="td-name">${esc(deck.name)}</span>
         <span class="td-counts"><span class="due${c.due ? "" : " zero"}"><b>${c.due}</b> due</span> <span><b>${c.fresh}</b> new</span>
+          ${data.reviewLeft.byDeck.size && c.heldByLimit > 0 ? `<span class="over-limit"><b>${c.heldByLimit}</b> over limit</span>` : ''}
           ${info ? `<span class="${badgeClass(info)}">${esc(countdown(info))}</span>` : ''}</span>
       </span>
       <span class="td-go">${c.total ? icon('play') : icon('check')}</span>`;
@@ -361,7 +392,7 @@ export async function renderToday(el) {
     if (!size) return `<div class="mt-row tdeck empty" style="--deck:${esc(deck.color)}">${name}
       <span class="mt-act"><a class="btn ghost small" href="#/import/${esc(deck.id)}" aria-label="Add cards to ${esc(deck.name)}">${icon('plus')} Add cards</a></span></div>`;
     return `<div class="mt-row tdeck${c.total ? '' : ' done'}" style="--deck:${esc(deck.color)}">${name}
-      <span class="md-cell">${chip('due', c.due)}</span><span class="md-cell">${chip('new', c.fresh)}</span>
+      <span class="md-cell">${data.reviewLeft.byDeck.size && c.heldByLimit > 0 ? `<span class="md-due">${chip('due', c.due)}<span class="md-over" role="img" aria-label="${c.heldByLimit} more over the review limit" title="${c.heldByLimit} over the limit">+${c.heldByLimit}</span></span>` : chip('due', c.due)}</span><span class="md-cell">${chip('new', c.fresh)}</span>
       <span class="md-cell md-mast" role="img" aria-label="${esc(deck.name)}: ${seen} of ${size} cards seen" title="${seen} of ${size} cards seen">
         <span class="md-bar"><i style="width:${width}%"></i></span><b>${esc(percent)}%</b>
       </span>
@@ -428,6 +459,8 @@ export async function renderToday(el) {
       $('rbPre').textContent = `~${Math.ceil(rescue.offer.backlog / rescueDays)} overdue + ${rescue.offer.typical} usual a day`;
     }));
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
+    // "Review N more": lift the review limit of the decks being studied for the rest of today.
+    $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : allIds); renderToday(el); });
     $('optBtn')?.addEventListener('click', () => openOptions());
     $('studyOptsBtn')?.addEventListener('click', () => openOptions());
     // The streak opens "Your streak": the freeze, the last 7 days and planned days off (loaded when first needed).
@@ -700,10 +733,13 @@ export async function renderToday(el) {
     $('csPlus').addEventListener('click', () => setExtra(extra + 5));
     $('csNewBtn').addEventListener('click', async () => {
       setExtra($('csNew').value);
-      const n = extraNewToday(data.settings.extraNew) + extra;       // adds to any extras from earlier today
-      await db.setSetting('extraNew', { day: dayStart(), n });
+      // Each deck being studied (and the decks inside it) gets `extra` more today, on top of any added earlier today. A parent that
+      // has a new-card limit of its own also gets it, or it would still cap the subdecks.
+      const picked = chosen.length ? chosen : allIds, ids = withSubdecks(data, picked);
+      for (const id of picked) for (const a of ancestors(data.decks, id)) if (Number.isFinite(a.newPerDay)) ids.add(a.id);
+      await db.setSetting('extraNew', addExtraNew(data.settings.extraNew, [...ids], extra));
       closeSheet();
-      toast(`${plural(extra, 'extra new card')} for today`);
+      toast(`+${extra} new ${extra === 1 ? 'card' : 'cards'} for each deck today`);
       renderToday(el);
     });
     // A sheet of its own, loaded when first needed.
