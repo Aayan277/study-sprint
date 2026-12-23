@@ -81,7 +81,8 @@ for (let i = 0; i < 8; i++) {
   await page.keyboard.press('Space'); await page.waitForSelector('.rate');
   const labels = await page.$$eval('.rate', bs => bs.map(b => b.querySelector('b').textContent + ' ' + b.querySelector('span').textContent));
   seen.push({ front: front.trim(), labels });
-  const rating = ['3', '3', '4', '2', '3', '3', '3', '3'][i];
+  // (reviews come before new cards, so the Hard answer goes to the fifth card, not the fourth)
+  const rating = ['3', '3', '4', '3', '2', '3', '3', '3'][i];
   await page.keyboard.press(rating);
   await page.waitForFunction(f => !document.querySelector('.flash-front') || document.querySelector('.flash-front').textContent !== f, front);
 }

@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rescueState, rescueClearAt, clearDismissals, RESCUE_DISMISS, countFor, deckCounts, hasReviewLimit, todayRing, typicalCardMs, DEFAULT_CARD_MS, scopeKey, minutesText, sessionMs } from '../js/study-data.js';
+import { rescueState, rescueClearAt, clearDismissals, RESCUE_DISMISS, countFor, deckCounts, todayRing, typicalCardMs, DEFAULT_CARD_MS, scopeKey, minutesText, sessionMs } from '../js/study-data.js';
 import { buildQueue, splitCards, newLimits, reviewLimits } from '../js/queue.js';
 import { chainMap } from '../js/deck-tree.js';
 import { dayStart } from '../js/days.js';
@@ -167,7 +167,7 @@ const world = ({ reviewPerDay = Infinity, suspended = [], cloze = false, examCap
   const ch = chainMap(ds), dOf = new Map(cs.map(c => [c.id, c.deckId]));
   const d = { decks: ds, cards: visible, statesById: st, deckOf: dOf, logs: [], answered: new Map(), chains: ch, rescue: null,
     newLeft: newLimits({ perDay: 20, decks: ds, logs: [], deckOf: dOf, chains: ch }),
-    reviewLeft: reviewLimits({ perDay: reviewPerDay, decks: ds, logs: [], deckOf: dOf, chains: ch }),
+    reviewLeft: reviewLimits({ perDay: Infinity, decks: Number.isFinite(reviewPerDay) ? ds.map(d => ({ ...d, reviewPerDay })) : ds, logs: [], deckOf: dOf, chains: ch }),    // (a limit of their own on every deck: a parent only covers its subdecks then)
     exam: { caps: new Map(), gain: new Map() } };
   if (examCap) st.set('a0', { ...st.get('a0'), due: now + 30 * DAY });
   if (examCap) d.exam = { caps: new Map([['a0', now - DAY]]), gain: new Map() };
@@ -185,10 +185,10 @@ test('deckCounts without limits: a parent is its own cards plus its subdecks, an
 });
 
 test('deckCounts: a daily review limit holds cards back and says how many', () => {
-  const d = world({ reviewPerDay: 6 });
+  const d = world({ reviewPerDay: 6 });          // 6 reviews a day for every deck: P's family stops at 6 of 9, Q has only 5
   const all = deckCounts(d, ['P', 'Q']);
-  assert.equal(all.due, 6);
-  assert.equal(all.heldByLimit, 8);
+  assert.equal(all.due, 11);
+  assert.equal(all.heldByLimit, 3);
   assert.equal(all.heldBySiblings, 0);
   assert.equal(all.scheduled, 14);
   // the parent alone gets the first 6 of its 9 (most overdue first); the rest wait
@@ -234,12 +234,6 @@ test('deckCounts: heldByRescue is 0 without a plan; with one it is what the plan
 test('deckCounts: the no-limit queue is worked out once however often the held numbers are read', () => {
   const c = deckCounts(world({ reviewPerDay: 6 }), ['P']);
   assert.deepEqual([c.heldByLimit, c.heldBySiblings, c.heldByLimit], [3, 0, 3]);
-});
-
-test('hasReviewLimit looks at review limits only (newPerDay is always set)', () => {
-  assert.equal(hasReviewLimit({ settings: { reviewLimit: Infinity, newPerDay: 20 }, decks: [{ newPerDay: 5 }] }), false);
-  assert.equal(hasReviewLimit({ settings: { reviewLimit: 100 }, decks: [] }), true);
-  assert.equal(hasReviewLimit({ settings: {}, decks: [{ reviewPerDay: 10 }] }), true);
 });
 
 // ---------- rescueState: what Today shows for "back from a break" ----------
@@ -292,11 +286,6 @@ test('rescue auto-clear race: a stale device clearing a finished plan never beat
   assert.equal(decide(rowFromSetting('rescue', null, 9_000), newer.at), 'put');
   // And a device still holding the old plan does take the clear from a newer one.
   assert.equal(decide(rowFromSetting('rescue', null, 7_000), old.at), 'put');
-});
-
-test('hasReviewLimit: a running catch-up plan counts (each deck row can show up to its allow)', () => {
-  assert.equal(hasReviewLimit({ settings: { reviewLimit: Infinity }, decks: [], rescue: null }), false);
-  assert.equal(hasReviewLimit({ settings: { reviewLimit: Infinity }, decks: [], rescue: { allow: 5 } }), true);
 });
 
 test('deckCounts: heldNewByRescue is the new cards the plan\'s pause holds back (0 when it does not pause)', () => {

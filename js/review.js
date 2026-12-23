@@ -27,7 +27,7 @@ import { mountScratch } from './scratchpad.js';
 import { deckSchedulerOptions, personalW20, usesFsrs7 } from './sched-settings.js';
 import { loadByDay } from './balance.js';
 import { examOptions, examSchedule, examIsClose } from './exam.js';
-import { loadAll, countFor, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy } from './study-data.js';
+import { loadAll, countFor, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy, liftReviewLimit } from './study-data.js';
 import { isHidden, isNewLeechCounted, markLeech, buryUntil } from './browse-logic.js';
 import { openCardPanel } from './browse.js';
 import { deckPath, effectiveDeck } from './deck-tree.js';
@@ -1083,6 +1083,8 @@ async function finish(el) {
   const todayIds = data.settings.reviewDecks.filter(id => allIds.includes(id));
   const elseIds = rest.total ? [] : (todayIds.length ? todayIds : allIds).filter(id => !inScope.has(id));
   const elsewhere = elseIds.length ? countFor(data, elseIds) : null;
+  // Reviews a daily review limit left for tomorrow (only worked out when some limit exists): "Review N more" lifts the limit for today.
+  const over = data.reviewLeft.byDeck.size ? rest.heldByLimit : 0;
   const goOn = R.sprintStop === 'waiting' ? null : rest.total ? { word: 'Keep going', total: rest.total, ids: chosen } : elsewhere?.total ? { word: 'Continue', total: elsewhere.total, ids: elseIds } : null;
   // Reviews due by the end of tomorrow (already studied, not suspended or buried), in the same decks.
   const tomorrowEnd = dayEnd(Date.now(), 1);
@@ -1138,8 +1140,10 @@ async function finish(el) {
           <div><div class="v">${dueTomorrow}</div><div class="l">Due tomorrow</div></div>
           <div><div class="v">${reviewed}</div><div class="l">${reviewed === 1 ? 'Answer' : 'Answers'}</div></div>
         </div>
+        ${over > 0 ? `<p class="over-limit"><span><b>${over}</b> ${over === 1 ? 'review' : 'reviews'} left over your limit</span></p>` : ''}
         <div class="res-actions">
-          ${goOn ? `<button class="btn primary" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>` : ''}
+          ${over > 0 ? `<button class="btn primary" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
+          ${goOn ? `<button class="btn ${over > 0 ? 'ghost' : 'primary'}" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>` : ''}
           ${hard.length ? `<button class="btn ${goOn ? 'ghost' : 'primary'}" type="button" id="retryBtn">Retry difficult cards · ${hard.length}</button>` : ''}
           ${goOn || hard.length ? '' : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
           <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a></p>
@@ -1158,9 +1162,11 @@ async function finish(el) {
       <div><div class="v">${dueTomorrow}</div><div class="l">Due tomorrow</div></div>
     </div>
     ${reviewed > cardsDone ? `<p class="note">${plural(reviewed, 'answer')} on ${plural(cardsDone, 'card')}.</p>` : ''}
+    ${over > 0 ? `<p class="over-limit"><span><b>${over}</b> ${over === 1 ? 'review' : 'reviews'} left over your limit</span></p>` : ''}
     <div class="res-actions">
+      ${over > 0 ? `<button class="btn primary" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
       ${goOn
-        ? `<button class="btn primary" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>
+        ? `<button class="btn ${over > 0 ? 'ghost' : 'primary'}" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>
            <button class="btn ghost" type="button" id="againBtn">Back to Today</button>`
         : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
     </div>
@@ -1171,6 +1177,14 @@ async function finish(el) {
     </section>`;
   $('againBtn').addEventListener('click', () => { R = null; publishLive(); navGo('#/today'); });
   $('finExit')?.addEventListener('click', () => { R = null; publishLive(); navGo('#/today'); });
+  $('moreRevBtn')?.addEventListener('click', async () => {
+    await liftReviewLimit(data, chosen.length ? chosen : allIds);
+    R = null; publishLive();
+    const { startStudy } = await import('./today.js');
+    const before = location.hash;
+    await startStudy({ deckIds: chosen });
+    if (location.hash === before && el.isConnected) renderReview(el, chosen.length === 1 ? chosen[0] : undefined);
+  });
   $('keepBtn')?.addEventListener('click', async () => {
     R = null; publishLive();
     const { startStudy } = await import('./today.js');

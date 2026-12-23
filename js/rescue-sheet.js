@@ -7,17 +7,40 @@
 import * as db from './db.js';
 import { dayStart } from './days.js';
 import { helpLink } from './help.js';
-import { rescueBacklog } from './queue.js';
+import { rescueBacklog, treeCapacity, REVIEW } from './queue.js';
+import { subtreeIds } from './deck-tree.js';
 import { dismissRescueToday } from './study-data.js';
 import { openSheet, closeSheet, esc, plural, toast, $ } from './ui.js';
 
-// The warning text for a review limit that is lower than the plan needs ('' when it is fine).
-//   quota  overdue cards a day the plan asks for       usual  your usual reviews a day
-export function limitWarning(reviewLimit, quota, usual) {
-  if (!Number.isFinite(reviewLimit)) return '';
-  const need = Math.ceil(quota + usual);
-  if (reviewLimit >= need) return '';
-  return `Your limit of ${plural(reviewLimit, 'review')} a day is lower than the ${need} this plan needs, so it will take longer. Raise "Reviews per day" in Settings, or clear it.`;
+// The warning text when review limits are lower than the plan needs ('' when it is fine, or when nothing binds).
+// Each top-level deck (with the decks inside it) is checked on its own: it gets its share of the plan's overdue cards a day
+// (its share of the backlog) on top of its share of your usual reviews, and that must fit what its limits allow (treeCapacity).
+//   trees  [{ name, cap, by, backlog }] from reviewTrees   quota  overdue cards a day the plan asks for   usual  your usual reviews a day
+export function limitWarning(trees, quota, usual) {
+  const all = trees.reduce((n, t) => n + t.backlog, 0);
+  if (!all) return '';
+  for (const t of trees) {
+    if (!Number.isFinite(t.cap) || !t.backlog) continue;
+    const need = Math.ceil((quota + usual) * t.backlog / all);
+    // Name a deck only when its own number is the cap; otherwise the limits of the whole tree add up to it.
+    if (t.cap < need) return (t.by && t.by.reviewPerDay === t.cap
+      ? `The review limit for ${t.by.name} (${plural(t.cap, 'review')} a day)`
+      : `The review limits in ${t.name} allow ${plural(t.cap, 'review')} a day`) + ` ${t.by && t.by.reviewPerDay === t.cap ? 'is' : 'in all, which is'} lower than the ${need} this plan needs there, so it will take longer. Raise ${t.by && t.by.reviewPerDay === t.cap ? 'it' : 'them'} in Edit deck or "Reviews per day" in Settings.`;
+  }
+  return '';
+}
+// The trees for limitWarning: each top-level deck, what its review limits allow in a day, and how many overdue cards (before `cutoff`) it holds.
+export function reviewTrees(data, cutoff) {
+  const direct = new Map();                      // deck id → overdue cards sitting directly in it
+  for (const c of data.cards) {
+    const st = data.statesById.get(c.id);
+    if (st && st.state === REVIEW && st.due < cutoff && !data.exempt?.has(c.deckId)) direct.set(c.deckId, (direct.get(c.deckId) || 0) + 1);
+  }
+  return data.decks.filter(d => !d.parentId).map(d => {
+    const ids = subtreeIds(data.decks, d.id);
+    const { cap, by } = treeCapacity(data.decks, d.id, 'reviewPerDay', data.settings, id => direct.has(id));
+    return { name: d.name, cap, by, backlog: [...ids].reduce((n, id) => n + (direct.get(id) || 0), 0) };
+  });
 }
 
 // The plan a new "Start" saves. The backlog is counted again now: Today may have been open past the new day's start,
@@ -35,7 +58,7 @@ export function openRescueSheet({ data, state, offer = null, onChange = () => {}
   const days = offer ? offer.n : running.days;
   let pauseNew = running ? running.pauseNew !== false : true;
   const quota = offer ? Math.ceil(state.backlog / days) : Math.ceil((data.rescue?.remaining ?? 0) / Math.max(1, days - (data.rescue?.k ?? 1) + 1));
-  const warn = limitWarning(data.settings.reviewLimit, quota, state.typical);
+  const warn = limitWarning(reviewTrees(data, offer ? dayStart() : running.start), quota, state.typical);
   openSheet(`
     <h2 id="sheetTitle">${offer ? 'Catch up over ' + days + ' days' : 'Catch-up plan'}</h2>
     ${offer

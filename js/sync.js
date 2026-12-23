@@ -22,8 +22,9 @@ import { planMedia, explainRefusal, fetchUsage } from './sync-quota.js';
 import { fullMessage, splitOversized, capTimes, rowLabel, rowBytes, bigRowsNote, dataFullMessage, SERVER_FULL_MESSAGE } from './quota.js';
 import { pushSafely, nextBackoff, activeBackoff, deletedThroughAfter } from './sync-push.js';
 import { SYNCED_SETTINGS } from './sync-data.js';
+import { newPreset, reviewPreset, treeCapacity } from './queue.js';
 import { storedType } from './audio-type.js';
-import { planPrefetch, wantedMedia, canTry, failedAgain, PREFETCH_BYTES, NEW_AHEAD } from './lazy-media.js';
+import { planPrefetch, wantedMedia, canTry, failedAgain, PREFETCH_BYTES } from './lazy-media.js';
 import { rowFromRecord, rowFromTombstone, rowFromSetting, pullStart, startPull, pullPages, newestOnly, chunks, parseAuthLink, uploadMediaFiles, runPool, getPageSafely, withSyncLock, SKIPPED, trimForPush, overLimitDayFlags, isSoundRow, isWholeStorageError, SOUNDS_BLOCKED_NOTE, PICTURES_BLOCKED_NOTE } from './sync-merge.js';
 
 const AFTER_CHANGE = 4000;            // wait this long after a change, so a burst of changes goes in one sync
@@ -91,7 +92,9 @@ export async function deviceVerdict(userId) {
     return mine.decks || mine.cards || logged ? { kind: 'local', ...mine } : { kind: 'ok' };
   }
   const plain = v => (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length ? undefined : v);
-  const customised = SYNCED_SETTINGS.some(k => JSON.stringify(plain(s[k])) !== JSON.stringify(plain(db.DEFAULT_SETTINGS[k])))
+  // (the two daily-limit presets are compared as what they mean, so a stored null and the default are the same)
+  const meant = (k, o) => (k === 'newPerDay' ? newPreset(o) : k === 'reviewLimit' ? reviewPreset(o) : plain(o[k]));
+  const customised = SYNCED_SETTINGS.some(k => JSON.stringify(meant(k, s)) !== JSON.stringify(meant(k, db.DEFAULT_SETTINGS)))
     || Object.keys(s).some(k => k.startsWith('gloss:') && s[k] != null);
   if (!mine.decks && !mine.cards && !logs.length && !customised) return { kind: 'ok' };
   return { kind: 'other', ...mine, pending: await pendingChanges().catch(() => 0) };
@@ -474,7 +477,7 @@ async function run() {
 // ---------- pictures and sounds ----------
 // Both are files in the same bucket. Pictures go first, so a problem with sounds can never hold them up.
 // Returns a note to show under Settings → Sync (or null); a problem with the whole storage setup is thrown.
-const MAX_NEW_AHEAD = 50;
+const MAX_NEW_AHEAD = 200;
 const checkedOnServer = new Set();      // kept-back files already asked about (sync-quota.js alreadyOnServer); starts empty each time the app opens
 async function syncMedia(auth, person, savedBackoff) {
   const token = auth.access_token, uid = auth.user.id;
@@ -527,10 +530,14 @@ async function syncMedia(auth, person, savedBackoff) {
   const cards = await db.getAll('cards');
   const settings = await db.getSettings();
   const keepAll = !!settings.keepAllMedia;
+  const statesById = new Map(keepAll ? [] : (await db.getAll('cardStates')).map(s => [s.cardId, s]));      // (not needed when everything is fetched)
+  // How many new cards a day the decks allow together (treeCapacity: only decks that still hold unseen cards count). 0 is 0: nothing to look ahead at.
+  const decks = await db.getDecks(), unseenIn = new Set(cards.filter(c => !(statesById.get(c.id)?.state > 0)).map(c => c.deckId));
+  const newCardsADay = decks.filter(d => !d.parentId).reduce((n, d) => n + treeCapacity(decks, d.id, 'newPerDay', settings, id => unseenIn.has(id)).cap, 0);
   const plan = planPrefetch({
     cards, have, keepAll, now: Date.now(),
-    newAhead: Math.min(MAX_NEW_AHEAD, Number.isFinite(settings.newPerDay) ? settings.newPerDay : NEW_AHEAD),      // as many new cards as a day's limit
-    statesById: keepAll ? undefined : new Map((await db.getAll('cardStates')).map(s => [s.cardId, s])),
+    newAhead: Math.min(MAX_NEW_AHEAD, newCardsADay),      // as many new cards as a day allows: the decks' new-card limits added up
+    statesById: keepAll ? undefined : statesById,
     skip: id => !canTry(failedFetches.get(id), Date.now(), 'prefetch')
   });
   let spent = 0;

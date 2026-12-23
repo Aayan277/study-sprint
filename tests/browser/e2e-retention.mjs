@@ -175,11 +175,13 @@ for (const [w, h, ui, mode] of LOOKS) {
   ok(!(await p.isVisible('#sheet')), `${tag}: the sheet closes`);
 
   // a review limit: the suggestion fits it and says so
-  await p.evaluate(async () => { await (await import('./js/db.js')).setSetting('reviewLimit', 12); });
+  await p.evaluate(async () => { await (await import('./js/db.js')).setSetting('reviewLimit', 3); });
   await sheetSettled(p); await p.reload(); await p.waitForSelector('#advanced');
   await p.click('#retHelp'); await p.waitForSelector('#sheet[open] svg.rc-svg', { timeout: 15000 });
   const limText = await p.textContent('#sheet');
-  ok(/your limit of 12/.test(limText), `${tag}: with a review limit the suggestion mentions it (${(limText.match(/[^.]*limit of 12[^.]*\./) || [''])[0].trim().slice(0, 90)})`);
+  // (v4.80: the limit is per deck, so for all decks it is what the top-level decks' limits allow together: 3 each)
+  const topDecks = await p.evaluate(async () => (await (await import('./js/db.js')).getDecks()).filter(d => !d.parentId && !Number.isFinite(d.reviewPerDay)).length);
+  ok(new RegExp(`your limit of ${3 * topDecks}\\b`).test(limText), `${tag}: with a review limit the suggestion mentions it (${(limText.match(/[^.]*limit of \d+[^.]*\./) || [''])[0].trim().slice(0, 90)})`);
   await p.click('#rcClose');
   await p.evaluate(async () => { await (await import('./js/db.js')).setSetting('reviewLimit', null); });
 

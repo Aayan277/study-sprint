@@ -83,9 +83,10 @@ export function splitCards(cards, statesById, now = Date.now(), exam = null) {
 // With rescue.pauseNew, decks without an exam get no new cards while the plan runs.
 // learnOrder (cleanLearnOrder) is where the learning cards (kind 'learn') go, after the limits have been applied (learning
 // cards are never held back, so the limits count the same in all three):
-//   'mixed'   by due time among the reviews, new cards spread through all of them (the default, as before)
-//   'before'  learning cards that are due first (by due time; not yet due ones wait in `waiting`), then the reviews with the new cards spread through them
-//   'after'   the reviews with the new cards spread through them, then the learning cards
+//   'mixed'   the reviews and learning cards by due time (the default), then the new cards
+//   'before'  learning cards that are due first (by due time; not yet due ones wait in `waiting`), then the reviews, then the new cards
+//   'after'   the reviews, then the new cards, then the learning cards
+// Due reviews always come before new cards are introduced (v4.80).
 export function queueFrom(split, newLimit, reviewLimit = Infinity, answered = new Map(), rescue = null, learnOrder = LEARN_ORDER_DEFAULT, now = Date.now()) {
   let { reviews, waiting, fresh } = withoutSiblings(split, answered);
   const newAvailable = fresh.length;
@@ -100,13 +101,14 @@ export function queueFrom(split, newLimit, reviewLimit = Infinity, answered = ne
   const news = pickNew(fresh, newLimit).map(card => ({ card, kind: 'new' }));
   const capped = capReviews(reviews, reviewLimit);
   const order = cleanLearnOrder(learnOrder);
-  if (order === 'mixed') return { queue: interleave(capped, news), waiting, newAvailable };
+  // Due reviews come before new cards are introduced (v4.80): new cards follow the reviews and learning cards of the session.
+  if (order === 'mixed') return { queue: [...capped, ...news], waiting, newAvailable };
   const learn = capped.filter(x => x.kind === 'learn'), rest = capped.filter(x => x.kind !== 'learn');
   if (order === 'before') {       // a learning card still inside the look-ahead waits for its time, as in 'mixed'
     waiting = [...waiting, ...learn.filter(x => x.due > now)].sort((a, b) => a.due - b.due);
-    return { queue: [...learn.filter(x => x.due <= now), ...interleave(rest, news)], waiting, newAvailable };
+    return { queue: [...learn.filter(x => x.due <= now), ...rest, ...news], waiting, newAvailable };
   }
-  const queue = [...interleave(rest, news), ...learn];
+  const queue = [...rest, ...news, ...learn];
   return { queue, waiting, newAvailable };
 }
 
@@ -219,22 +221,57 @@ function capReviews(items, limit) {
   });
 }
 
-// How many reviews are still allowed today, overall and for each deck with its own limit. Like newLimits:
-//   perDay  the overall limit (null = no limit)       decks  each deck's optional reviewPerDay
+// The daily limits every deck starts from (Settings → "Preset"). A deck's own number ("This deck") replaces them.
+// settings.newPerDay is the new-card preset; settings.reviewLimit (kept from the old "reviews per day" box, so a number
+// someone already set carries over) is the review preset. Nothing set = 20 new cards and no review limit.
+export const NEW_PRESET_DEFAULT = 20;
+export const newPreset = settings => (Number.isFinite(settings?.newPerDay) ? settings.newPerDay : NEW_PRESET_DEFAULT);
+// (no number = no review limit, as it has always been: Infinity)
+export const reviewPreset = settings => (Number.isFinite(settings?.reviewLimit) && settings.reviewLimit > 0 ? settings.reviewLimit : Infinity);
+// A deck's limit before Custom study extras: its own number, else the preset.
+export const deckNewLimit = (deck, settings) => (Number.isFinite(deck?.newPerDay) ? deck.newPerDay : newPreset(settings));
+export const deckReviewLimit = (deck, settings) => (Number.isFinite(deck?.reviewPerDay) ? deck.reviewPerDay : reviewPreset(settings));
+// The faint number in an empty review box, and what "This deck" starts with: about ten times the deck's new-card limit
+// (Anki's rule of thumb). A new limit of 0 would give 0, so it gives 200 (the usual 20 a day).
+export const recommendedReviews = newLimit => (Math.round(newLimit) > 0 ? Math.round(newLimit) * 10 : 200);
+
+// Which decks a card counts against. A deck always counts against its own limit. A parent counts too, but ONLY when the
+// parent has a limit of its own set ("This deck", `field` is a number): a parent on the Preset caps nobody but itself.
+//   chains  deck id → [it, its parent, …] from deck-tree.js chainMap() (without it, a deck stands alone)
+export function limitChains(decks, chains, field) {
+  const explicit = new Set(decks.filter(d => Number.isFinite(d[field])).map(d => d.id));
+  return new Map(decks.map(d => [d.id, (chains?.get(d.id) || [d.id]).filter((id, i) => i === 0 || explicit.has(id))]));
+}
+
+// How many reviews are still allowed today in each deck. There is no overall total: every deck has its own limit
+// (its reviewPerDay, else `perDay`, the preset; no number at all = no limit). A parent that has its own limit set also covers its
+// subdecks (limitChains); a parent on the preset does not.
+//   perDay  the review preset (settings: reviewPreset)      decks  each deck's optional reviewPerDay
+//   lifted  the decks whose limit is lifted for today ("Review N more"): a Map deck id → when, from liftedReviewTimes (a Set of ids
+//           counts as lifted since the start of the day). Reviews done in a lifted deck after the lift are not charged to its parents.
 // Reviews of graduated cards done today (in Review, or Play answers that counted) use up the limits.
-export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), chains }) {
+export function reviewLimits({ perDay, decks, logs, deckOf, now = Date.now(), chains: tree, lifted }) {
   const start = dayStart(now);
+  const chains = limitChains(decks, tree, 'reviewPerDay');   // (the counts of reviews done use these; the limits use `capChains`, below)
   const done = new Map();
-  let total = 0;
   for (const l of logs) {
     if (l.timestamp < start || l.state !== REVIEW || !(l.source === 'review' || (isPracticeSource(l.source) && l.applied))) continue;
-    total++;
     const d = deckOf.get(l.cardId);
-    if (d !== undefined) for (const a of chains?.get(d) || [d]) done.set(a, (done.get(a) || 0) + 1);
+    if (d === undefined) continue;
+    const at = lifted instanceof Map ? lifted.get(d) : lifted?.has(d) ? 0 : undefined;
+    // (done after the deck was lifted: it counts for the deck only, so the parent keeps what is left for its other decks;
+    //  reviews synced from another device after this device's lift time are left uncharged from the parent too, which is accepted)
+    for (const a of at !== undefined && l.timestamp >= at ? [d] : chains?.get(d) || [d]) done.set(a, (done.get(a) || 0) + 1);
   }
   const byDeck = new Map();
-  for (const d of decks) if (Number.isFinite(d.reviewPerDay)) byDeck.set(d.id, Math.max(0, d.reviewPerDay - (done.get(d.id) || 0)));
-  return { total: Number.isFinite(perDay) ? Math.max(0, perDay - total) : Infinity, byDeck, chains };
+  for (const d of decks) {
+    const limit = Number.isFinite(d.reviewPerDay) ? d.reviewPerDay : perDay;
+    if (Number.isFinite(limit) && !lifted?.has(d.id)) byDeck.set(d.id, Math.max(0, limit - (done.get(d.id) || 0)));
+  }
+  // A lifted deck ("Review N more"): its cards no longer count against any parent's limit either, but the parent keeps its
+  // limit for the decks that were not lifted (siblings and its own cards).
+  const capChains = !lifted?.size ? chains : new Map([...chains].map(([id, chain]) => [id, lifted.has(id) ? [id] : chain]));
+  return { total: Infinity, byDeck, chains: capChains };
 }
 
 // Today's new cards, in order, within the overall limit and each deck's own limit (if it has one).
@@ -268,26 +305,28 @@ function countUpChains(ids, deckOf, chains) {
   return counts;
 }
 
-// How many new cards are still allowed today, overall and for each deck with its own limit.
-//   perDay   the overall limit from Settings
+// How many new cards are still allowed today in each deck. There is no overall total: every deck has its own limit.
+//   perDay   the new-card preset from Settings (used by decks with no newPerDay of their own)
 //   decks    all decks; a deck's optional newPerDay is its own limit
 //   logs     today's answers
 //   deckOf   Map cardId → deckId
-//   extra    extra new cards added for today with Custom study (raises every limit)
-// Returns { total, byDeck: Map deckId → new cards left }.
-//   chains   optional (subdecks): deck id → [it, its parent, …] from deck-tree.js chainMap(). A subdeck's
-//            new cards count toward its parents' limits too.
-export function newLimits({ perDay, decks, logs, deckOf, extra = 0, now = Date.now(), chains }) {
+//   extra    extra new cards added for today with Custom study: extraNewToday() (a number is "all decks")
+// Returns { total: Infinity, byDeck: Map deckId → new cards left }.
+//   chains   optional (subdecks): deck id → [it, its parent, …] from deck-tree.js chainMap(). A subdeck's new cards count toward
+//            a parent's limit only when that parent has its own newPerDay set (limitChains); the result carries the narrowed chains.
+export function newLimits({ perDay, decks, logs, deckOf, extra = 0, now = Date.now(), chains: tree }) {
   const start = dayStart(now);
+  const chains = limitChains(decks, tree, 'newPerDay');
   // Play answers that were only logged (not applied) did not start a card, so they don't use up a new-card slot.
   logs = logs.filter(l => !isPracticeSource(l.source) || l.applied);
   const ids = new Set(logs.filter(l => l.timestamp >= start && l.state === NEW).map(l => l.cardId));   // new cards studied today
   const studied = countUpChains(ids, deckOf, chains);
   const byDeck = new Map();
   for (const d of decks) {
-    if (Number.isFinite(d.newPerDay)) byDeck.set(d.id, Math.max(0, d.newPerDay + extra - (studied.get(d.id) || 0)));
+    const limit = Number.isFinite(d.newPerDay) ? d.newPerDay : perDay;
+    if (Number.isFinite(limit)) byDeck.set(d.id, Math.max(0, limit + extraFor(extra, d.id) - (studied.get(d.id) || 0)));
   }
-  return { total: Math.max(0, perDay + extra - newStudiedToday(logs, now)), byDeck, chains };
+  return { total: Infinity, byDeck, chains };
 }
 
 // Play in a deck with an exam starts new cards, within the same limits as Review (see autograde.js).
@@ -310,8 +349,20 @@ export function giveBackNewFor(limit, deckId) {
   limit.total++;
 }
 
-// Custom study: extra new cards added for today, or 0 if they were added on an earlier day.
-export const extraNewToday = (extraNew, now = Date.now()) => (extraNew && extraNew.day === dayStart(now) ? extraNew.n : 0);
+// Custom study: extra new cards added for today, per deck: { all, byDeck: { deckId: n } }. Nothing if they were added on an
+// earlier day. An old { day, n } value (one number for every deck) is read as `all`.
+export function extraNewToday(extraNew, now = Date.now()) {
+  if (!extraNew || extraNew.day !== dayStart(now)) return { all: 0, byDeck: {} };
+  return { all: Number.isFinite(extraNew.n) ? extraNew.n : 0, byDeck: extraNew.byDeck && typeof extraNew.byDeck === 'object' ? extraNew.byDeck : {} };
+}
+// The extra for one deck. Also accepts a plain number (the same for every deck).
+export const extraFor = (extra, deckId) => (typeof extra === 'number' ? extra : (extra?.all || 0) + (extra?.byDeck?.[deckId] || 0));
+// Add `n` extra new cards today to each of these decks, on top of any added earlier today: the value to save as settings.extraNew.
+export function addExtraNew(extraNew, deckIds, n, now = Date.now()) {
+  const cur = extraNewToday(extraNew, now), byDeck = { ...cur.byDeck };
+  for (const id of deckIds) byDeck[id] = (byDeck[id] || 0) + n;
+  return { day: dayStart(now), ...(cur.all ? { n: cur.all } : {}), byDeck };
+}
 
 // Custom study: review ahead. Review cards that aren't due today but are due within the next `days` days,
 // soonest first. (Learning cards are left out: they're due again soon anyway.)
@@ -375,23 +426,12 @@ export function shuffleQueue(queue, learnOrder = LEARN_ORDER_DEFAULT, rnd = Math
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return spreadSiblings(a, x => x.card.noteId);
   };
+  // New cards stay after the reviews (due reviews come first, v4.80): the new cards are shuffled among themselves.
   const order = cleanLearnOrder(learnOrder);
-  if (order === 'mixed') return mix(queue);
-  const learn = queue.filter(x => x.kind === 'learn'), rest = queue.filter(x => x.kind !== 'learn');
-  return order === 'before' ? [...learn, ...mix(rest)] : [...mix(rest), ...learn];
-}
-
-// Spread new cards evenly through the reviews, so a session isn't all hard reviews then all new cards.
-export function interleave(reviews, news) {
-  if (!reviews.length || !news.length) return [...reviews, ...news];
-  const out = [];
-  const every = (reviews.length + news.length) / news.length;
-  let r = 0, n = 0;
-  for (let i = 0; i < reviews.length + news.length; i++) {
-    const wantNew = n < news.length && (r >= reviews.length || Math.floor((i + 1) / every) > n);
-    out.push(wantNew ? news[n++] : reviews[r++]);
-  }
-  return out;
+  const fresh = queue.filter(x => x.kind === 'new');
+  if (order === 'mixed') return [...mix(queue.filter(x => x.kind !== 'new')), ...mix(fresh)];
+  const learn = queue.filter(x => x.kind === 'learn'), rest = queue.filter(x => x.kind === 'review');
+  return order === 'before' ? [...learn, ...mix(rest), ...mix(fresh)] : [...mix(rest), ...mix(fresh), ...learn];
 }
 
 // Which card comes next? A waiting learning card whose time has come goes first, then the queue.
@@ -439,4 +479,47 @@ export function formatInterval(ms) {
   const trim = x => x.toFixed(1).replace(/\.0$/, '');
   if (d < 365) return `${trim(d / 30.4)}mo`;
   return `${trim(d / 365)}y`;
+}
+
+// "Review N more": a deck whose review limit is used up can be lifted for the rest of today. settings.extraReviews is
+// { day, byDeck: { deckId: { at } } } (this device only; `at` = when it was lifted, an old `true` means the start of the day); ignored on any other day.
+export function liftedReviewsToday(extraReviews, now = Date.now()) {
+  return new Set(extraReviews && extraReviews.day === dayStart(now) && extraReviews.byDeck ? Object.keys(extraReviews.byDeck) : []);
+}
+// The same as a Map deck id → the time it was lifted, for reviewLimits.
+export function liftedReviewTimes(extraReviews, now = Date.now()) {
+  return new Map([...liftedReviewsToday(extraReviews, now)].map(id => [id, Number.isFinite(extraReviews.byDeck[id]?.at) ? extraReviews.byDeck[id].at : 0]));
+}
+// The value to save after lifting these decks too.
+export function addLiftedReviews(extraReviews, deckIds, now = Date.now()) {
+  const byDeck = Object.fromEntries([...liftedReviewsToday(extraReviews, now)].map(id => [id, extraReviews.byDeck[id]]));
+  for (const id of deckIds) if (!byDeck[id]) byDeck[id] = { at: now };      // (a deck lifted earlier keeps its first time)
+  return { day: dayStart(now), byDeck };
+}
+
+// What a tree of decks can hold in one day under a limit (`field`: 'newPerDay' or 'reviewPerDay'), by the same rule as the queue:
+// a deck brings its own effective limit (its own number, else the Preset) for the cards sitting directly in it, its subdecks bring
+// theirs, and only a deck with a number of its own also caps everything inside it. A Preset parent caps just its own cards.
+//   rootId   the top of the tree     has(id)  does this deck hold cards that count (backlog, unseen cards, …) directly?
+// Returns { cap, by }: the capacity (Infinity = no limit) and the deck whose own number is the tightest bottleneck (null if none binds).
+export function treeCapacity(decks, rootId, field, settings, has) {
+  const kids = new Map();
+  for (const d of decks) if (d.parentId) (kids.get(d.parentId) || kids.set(d.parentId, []).get(d.parentId)).push(d);
+  const byId = new Map(decks.map(d => [d.id, d]));
+  const limitOf = d => (field === 'newPerDay' ? deckNewLimit(d, settings) : deckReviewLimit(d, settings));
+  const walk = (d, seen) => {
+    seen.add(d.id);
+    let sum = has(d.id) ? limitOf(d) : 0, by = null, sumBy = null;
+    for (const k of kids.get(d.id) || []) {
+      if (seen.has(k.id)) continue;
+      const r = walk(k, seen);
+      sum += r.cap;
+      if (r.by && (!sumBy || r.cap < sumBy.cap)) sumBy = { by: r.by, cap: r.cap };
+    }
+    by = sumBy ? sumBy.by : null;
+    if (Number.isFinite(d[field]) && d[field] <= sum) return { cap: d[field], by: d };
+    return { cap: sum, by };
+  };
+  const root = byId.get(rootId);
+  return root ? walk(root, new Set()) : { cap: 0, by: null };
 }

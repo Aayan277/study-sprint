@@ -129,7 +129,7 @@ export async function renderPlay(el) {
     examCaps: exam.caps,
     // Cards whose schedule Play already changed today (Play only changes each card once a day).
     playedToday: practicedToday(logs),
-    // New cards still allowed today (overall and per deck), for decks with an exam, where Play starts new cards.
+    // New cards still allowed today in each deck, for decks with an exam, where Play starts new cards.
     // Only new cards really started today count (newLimits ignores Play answers that were only logged).
     newLeft,
     speed

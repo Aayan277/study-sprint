@@ -99,12 +99,16 @@ ok(await page.evaluate(async () => (await (await import('./js/db.js')).getDeck('
 await page.waitForSelector('[data-newplan=Nx]');
 ok(await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 1 && await page.locator('[data-setnew=Nx]').count() === 0, 'afterwards the line says On track');
 await page.screenshot({ path: SP + '/t-exam-new.png', fullPage: true }); await noHScroll('today with the new-a-day line');
-// When a limit the button can't change is what holds it back, the line says which one instead of offering a button
-// that wouldn't get there: the overall limit, a parent deck's, or a subdeck's.
+// There is no overall limit any more (v4.80): the Preset is only what a deck without its own number uses. A lower Preset does not hold
+// back a deck that has its own 15; a deck on the Preset gets the "Set to 15 a day" button. When a limit the button can't change is what
+// holds it back, the line says which one instead of offering a button that wouldn't get there: a parent deck's, or a subdeck's.
 await run(async () => { await (await import('./js/db.js')).setSetting('newPerDay', 10); });
 await page.reload(); await page.waitForSelector('[data-newplan=Nx]');
 let nx = await page.locator('[data-newplan=Nx]').textContent();
-ok(/Settings limit too low \(needs 15\)/.test(nx) && await page.locator('[data-setnew=Nx]').count() === 0 && await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 0, 'the overall limit holds it back: a note, no button: ' + nx.replace(/\s+/g, ' '));
+ok(!/Settings limit/.test(nx) && await page.locator('[data-setnew=Nx]').count() === 0 && await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 1, 'a lower Preset does not hold back a deck with its own limit: On track: ' + nx.replace(/\s+/g, ' '));
+await run(async () => { const db = await import('./js/db.js'); await db.saveDeck({ ...(await db.getDeck('Nx')), newPerDay: null }); });
+await page.reload(); await page.waitForSelector('[data-newplan=Nx]');
+ok(await page.locator('[data-setnew=Nx]').count() === 1 && await page.locator('.exam-row:has([data-newplan=Nx]) .on-track').count() === 0, 'a deck on the Preset (10 < 15) offers Set to 15 a day');
 await run(async () => {
   const db = await import('./js/db.js'); const now = Date.now(), D = 86400000;
   await db.setSetting('newPerDay', 20);
@@ -117,9 +121,34 @@ await run(async () => {
   await db.addDeckWithCards({ id: 'Cq', name: 'Under', parentId: 'Pq', color: '#46A758', created: now + 9, newPerDay: 4 }, cards('Cq', 'cq'));
 });
 await page.reload(); await page.waitForSelector('[data-newplan=Cc]');
-ok(/Parent's limit: 6 a day/.test(await page.locator('[data-newplan=Cc]').textContent()) && await page.locator('[data-setnew=Cc]').count() === 0, 'a parent deck\'s limit holds it back: a note, no button');
+// A parent with its own limit below what the deck needs: the line still offers the button, and the sheet explains the conflict and offers to raise the parent.
+ok(await page.locator('[data-setnew=Cc]').count() === 1, 'a parent deck\'s own limit: the line offers Set to N a day');
+await page.click('[data-setnew=Cc]'); await page.waitForSelector('#snYes');
+ok(/Parent<\/b>|Parent/.test(await page.textContent('#sheet .rs-warn')) && /allows 6 a day/.test(await page.textContent('#sheet .rs-warn')) && await page.locator('#snRaise').count() === 1, 'the sheet explains the parent\'s limit and offers to raise it: ' + (await page.textContent('#sheet .rs-warn')).trim());
+const planN = +/Set (\d+)/.exec(await page.textContent('#sheetTitle'))[1];
+await page.click('#snRaise'); await page.waitForFunction(() => !document.getElementById('sheet').open);
+ok(await page.evaluate(async () => { const db = await import('./js/db.js'); const [p, c] = [await db.getDeck('Pp'), await db.getDeck('Cc')]; return [p.newPerDay, c.newPerDay]; }).then(([pn, cn]) => pn >= planN && cn === planN), 'Raise sets the parent to at least N and the deck to N (' + planN + ')');
 ok(/subdeck's limit holds it back/.test(await page.locator('[data-newplan=Pq]').textContent()) && await page.locator('[data-setnew=Pq]').count() === 0, 'a subdeck\'s limit holds it back: a note, no button');
 await run(async () => { const db = await import('./js/db.js'); for (const id of ['Cc', 'Pp', 'Cq', 'Pq']) await db.deleteDeck(id); });
+// Nested: Grand (own 20) > Mid (Preset, 10 cards of its own) > Deep (the exam deck), and Side (30 cards) next to Mid. Grand must allow
+// Deep's N plus what Mid's own cards and Side can start, and the Raise button says the number it saves.
+await run(async () => {
+  const db = await import('./js/db.js'); const now = Date.now(), D = 86400000;
+  const x = new Date(now - 4 * 3600000 + 6 * D);
+  const examDate = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const cards = (deckId, p, n) => Array.from({ length: n }, (_, i) => ({ id: p + i, deckId, front: p + i, back: p + i, tags: [], created: i }));
+  await db.addDeckWithCards({ id: 'Gg', name: 'Grand', color: '#46A758', created: now + 10, newPerDay: 20 }, []);
+  await db.addDeckWithCards({ id: 'Mm', name: 'Mid', parentId: 'Gg', color: '#46A758', created: now + 11 }, cards('Mm', 'mm', 10));
+  await db.addDeckWithCards({ id: 'Dd', name: 'Deep', parentId: 'Mm', color: '#46A758', created: now + 12, examDate, newPerDay: 15 }, cards('Dd', 'dd', 90));
+  await db.addDeckWithCards({ id: 'Ss', name: 'Side', parentId: 'Gg', color: '#46A758', created: now + 13 }, cards('Ss', 'ss', 30));
+});
+await page.reload(); await page.waitForSelector('[data-newplan=Dd]');
+await page.click('[data-setnew=Dd]'); await page.waitForSelector('#snRaise');
+const nestN = +/Set (\d+)/.exec(await page.textContent('#sheetTitle'))[1], nestRaise = +/to (\d+)$/.exec((await page.textContent('#snRaise')).trim())[1];
+ok(/Grand/.test(await page.textContent('#sheet .rs-warn')) && nestRaise === nestN + 10 + 20, `the nested plan counts Mid's own cards and Side: Raise Grand to ${nestN} + 10 + 20 = ${nestRaise}`);
+await page.click('#snRaise'); await page.waitForFunction(() => !document.getElementById('sheet').open);
+ok(await page.evaluate(async () => (await (await import('./js/db.js')).getDeck('Gg')).newPerDay) === nestRaise, 'Raise saves the number on its button');
+await run(async () => { const db = await import('./js/db.js'); for (const id of ['Dd', 'Mm', 'Ss', 'Gg']) await db.deleteDeck(id); });
 await run(async () => { await (await import('./js/db.js')).deleteDeck('Nx'); });
 await page.reload(); await page.waitForSelector('.tdeck');
 

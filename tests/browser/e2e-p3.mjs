@@ -23,8 +23,9 @@ const ids = await page.evaluate(async () => {
 });
 
 // per-deck limit
-await page.goto('http://localhost:8123/#/deck/B'); await deckMenu(page); await page.click('#editDeck'); await page.waitForSelector('#deckOpts'); await page.click('#deckOpts summary'); await page.waitForSelector('#deckNew');
-ok(await page.inputValue('#deckNew') === '', 'deck limit blank by default');
+await page.goto('http://localhost:8123/#/deck/B'); await deckMenu(page); await page.click('#editDeck'); await page.waitForSelector('.deck-limits');
+ok(await page.$eval('.lim-row[data-lim=new] [data-mode=preset]', b => b.getAttribute('aria-pressed') === 'true'), 'deck limit is the Preset by default');
+await page.click('.lim-row[data-lim=new] [data-mode=own]');
 await page.screenshot({ path: SP + '/p3-deck.png', fullPage: true });
 await page.fill('#deckNew', '1'); await page.click('button[type=submit][form=deckForm]'); await page.waitForTimeout(300);
 ok((await page.evaluate(async () => (await import('./js/db.js')).getDeck('B'))).newPerDay === 1, 'deck limit saved');
@@ -46,7 +47,7 @@ await page.waitForSelector('#sheet:not([open])', { state: 'attached' }); await o
 await page.waitForFunction(() => document.querySelector('#sheet[open] [data-deck]'));
 ok(await chip('Second') === '0 due · 3 new' && await chip('Sample') === '0 due · 9 new', 'extra new raises limits: ' + await chip('Second'));
 const s = await page.evaluate(async () => (await import('./js/db.js')).getSettings());
-ok(s.extraNew.n === 5, 'extra saved for today');
+ok(s.extraNew.byDeck.B === 5 && s.extraNew.byDeck.sample === 5, 'extra saved for today, for each deck studied: ' + JSON.stringify(s.extraNew));
 
 // review ahead session
 await page.click('#customBtn'); await page.waitForSelector('#csAheadBtn'); await page.click('[data-days="7"]'); await page.click('#csAheadBtn');
