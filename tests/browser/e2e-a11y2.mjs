@@ -247,7 +247,7 @@ ok(await p.evaluate(() => window.__count === document.getElementById('gCount') &
 { const labels = await p.evaluate(() => [...document.querySelectorAll('#ratebar .rate')].map(b => b.getAttribute('aria-label')));
   ok(labels.length === 4 && labels.every((l, i) => l.startsWith(['Again', 'Hard', 'Good', 'Easy'][i] + ', next review in ')), 'Guided review: rating buttons say when the card comes back: ' + labels[2]); }
 await p.keyboard.press('3');
-await p.waitForSelector('.flash-front');
+await p.waitForSelector('#flash:not(.flipped) .flash-front');       // (the answer side has a .flash-front too: wait for the card to turn, after the answer is saved)
 ok(await p.evaluate(() => window.__count === document.getElementById('gCount')) && (await p.textContent('#gCount')) !== count1 && await p.evaluate(() => document.getElementById('flash').getAttribute('aria-labelledby') === 'gQ'), 'Guided review: the next card keeps the same count element, moves it on and shows the question side');
 await p.close();
 
