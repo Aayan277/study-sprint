@@ -91,9 +91,9 @@ export function stampTime() { lastStamp = Math.max(Date.now(), lastNow() + 1, fl
 export const stampMark = () => Math.max(Date.now(), lastNow() + 1, floorNow() + 1);
 export function raiseStampFloor(t, tell = false) {
   // (A time over a day ahead would be ignored by floorNow, so it must not replace a floor that counts. Nor does an ignored floor block a lower one.)
-  if (!Number.isFinite(t) || t > Date.now() + DAY_MS || t <= floorNow()) return;
-  stampFloor = t;
-  if (tell) tabs?.postMessage({ floor: t });          // other open tabs must not stamp below the bookmark either
+  if (!Number.isFinite(t) || t > Date.now() + DAY_MS) return;
+  if (t > floorNow()) stampFloor = t;
+  if (tell) tabs?.postMessage({ floor: t });          // other open tabs must not stamp below the bookmark either (told even when this one is already there: a tab opened since may not be)
 }
 // The bookmark was brought down to the clock (a clock that was fast has been corrected): stamps may come back down to it. Other tabs too.
 export function resetStampFloor(t, tell = true) {
@@ -1331,7 +1331,8 @@ function bumpVersion(still = []) {
 
 // Everything changed on this device since a moment (ms), that the server doesn't have yet:
 // { records: { decks: [...], ... }, tombstones: [...], settings: [{ key, value, time }] }
-export async function localChangesSince(since) {
+// count: only counting them (sync.js pendingChanges), so nothing is about to be sent and the change times stay as they are.
+export async function localChangesSince(since, { count = false } = {}) {
   const db = await openDB();
   const tx = db.transaction([...Object.keys(SYNC_ID), 'deleted', 'settings'], 'readonly');
   const after = IDBKeyRange.lowerBound(since, true);
@@ -1351,7 +1352,7 @@ export async function localChangesSince(since) {
   for (const list of Object.values(records)) for (const r of list) if (r.updatedAt > latest) latest = r.updatedAt;
   for (const t of tombstones) if (t.deletedAt > latest) latest = t.deletedAt;
   for (const x of settings) if (x.time > latest) latest = x.time;
-  raiseStampFloor(latest, true);          // (other windows too: the bookmark is about to reach it)
+  if (!count) raiseStampFloor(latest, true);          // (other windows too: the bookmark is about to reach it)
   return { records, tombstones, settings, latest };
 }
 

@@ -240,7 +240,7 @@ export async function changePassword(password) {
 export async function pendingChanges() {
   const { syncState } = await db.getSettings();
   const behind = syncState && !syncState.mono && syncState.pushedUntil > Date.now() + 60000;       // (a bookmark an older version left ahead of the clock: see run)
-  const c = await db.localChangesSince(behind ? 0 : syncState?.pushedUntil || 0);
+  const c = await db.localChangesSince(behind ? 0 : syncState?.pushedUntil || 0, { count: true });
   return Object.values(c.records).reduce((n, list) => n + list.length, 0) + c.tombstones.length + c.settings.length;
 }
 
@@ -499,6 +499,7 @@ async function run() {
   // 3. Push what changed here. Anything changed while this runs is caught by the next sync.
   stale();
   const pushStart = db.stampMark();          // (a time no change made from here on can be stamped before, even if the clock moves back)
+  db.raiseStampFloor(pushStart - 1, true);          // (nor in another window: the bookmark can end up here)
   await check();          // (an account change in another window since the pull: nothing is sent)
   const changes = await db.localChangesSince(st.pushedUntil);
   // A clock that's ahead counts as at most a day ahead (the server does the same). A record over the server's size

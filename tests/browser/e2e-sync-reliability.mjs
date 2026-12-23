@@ -479,6 +479,31 @@ await section('19b. The other window hears of the bookmark', async () => {
   ok(next > mark, `two windows: the other window stamps its changes after the new bookmark (${Math.round((next - mark) / 1000)} s after it)`);
 });
 
+// (A window opened after this one already knew of the later time, but before the bookmark was saved, must still hear of it.)
+await section('19c. A window opened in between', async () => {
+  const A = await device('A19c');
+  const mark = await ev(A, async () => { const db = await import('./js/db.js'); await db.getSettings(); const m = Date.now() + 5 * 3600e3; db.raiseStampFloor(m); return m; });
+  const A2 = await A.ctx.newPage(); await A2.goto(APP + '#/decks'); await A2.waitForSelector('.deck');
+  await ev(A2, async () => { await (await import('./js/db.js')).getSettings(); });
+  await ev(A, async mark => { const db = await import('./js/db.js'); await db.saveSyncState({ userId: 'u', lastSeq: 0, pushedUntil: mark, lastSync: 0, mono: true }, await db.syncGeneration()); }, mark);
+  await wait(300);
+  const next = await ev(A2, async () => (await import('./js/db.js')).stampTime());
+  ok(next > mark, `two windows: a window opened in between also stamps after the bookmark (${Math.round((next - mark) / 1000)} s after it)`);
+});
+
+// ===== 19d. Counting what is not sent yet does not move the change times =====
+await section('19d. Counting unsent changes', async () => {
+  const A = await device('A19d');
+  // (Before the first sync heals an old bookmark, a change stamped after a counted fast-clock one would be taken for sent.)
+  const ahead = await ev(A, async () => {
+    const db = await import('./js/db.js'), { pendingChanges } = await import('./js/sync.js'), idb = await db.openDB();
+    await new Promise(res => { const tx = idb.transaction('cards', 'readwrite'); tx.objectStore('cards').put({ id: 'fast', deckId: 'sample', front: 'x', back: 'x', tags: [], created: 1, updatedAt: Date.now() + 5 * 3600e3 }); tx.oncomplete = res; });
+    await pendingChanges();
+    return db.stampTime() - Date.now();
+  });
+  ok(ahead < 60e3, `counting unsent changes: the next change is still stamped by the clock (${Math.round(ahead / 1000)} s ahead)`);
+});
+
 // ===== 20. The app is reopened after a fast clock was corrected, then the same card is edited again =====
 await section('20. Reopened after a corrected clock', async () => {
   const A = await device('A20');
