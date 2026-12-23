@@ -686,7 +686,7 @@ async function confirmRestore(file) {
     try {
       // Catch up first, so everything in the account gets replaced. If another window holds the sync, stop: going on could lose its changes.
       // (Any other failure, such as being offline, goes on as before: the backup is applied here and sent when there's a connection.)
-      if (synced && ['busy', 'skipped'].includes((await sync.syncNow()).reason)) { closeSheet(); toast('Another window is syncing. Try again in a moment. Nothing was changed.'); return; }
+      if (synced && ['busy', 'skipped'].includes((await sync.syncNow({ fresh: true })).reason)) { closeSheet(); toast('Another window is syncing. Try again in a moment. Nothing was changed.'); return; }
       await db.importAll(data, { everywhere: synced });
       await emptyRecentlyDeleted();          // the backup replaces everything, so what was waiting in Recently deleted goes too
     } catch (e) {
@@ -742,6 +742,7 @@ function confirmResetSynced() {
     <div class="confirm">
       <p><b>Everywhere</b> deletes every deck, card and review on this device <b>and in your account</b>, so your other devices delete them too when they sync. It can't be undone.</p>
       <p><b>Just this device</b> signs this device out and clears it. Your account and other devices keep everything (sign in again to get it back).</p>
+      <p class="warn" id="rsHereNote" role="alert" hidden></p>
       <div class="sheet-actions stack">
         <button class="btn danger solid" type="button" id="rsAll">Delete everywhere</button>
         <button class="btn danger" type="button" id="rsHere">Just this device</button>
@@ -752,7 +753,7 @@ function confirmResetSynced() {
   $('rsNo').addEventListener('click', closeSheet);
   $('rsAll').addEventListener('click', async () => {
     // First catch up, so nothing from another device is missed. Stops if another window holds the sync (as with restore).
-    const caught = await sync.syncNow();
+    const caught = await sync.syncNow({ fresh: true });
     if (!caught.ok) {
       closeSheet();
       toast(caught.reason === 'error' ? "Couldn't sync first, so cards from your other devices might be missed. Connect to the internet and try again. Nothing was deleted." : 'Another window is syncing. Try again in a moment. Nothing was deleted.');
@@ -770,7 +771,21 @@ function confirmResetSynced() {
     drawSidebar();
     navGo('#/decks');
   });
+  let armedHere = false;
   $('rsHere').addEventListener('click', async () => {
+    // Send what is waiting first: this clears the device, and anything not sent would be lost.
+    if (!armedHere) {
+      $('rsHere').disabled = true;          // (busy while it syncs)
+      await sync.syncNow();
+      $('rsHere').disabled = false;
+      const pending = await sync.pendingChanges().catch(() => 0);
+      if (pending) {          // a second tap confirms losing them
+        armedHere = true;
+        $('rsHereNote').textContent = `${plural(pending, 'change')} on this device ${pending === 1 ? "hasn't" : "haven't"} synced yet and would be lost. Tap Just this device again to clear anyway, or go back and Sync now first.`;
+        $('rsHereNote').hidden = false;
+        return;
+      }
+    }
     await sync.signOut({ forget: true });
     await wipeThisDevice();
     closeSheet();
@@ -1300,7 +1315,7 @@ async function wipeThisDevice() {
   clearStashedDraft();            // unsaved card edits kept from leaving a screen
   clearDraft();                   // pasted text on the Import screen belongs to the data that was just wiped
   const { theme, cardAlign, compactDecks, statsReadiness, ratingFeedback, smoothMotion, singleKeys, largeCardText, shuffleCards, showIntervals, appBadge, reminderTime, whatsNewSeen } = app.settings;
-  await db.resetAll();
+  await sync.exclusive(() => db.resetAll());          // (not while a sync is running: it would write the account's data back)
   await emptyRecentlyDeleted();          // Recently deleted is part of this device's data
   try { await (await import('./own-gate.js')).wipeOwn(); } catch (err) { console.warn('Own model:', (err && err.message) || err); }      // Own's separate database goes too
   clearDismissals();              // "not confused" pairs and the catch-up banner's "Not today" belong to the data that was just wiped

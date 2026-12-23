@@ -2,6 +2,7 @@
 
 One entry per release, newest first. Up to v4.58 these are the detailed notes that used to live in PLAN.md; from v4.59 they are the short notes from `js/whats-new.js` (the app shows those under Settings → About → See what’s new). Versions before v4.8.1 have no entry here; see docs/plan-history.md.
 
+- **v4.81:** Sync is safer: changes made after your device’s clock was corrected now upload, signing out or removing this device mid-sync can’t leave a device empty or leave the account’s cards behind, Reset → Just this device warns if anything hasn’t synced yet, and a device whose clock is far ahead no longer disagrees with the others. When two devices answer the same card offline, its schedule is rebuilt from both answers where that can be done safely. A card added offline to a deck deleted on another device moves to a Recovered deck. A sync that is too big for the server is sent in smaller pieces, and Delete everywhere and Restore backup wait for a fresh sync.
 - **v4.80:** Each deck now has its own daily limits, so one deck no longer uses up the day's new cards. Set them in Edit deck → Daily limits. Reviews have no limit unless you set one, due reviews come before new cards, and Review N more continues past a review limit. A daily number set in Settings before now applies to each deck.
 - **v4.79:** Stats looks tidier: matching buttons and more even spacing.
 - **v4.78:** Modern Stats uses less vertical padding around summary numbers and tighter spacing between widgets on phones and desktop.

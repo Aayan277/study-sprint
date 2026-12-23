@@ -8,6 +8,10 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.81', items: [
+    'Sync is safer: changes made after your device’s clock was corrected now upload, and signing out mid-sync can’t leave a device empty.',
+    'Reset warns if anything hasn’t synced yet. When two devices answer the same card offline, both answers now count toward its schedule where possible.',
+  ] },
   { version: '4.80', items: ['Each deck now has its own daily limits, so one deck no longer uses up the day\'s new cards. Set them in Edit deck → Daily limits.',
     'Reviews have no limit unless you set one, and due reviews come before new cards.',
     'A daily number you set in Settings before now applies to each deck, not to all decks together.'] },

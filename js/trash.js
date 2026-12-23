@@ -29,7 +29,7 @@ export async function keepDeleted(snap, { kind = 'cards', title = '', deckId = '
     const pathOf = id => deckPath(decks, id);
     const deckNames = {};
     for (const c of gone.cards) if (c.deckId && known.has(c.deckId)) deckNames[c.deckId] = known.get(c.deckId).name;
-    const now = Date.now();
+    const now = Math.max(Date.now(), db.stampMark() - 1);          // (not before the delete's own change times, which can run a little ahead of the clock: db.js stampTime)
     const meta = {
       id: `${now}-${db.newId().slice(0, 8)}`, kind, now, userId: acct ? acct.id : null, before: was, deckNames,
       title: title || cardsTitle(gone.cards, { plain: plainText, pathOf }),
