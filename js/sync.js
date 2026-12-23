@@ -543,11 +543,15 @@ async function run() {
   } else if (saved) await db.setSetting('pushBackoff', null).catch(() => {});       // it went through: no more waiting
 
   await check();
-  // Times the server wouldn't keep (more than a day ahead) are brought down to its limit here too, so the bookmark can't run far ahead of the clock.
+  // Times the server wouldn't keep (more than a day ahead: made while the clock was fast, which has been corrected since) are brought down to its
+  // limit here too and marked as sent. The bookmark then stays at the clock: changes made since the correction are stamped by the clock, so a
+  // bookmark up at the limit would cover them and they would never be sent.
   const cap = Date.now() + 86400000;
-  if (!pushed.held.length) await db.capLocalTimes(cap, changes.latest || 0);
-  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : Math.min(Math.max(pushStart - 1, changes.latest || 0), cap), mono: true, lastSync: Date.now(), tooBig: stillBig };
+  const fast = !pushed.held.length && changes.latest > cap;
+  if (fast) await db.capLocalTimes(cap, changes.latest);
+  st = { ...st, pushedUntil: pushed.held.length ? st.pushedUntil : fast ? pushStart - 1 : Math.max(pushStart - 1, changes.latest || 0), mono: true, lastSync: Date.now(), tooBig: stillBig };
   await db.saveSyncState(st, gen);
+  if (fast) db.resetStampFloor(cap);          // (an edit of something just brought down to the limit must still be newer than the server's copy)
   const note = [failedNote(), spaceNote, bigRowsNote(stillBig), mediaNote].filter(Boolean).join(' ') || null;
   const told = resendFailed;
   emit({ state: 'done', at: st.lastSync, applied, sent: pushed.sent.length, error: null, progress: null, note });

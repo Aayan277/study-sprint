@@ -1594,7 +1594,7 @@ export async function capLocalTimes(limit, sentUpTo = Infinity) {
     for (const t of await done(del.index('deletedAt').getAll(IDBKeyRange.bound(limit, sentUpTo, true, false)))) { del.put({ ...t, deletedAt: limit, synced: true }); n++; }
     const os = tx.objectStore('settings');
     const times = await done(os.get(SETTING_TIMES));
-    if (times && Object.values(times).some(t => t > limit && t <= sentUpTo)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit && t <= sentUpTo ? 0 : t])), SETTING_TIMES); n++; }       // (time 0: not sent again, any server copy is newer)
+    if (times && Object.values(times).some(t => t > limit && t <= sentUpTo)) { os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > limit && t <= sentUpTo ? (MERGED_SETTINGS.includes(k) ? limit : 0) : t])), SETTING_TIMES); n++; }       // (time 0: not sent again, any server copy is newer. Days off may have changed since they were sent, and are merged, so they go once more)
   });
   if (n) bumpVersion();
   return n;
@@ -1617,7 +1617,7 @@ export async function markSentBetween(from, to) {
     for (const t of await done(del.index('deletedAt').getAll(range))) if (!t.synced) del.put({ ...t, synced: true });
     const os = tx.objectStore('settings');
     const times = await done(os.get(SETTING_TIMES));
-    if (times && Object.values(times).some(t => t > from && t <= to)) os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > from && t <= to ? 0 : t])), SETTING_TIMES);       // (time 0: not sent again, and any server copy is newer)
+    if (times && Object.values(times).some(t => t > from && t <= to)) os.put(Object.fromEntries(Object.entries(times).map(([k, t]) => [k, t > from && t <= to && !MERGED_SETTINGS.includes(k) ? 0 : t])), SETTING_TIMES);       // (time 0: not sent again, and any server copy is newer. Days off are merged, so sending them once more is safe: see capLocalTimes)
   });
 }
 

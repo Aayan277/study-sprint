@@ -400,4 +400,48 @@ for (const [label, fastMs, legacy] of [['2 minutes fast, old bookmark', 2 * 60e3
   });
 }
 
+// ===== 17. A change made with a fast clock that was not sent before the clock was corrected =====
+await section('17. Unsent fast-clock change', async () => {
+  const A = await device('A17'), B = await device('B17');
+  const email = 'p17@example.com';
+  const edit = (id, front) => ev(A, async ({ id, front }) => { const db = await import('./js/db.js'); const c = (await db.getAll('cards')).find(c => c.id === id); await db.saveCards([{ ...c, front }]); }, { id, front });
+  const front = async (p, id) => (await local(p, 'cards')).find(c => c.id === id).front;
+  const onServer = id => fake.userRows(email).find(r => r.store === 'cards' && r.id === id)?.data.front;
+  await signUp(A, email); await signIn(B, email); await sync(A);
+  await skew(A, 3 * DAY); await edit('sample-0', 'FAST');       // not synced yet
+  await skew(A, 0);
+  await sync(A);
+  ok(onServer('sample-0') === 'FAST', `unsent fast change: it reaches the server after the clock is corrected (server="${onServer('sample-0')}")`);
+  await edit('sample-1', 'NEW EDIT');                            // a card the server already has
+  await review(A, 'sample-2');
+  ok((await pending(A)) > 0, 'unsent fast change: changes made after that sync count as not sent yet');
+  await sync(A); await sync(A); await sync(B);
+  ok(onServer('sample-1') === 'NEW EDIT' && await front(A, 'sample-1') === 'NEW EDIT' && await front(B, 'sample-1') === 'NEW EDIT', `unsent fast change: a later edit is kept here, on the server and on the other device (A="${await front(A, 'sample-1')}" server="${onServer('sample-1')}" B="${await front(B, 'sample-1')}")`);
+  ok(serverRows(email, 'reviewLog').length === 1 && (await local(B, 'reviewLog')).length === 1, 'unsent fast change: a later review reaches the server and the other device');
+  await edit('sample-0', 'AFTER'); await sync(A); await sync(B);
+  ok(onServer('sample-0') === 'AFTER' && await front(B, 'sample-0') === 'AFTER', `unsent fast change: an edit of that same card also gets through (server="${onServer('sample-0')}")`);
+  ok((await pending(A)) === 0, 'unsent fast change: nothing is left unsent at the end');
+});
+
+// ===== 18. A day off added right after a fast clock was corrected, before the next sync =====
+for (const [label, fastMs, legacy] of [['3 days fast', 3 * DAY, false], ['3 days fast, old bookmark', 3 * DAY, true]]) {
+  await section('18. ' + label, async () => {
+    const A = await device('A18'), B = await device('B18');
+    const email = `p18-${legacy ? 'old' : 'new'}@example.com`;
+    const setDays = days => ev(A, async days => { const db = await import('./js/db.js'); await db.setSetting('restDays', Object.fromEntries(days.map((d, i) => [d, { on: true, at: i + 1 }]))); }, days);
+    await signUp(A, email); await signIn(B, email);
+    await skew(A, fastMs);
+    await setDays(['2026-12-20']); await sync(A);
+    for (let i = 1; i <= 3; i++) { await skew(A, fastMs + i * 10 * 60e3); await sync(A); }       // (past the few minutes of changes that every sync reads again, which would hide the loss)
+    if (legacy) await ev(A, async () => { const db = await import('./js/db.js'); const { mono, ...st } = (await db.getSettings()).syncState; await db.setSetting('syncState', { ...st, pushedUntil: Date.now() }); });
+    await skew(A, 0);
+    await setDays(['2026-12-20', '2026-12-21']);
+    await sync(A); await sync(A); await sync(B);
+    const srv = Object.keys(fake.userRows(email).find(r => r.store === 'settings' && r.id === 'restDays').data.value).sort().join();
+    const there = await ev(B, async () => Object.keys((await (await import('./js/db.js')).getSettings()).restDays).sort().join());
+    ok(srv === '2026-12-20,2026-12-21' && there === srv, `day off after a corrected clock (${label}): it reaches the server and the other device (server=${srv} B=${there})`);
+    ok((await pending(A)) === 0, `day off after a corrected clock (${label}): nothing is left unsent`);
+  });
+}
+
 await browser.close();
