@@ -16,7 +16,7 @@ import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPr
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
 import { dueForecast } from './stats-calc.js';
-import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
+import { emptyStartHTML, wireEmptyStart, createFirstDeck } from './empty-state.js';
 import { drawCard as drawInstallCard } from './install.js';
 import { drawWhatsNew } from './whats-new.js';
 import { drawPrompt as drawRemindPrompt, stepAside as stepAsideRemind } from './reminders.js';
@@ -82,6 +82,8 @@ export async function renderToday(el) {
   let chosen = data.settings.reviewDecks.filter(id => allIds.includes(id));
   let typing = data.settings.reviewTyping;
   const top = data.decks.filter(d => !data.depth.get(d.id));       // courses: decks not inside another deck
+  const ownDecks = top.filter(d => d.id !== 'sample');
+  const firstDeckId = ownDecks.length === 1 ? ownDecks[0].id : '';
   const modern = document.documentElement.dataset.ui === 'modern';  // Modern (Beta) lays Today out in two columns: queue and decks, then progress, forecast and exams
   // Share Decks' levels and parent rollup. Due/New still come from the limited study queue.
   let summaries;
@@ -186,7 +188,7 @@ export async function renderToday(el) {
         <div><h1>Today</h1>${modern ? `<span class="sh-sub">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</span>` : ''}</div>
         ${data.decks.length && !modern ? `<div class="head-actions"><button class="btn ghost small" type="button" id="optBtn">${icon('sliders')} Options</button></div>` : ''}
       </div>
-      ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: top.filter(d => d.id !== 'sample').length === 1 ? top.filter(d => d.id !== 'sample')[0].id : '' })
+      ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: firstDeckId, manual: ownDecks.length ? 'card' : 'deck' })
       : modern ? modernBody() : `
       ${resumeHTML}
       <section class="today-hero" aria-label="Today's work">
@@ -445,6 +447,19 @@ export async function renderToday(el) {
 
   const wire = c => {
     wireEmptyStart(el);
+    $('firstManual')?.addEventListener('click', async e => {
+      const button = e.currentTarget;
+      if (!ownDecks.length) return createFirstDeck(button, navGo);
+      button.disabled = true;
+      try {
+        const { openAddCard } = await import('./browse.js');
+        if (button.isConnected) openAddCard({
+          decks: data.decks, defaultDeck: firstDeckId || ownDecks[0].id,
+          refresh: () => { if (el.isConnected) renderToday(el); }
+        });
+      } catch { toast('Could not open the card editor. Try again.'); }
+      finally { button.disabled = false; }
+    });
     $('customLink')?.addEventListener('click', () => openCustomStudy());
     $('rescueManage')?.addEventListener('click', () => openRescue({ focus: 'rescueManage' }));
     $('rescueGo')?.addEventListener('click', () => openRescue({ offer: { ...rescue.offer, n: rescueDays }, focus: 'rescueGo' }));
