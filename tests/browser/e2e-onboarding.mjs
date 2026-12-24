@@ -38,7 +38,7 @@ ok(await p.locator('#wlSkip').isVisible() && await p.locator('#wlBack').isVisibl
 c = await counts(p);
 ok(c.decks.length === 0, 'nothing creates a deck from the pitch');
 const opts = await p.$$eval('.wl-opt-t', e => e.map(x => x.textContent));
-ok(JSON.stringify(opts.map(x => x.trim())) === '["Try it with sample cards","Paste your notes","Import a file or Anki deck"]', 'step 2 has the three choices, the sample first, with no badge: ' + opts);
+ok(JSON.stringify(opts.map(x => x.trim())) === '["Try it with sample cards","Create a deck","Paste your notes","Import a file or Anki deck"]', 'step 2 has all four choices, the sample first, with no badge: ' + opts);
 ok(await p.locator('#wlSkip').isVisible(), 'step 2 can be skipped');
 await noHScroll(p, 'add cards'); await p.screenshot({ path: SP + '/onb-3.png' });
 // Back returns to the pitch, and forward again still works

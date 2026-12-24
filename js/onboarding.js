@@ -1,7 +1,7 @@
 // The first-run start: what a brand-new install opens on instead of a filled-in sample deck.
 //
 //   1. Pitch          a landing page: a mini card, three points and one button (two columns on a computer)
-//   2. Add cards      try the sample cards first, or paste notes, or import a file or Anki deck (Import lets the person pick or create a deck)
+//   2. Add cards      try sample cards, create a deck, paste notes, or import a file or Anki deck (Import lets the person pick or create a deck)
 //   3. Guided review  about 3 cards (a real review: the answers are saved)
 //
 // Every step can be skipped, and once it has been finished or skipped it never shows again (the `onboarded`
@@ -13,6 +13,7 @@
 //   seedSample()  adds the sample deck          finish()  remembers that the first-run start is done
 // (the empty Today screen adds the sample deck itself, with addSampleDeck() from sample.js)
 
+import { createFirstDeck } from './empty-state.js';
 import * as db from './db.js';
 import { deckPath, subtreeIds, effectiveDeck } from './deck-tree.js';
 import { deckSchedulerOptions } from './sched-settings.js';
@@ -100,6 +101,7 @@ function drawPitch(el, api) {
 }
 
 // The choice only shapes this setup. Only explicit deck settings are saved.
+const DEFAULT_EXAMPLE = { name: 'General knowledge', front: 'Which planet is called the Red Planet?', back: 'Mars', tags: 'space' };
 const GOALS = {
   language: { label: 'Languages', action: 'Create a language deck', name: 'Japanese', front: 'ありがとう', back: 'Thank you', tags: 'greetings' },
   school: { label: 'School', action: 'Create a class deck', name: 'Cell Biology', front: 'What do ribosomes make?', back: 'Proteins', tags: 'week1' },
@@ -114,16 +116,16 @@ function drawAdd(el, api) {
       ${stepBar(2)}
       <h1 tabindex="-1">Add cards</h1>
       <div class="wl-goals">
-        <div id="goalLabel">What brings you here?</div>
+        <div id="goalLabel">Study goal (optional)</div>
         <div class="chips" role="group" aria-labelledby="goalLabel">
           ${Object.entries(GOALS).map(([id, goal]) => `<button class="tchip" type="button" data-goal="${id}" aria-pressed="${flow.goal === id}">${goal.label}</button>`).join('')}
         </div>
       </div>
       <div class="wl-opts">
-        <button class="wl-opt fr-first" type="button" id="wlCreate">
-          <span class="wl-opt-t"></span>${icon('chevron')}</button>
         <button class="wl-opt fr-first" type="button" id="wlSample">
           <span class="wl-opt-t">Try it with sample cards</span>${icon('chevron')}</button>
+        <button class="wl-opt" type="button" id="wlCreate">
+          <span class="wl-opt-t"></span>${icon('chevron')}</button>
         <button class="wl-opt" type="button" id="wlPaste">
           <span class="wl-opt-t">Paste your notes</span>${icon('chevron')}</button>
         <button class="wl-opt" type="button" id="wlFile">
@@ -131,30 +133,29 @@ function drawAdd(el, api) {
       </div>
       <p class="wl-foot"><button class="link" type="button" id="wlLater">I'll add cards later</button></p>
     </div>`;
-  const create = $('wlCreate'), options = el.querySelector('.wl-opts');
+  const create = $('wlCreate');
   let opening = false;
   const goals = el.querySelectorAll('[data-goal]');
   const choose = id => {
     flow.goal = id;
     const goal = GOALS[id];
     goals.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.goal === id)));
-    if (goal) options.prepend(create);
-    else create.remove();
-    create.querySelector('span').textContent = goal?.action || '';
+    create.classList.toggle('fr-first', !!goal);
+    create.querySelector('span').textContent = goal?.action || 'Create a deck';
     $('wlSample').classList.toggle('fr-first', !goal);
   };
   choose(flow.goal);
   goals.forEach(b => b.addEventListener('click', () => choose(flow.goal === b.dataset.goal ? null : b.dataset.goal)));
   create.addEventListener('click', async () => {
-    const id = flow.goal, example = GOALS[id];
-    if (!example || opening) return;
+    const id = flow.goal, example = GOALS[id] || DEFAULT_EXAMPLE;
+    if (opening) return;
     opening = true;
     try {
       const { openDeckEditor } = await import('./decks.js');
       if (!create.isConnected || id !== flow.goal) return;
       await openDeckEditor(null, saved => {
         if (create.isConnected) firstDeck(el, api, saved, example);
-      }, { welcomeGoal: id, nameExample: example.name });
+      }, { welcomeGoal: id || 'general', nameExample: example.name });
     } catch { toast('Could not open the deck editor. Try again.'); }
     finally { opening = false; }
   });
@@ -166,10 +167,14 @@ function drawAdd(el, api) {
   $('wlPaste').addEventListener('click', () => toImport('paste'));
   $('wlFile').addEventListener('click', () => toImport('file'));
   $('wlSample').addEventListener('click', async () => {
-    $('wlSample').disabled = true;
-    await api.seedSample();
-    await api.finish();
-    navGo('#/welcome/review/sample');
+    const sample = $('wlSample');
+    sample.disabled = true;
+    try {
+      await api.seedSample();
+      await api.finish();
+      if (sample.isConnected) navGo('#/welcome/review/sample');
+    } catch { toast('Could not open the sample cards. Try again.'); }
+    finally { sample.disabled = false; }
   });
 }
 
@@ -279,6 +284,7 @@ function drawGuide() {
         </div>
       </article>
       <div class="ratebar" id="ratebar">${flipped ? `
+        <div class="note" role="alert" id="gSaveError" hidden></div>
         <div class="rates">${[[1, 'Again'], [2, 'Hard'], [3, 'Good'], [4, 'Easy']].map(([r, label]) => `
           <button type="button" class="rate r${r}" data-rate="${r}" aria-keyshortcuts="${r}"${ivl ? ` aria-label="${label}, next review in ${formatIntervalLong(ivl[r])}"` : ''}><b>${label}</b>${ivl ? `<span class="mono">${formatInterval(ivl[r])}</span>` : ''}</button>`).join('')}</div>`
         : '<button class="btn primary wide" type="button" id="showBtn">Show answer</button>'}</div>`;
@@ -312,7 +318,8 @@ document.addEventListener('keydown', e => {
 });
 
 async function rateGuide(rating) {
-  if (G.busy) return;
+  if (!G || G.busy) return;
+  const guide = G;
   G.busy = true;
   const card = G.cards[G.i], now = Date.now();
   if (G.srs) {
@@ -321,10 +328,20 @@ async function rateGuide(rating) {
       const prev = G.priorStates.get(card.id) || null;
       const next = G.srs.rate(card.id, prev, rating, optsFor(card, now), now);
       await db.saveReview(next, { cardId: card.id, timestamp: now, source: 'review', mode: 'flip', correct: rating !== 1, ms: G.answerMs || now - G.shownAt, rating, state: prev ? prev.state : 0 });
+      if (G !== guide || !guide.el.isConnected) return;
       G.priorStates.set(card.id, next);
       G.saved++;
       G.seen.push({ card, due: next.due });        // for the done screen: when each card comes back
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      if (G !== guide || !guide.el.isConnected) return;
+      G.busy = false;
+      const error = guide.el.querySelector('#gSaveError');
+      if (error) {
+        error.hidden = false;
+        error.textContent = 'Could not save your answer. Try rating the card again.';
+      }
+      return;
+    }
   }
   G.i++; G.flipped = false; G.shownAt = Date.now(); G.busy = false;
   drawGuide();
@@ -350,15 +367,15 @@ async function drawGuideDone() {
     <div class="welcome">
       <div class="wl-top"><span class="brand">${MARK} Study Sprint</span></div>
       <div class="wl-done fr-done" aria-hidden="true">${icon('check')}</div>
-      <h1 tabindex="-1">That's the whole trick.</h1>
+      <h1 tabindex="-1">${saved ? plural(saved, 'card') + ' reviewed' : 'Walk-through complete'}</h1>
       <p class="lede">${saved
-        ? `New cards come back a few times today. Each time you remember one, the wait grows: days, then weeks. Here’s when you’ll see ${seen.length === 1 ? 'this one' : 'these'} again:`
+        ? `Each time you remember a card, the wait grows. Here’s when ${seen.length === 1 ? 'it returns' : 'these cards return'}.`
         : `That is how a review works. Come back each day: <b>Today</b> shows what is due, and you rate each card the same way.`}</p>
       ${seen.length ? `<ul class="fr-when">${seen.map(x => `<li><b>${esc(plainText(x.card.front))}</b><span>${comesBack(x.due)}</span></li>`).join('')}</ul>` : ''}
-      ${saved < cards.length ? '<p class="note">The scheduler could not load, so nothing was saved. Connect to the internet and review these cards from Today.</p>' : ''}
-      ${sample ? `<div class="fr-next"><span class="fr-k">Next</span>
-          <b>Add your own cards</b>
-          <a class="btn primary wide cta" id="wlAdd" href="#/import">${icon('paste')} Add cards</a></div>`
+      ${saved < cards.length ? '<p class="note">The scheduler couldn’t load. Your ratings weren’t saved. Reconnect and review these cards from Today.</p>' : ''}
+      ${sample ? `<div class="fr-next"><b>Add your own cards</b>
+          <button class="btn primary wide cta" id="wlNewDeck" type="button">${icon('plus')} Create a deck</button>
+          <a class="btn ghost wide" id="wlAdd" href="#/import">${icon('paste')} Paste or import cards</a></div>`
         : `<ul class="wl-points">
           <li>${icon('play')}<span><b>Today</b> has one Start button for everything due.</span></li>
           <li>${icon('bolt')}<span><b>Play</b> turns your cards into timed rounds for cramming.</span></li>
@@ -367,5 +384,6 @@ async function drawGuideDone() {
       <p class="wl-foot"><a href="#/deck/${esc(deckId)}">See the deck</a> · <a href="#/help/scheduling">How the app picks your cards</a></p>
     </div>`;
   el.querySelector('h1').focus({ preventScroll: true });
+  $('wlNewDeck')?.addEventListener('click', e => createFirstDeck(e.currentTarget, navReplace));
   $('wlGo').addEventListener('click', () => leave(api));
 }

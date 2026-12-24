@@ -6,14 +6,14 @@ const browser = await chromium.launch();
 const errors = [];
 const decks = p => p.evaluate(async () => (await import('./js/db.js')).getDecks());
 try {
-  for (const [goal, width, modern] of [['language', 375, true], ['school', 1200, false], ['personal', 320, true]]) {
+  for (const [goal, width, modern] of [[null, 1440, true], [null, 390, true], ['language', 375, true], ['school', 1200, false], ['personal', 320, true]]) {
     const p = await browser.newPage({ viewport: { width, height: 812 }, serviceWorkers: 'block', isMobile: width < 800, hasTouch: width < 800 });
     p.setDefaultTimeout(5000);
     p.on('pageerror', e => errors.push(e.message));
     const capture = async step => {
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), goal + ' overflow at ' + step);
       await p.waitForTimeout(350); // capture after the sheet animation
-      await p.screenshot({ path: process.argv[2] + '/practice-' + step + '-' + goal + '.png' });
+      await p.screenshot({ path: process.argv[2] + '/practice-' + step + '-' + (goal || 'general-' + width) + '.png' });
     };
     await p.goto('http://localhost:8123/');
     await p.waitForSelector('#wlNext');
@@ -27,13 +27,17 @@ try {
       await p.reload();
     }
     await p.click('#wlNext');
-    await p.click('[data-goal=school]');
-    await p.click('#wlCreate');
-    await p.click('#deckCancel');
-    await p.click('[data-goal=school]');
-    assert.equal(await p.isVisible('#wlCreate'), false);
-    assert.equal((await decks(p)).length, 0);
-    await p.click('[data-goal=' + goal + ']');
+    const create = p.getByRole('button', { name: 'Create a deck', exact: true });
+    assert.ok(await create.isVisible());
+    if (goal) {
+      await p.click('[data-goal=school]');
+      await p.click('#wlCreate');
+      await p.click('#deckCancel');
+      await p.click('[data-goal=school]');
+      assert.ok(await create.isVisible());
+      assert.equal((await decks(p)).length, 0);
+      await p.click('[data-goal=' + goal + ']');
+    }
     await capture('goals');
     await p.click('#wlCreate');
     await p.waitForSelector('#deckName');
@@ -73,12 +77,43 @@ try {
         await p.click('#acDone');
       }
       await p.click('#wlReview');
-      await p.waitForSelector(modern ? '#typeIn' : '#showBtn');
+      await p.waitForSelector(goal === 'language' ? '#typeIn' : '#showBtn');
+      if (!goal) {
+        await p.click('#showBtn');
+        await p.click('.rate[data-rate="3"]');
+        await p.waitForFunction(async () => (await (await import('./js/db.js')).getAll('reviewLog')).length === 1);
+        await p.goto('http://localhost:8123/');
+        await p.waitForSelector('.today-hero');
+        assert.equal((await decks(p)).length, 1);
+      }
     }
     await p.waitForFunction(async () => (await (await import('./js/db.js')).getSettings()).onboarded);
     assert.equal(await p.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')).length), goal === 'personal' ? 0 : 1);
     await p.close();
-    console.log('PASS first deck and ' + goal + ' setup');
+    console.log('PASS first deck and ' + (goal || 'general ' + width) + ' setup');
   }
+  // If setup is interrupted between deck and card, Today must offer manual entry again.
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  p.setDefaultTimeout(6000);
+  p.on('pageerror', e => errors.push(e.message));
+  await p.goto('http://localhost:8123/');
+  await p.click('#wlNext');
+  await p.click('#wlCreate');
+  await p.fill('#deckName', 'Birds');
+  await p.press('#deckName', 'Enter');
+  await p.waitForSelector('#wlCard');
+  const [deck] = await decks(p);
+  await p.goto('http://localhost:8123/');
+  await p.waitForSelector('#firstManual');
+  assert.equal(await p.getAttribute('.empty-first a.btn', 'href'), '#/import/' + deck.id);
+  await p.click('#firstManual');
+  await p.fill('#acFront', 'Which bird can fly backwards?');
+  await p.fill('#acBack', 'Hummingbird');
+  await p.click('#acSave');
+  await p.waitForSelector('.today-hero');
+  const cards = await p.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')));
+  assert.deepEqual(cards.map(c => c.deckId), [deck.id]);
+  await p.close();
+  console.log('PASS interrupted setup resumes manual entry on Today');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

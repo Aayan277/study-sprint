@@ -43,6 +43,7 @@ ok(when.length === 3 && when.every(t => /in \d+ (minutes?|hours?|days?)/.test(t)
 ok(/in 1 minute/.test(when[0]) && /in 10 minutes/.test(when[1]), 'Again comes back in 1 minute, Good in 10 minutes');
 ok((await p.textContent('.fr-next')).includes('Add your own cards') && (await p.getAttribute('#wlAdd', 'href')) === '#/import', 'it offers "Add your own cards", which opens Import with no deck chosen');
 await p.click('#wlGo'); await p.waitForSelector('.today-hero');
+ok(!(await p.content()).includes("fr-emptydeck"), "the sample deck has cards, so no Add cards row");
 // an empty deck (made here, since the start no longer makes one)
 const deckId = await p.evaluate(async () => { const db = await import('./js/db.js'); const id = db.newId(); await db.saveDeck({ id, name: 'Cell Biology', course: '', color: '#46A758', parentId: '', created: Date.now() }); return id; });
 await p.reload(); await p.waitForSelector('.today-hero');
@@ -57,17 +58,48 @@ await p.context().close();
 p = await open(real);
 await p.goto(URL); await p.waitForSelector('#wlSkip'); await p.click('#wlSkip'); await p.waitForSelector('.empty');
 const txt = await p.textContent('.empty');
-ok(/Nothing to study yet/.test(txt) && await p.locator('.empty a:has-text("Add cards")').isVisible() && await p.locator('#trySample').isVisible() && await p.locator('.fr-how').isVisible(), 'Skip lands on an empty Today with Add cards, Try sample cards and How it works');
+ok(/Nothing to study yet/.test(txt) && await p.locator('.empty a[href="#/import"]:has-text("Paste or import cards")').isVisible() && await p.locator('#trySample').isVisible() && await p.locator('.fr-how').isVisible(), 'Skip lands on an empty Today with import, Try sample cards and How it works');
+await p.screenshot({ path: process.argv[2] + '/empty-today.png', fullPage: true });
+await p.click('#firstManual');
+await p.waitForSelector('#deckName');
+ok(!await p.isVisible('#deckExam'), 'Skip allows direct creation without an exam prompt');
+await p.click('#deckCancel');
 await p.click('.fr-how'); await p.waitForSelector('h1:has-text("Help")');
 ok(p.url().endsWith('#/help') && await p.locator('.tabs').isVisible(), 'How it works opens the Help page, with the tabs still showing');
 await p.goBack(); await p.waitForSelector('.empty');
 await p.click('#trySample'); await p.waitForSelector('.guide #showBtn');
 ok(p.url().endsWith('#/welcome/review/sample') && (await p.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')).length)) === 12, 'Try sample cards adds the 12 sample cards and starts the guided review');
-for (let i = 0; i < 3; i++) { await p.click('#showBtn'); await p.click('.rate.r3'); await p.waitForTimeout(80); }
+// A failed write must leave the answer visible and allow the same rating again.
+await p.evaluate(() => {
+  const transaction = IDBDatabase.prototype.transaction;
+  IDBDatabase.prototype.transaction = function(stores, mode, ...rest) {
+    if (mode === 'readwrite' && stores.includes('reviewLog')) {
+      IDBDatabase.prototype.transaction = transaction;
+      throw new DOMException('Test write failure', 'QuotaExceededError');
+    }
+    return transaction.call(this, stores, mode, ...rest);
+  };
+});
+await p.click('#showBtn');
+await p.click('.rate.r3');
+await p.waitForSelector('#gSaveError:has-text("Could not save")');
+ok(await p.isVisible('.rate.r3') && (await p.textContent('#gCount')).includes('1 of 3'), 'a failed save stays on the same answer');
+await p.click('.rate.r3');
+await p.waitForSelector('#gCount:has-text("2 of 3")');
+ok(!await p.isVisible('#gSaveError'), 'the save error clears after a successful retry');
+for (let i = 1; i < 3; i++) { await p.click('#showBtn'); await p.click('.rate.r3'); await p.waitForTimeout(80); }
 await p.waitForSelector('#wlGo');
 ok((await p.textContent('.fr-next')).includes('Add your own cards') && (await p.getAttribute('#wlAdd', 'href')) === '#/import', 'the done screen offers "Add your own cards"');
-await p.click('#wlGo'); await p.waitForSelector('.today-hero');
-ok(!(await p.content()).includes('fr-emptydeck'), 'the sample deck has cards, so no "Add cards" row');
+ok(await p.evaluate(async () => (await (await import('./js/db.js')).getAll('reviewLog')).length === 3), 'retry saves each answer exactly once');
+ok((await p.textContent('h1')).includes('3 cards reviewed'), 'completion confirms the number of saved reviews');
+await p.screenshot({ path: process.argv[2] + '/sample-done.png', fullPage: true });
+await p.click('#wlNewDeck');
+await p.fill('#deckName', 'Photography');
+await p.press('#deckName', 'Enter');
+await p.waitForSelector('#brAdd');
+ok((await p.textContent('h1')).includes('Photography'), 'after the sample, create a separate deck with a manual Add card action');
+await p.goto(URL + '#/today'); await p.waitForSelector('.today-hero');
+ok(await p.locator('.tdeck.empty').count() === 1 && (await p.textContent('.tdeck.empty')).includes('Photography'), 'only the new deck is empty');
 await p.context().close();
 
 // ---------- D5: the install card ----------
