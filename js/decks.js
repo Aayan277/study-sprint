@@ -462,8 +462,8 @@ export async function renderDeck(el, deckId) {
           <button class="icon-btn more-btn" type="button" id="deckMore" aria-haspopup="menu" aria-expanded="false" aria-controls="deckMenu" aria-label="More for ${esc(deck.name)}">${icon('more')}</button>
           <div class="more-menu" id="deckMenu" role="menu" aria-label="${esc(deck.name)}" hidden>
             <button type="button" role="menuitem" tabindex="-1" id="editDeck">${icon('edit')} Edit deck</button>
-            ${gameInMenu ? `<button type="button" role="menuitem" tabindex="-1" id="playGame">${icon('play')} Play game</button>` : ''}
             <button type="button" role="menuitem" tabindex="-1" id="addSub">${icon('plus')} Add subdeck</button>
+            ${gameInMenu ? `<button type="button" role="menuitem" tabindex="-1" id="playGame">${icon('play')} Play game</button>` : ''}
             ${s.total ? `<button type="button" role="menuitem" tabindex="-1" id="importHere">${icon('upload')} Import cards</button>` : ''}
             ${cards.length ? `<button type="button" role="menuitem" tabindex="-1" id="exportDeck">${icon('download')} Export</button>` : ''}
             ${cards.length ? `<button type="button" role="menuitem" tabindex="-1" id="shareDeck">${icon('share')} Share</button>` : ''}
