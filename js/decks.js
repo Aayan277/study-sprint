@@ -441,6 +441,8 @@ export async function renderDeck(el, deckId) {
   // number Review will show) is the main one and Exam prep is the second button.
   const soon = !!exam && exam.daysLeft <= 14;
   const reviewFirst = !soon || counts.total > 0;
+  // Classic already has Exam prep in the action row for a nearby exam.
+  const gameInMenu = s.total && soon && document.documentElement.dataset.ui !== 'modern';
   const shared = sharedLimitNote(today, deck, kids, item.depth, counts);
 
   const prepBtn = soon ? `<button class="btn ${reviewFirst ? 'ghost' : 'primary'} small" type="button" id="prepBtn">Exam prep</button>` : '';
@@ -455,11 +457,12 @@ export async function renderDeck(el, deckId) {
       <div class="head-actions">
         ${reviewFirst && s.total ? reviewBtn + prepBtn : prepBtn + reviewBtn}
         ${s.total ? `<button class="btn ghost small" type="button" id="testBtn">Practice test</button>
-          <a class="btn ghost small" id="playDeck" href="#/play/${encodeURIComponent(deck.id)}">Play game</a>` : '<a class="btn ghost small" href="#/import/' + esc(deck.id) + '">Import</a>'}
+          ${gameInMenu ? '' : `<a class="btn ghost small" id="playDeck" href="#/play/${encodeURIComponent(deck.id)}">Play game</a>`}` : '<a class="btn ghost small" href="#/import/' + esc(deck.id) + '">Import</a>'}
         <div class="more-wrap">
           <button class="icon-btn more-btn" type="button" id="deckMore" aria-haspopup="menu" aria-expanded="false" aria-controls="deckMenu" aria-label="More for ${esc(deck.name)}">${icon('more')}</button>
           <div class="more-menu" id="deckMenu" role="menu" aria-label="${esc(deck.name)}" hidden>
             <button type="button" role="menuitem" tabindex="-1" id="editDeck">${icon('edit')} Edit deck</button>
+            ${gameInMenu ? `<button type="button" role="menuitem" tabindex="-1" id="playGame">${icon('play')} Play game</button>` : ''}
             <button type="button" role="menuitem" tabindex="-1" id="addSub">${icon('plus')} Add subdeck</button>
             ${s.total ? `<button type="button" role="menuitem" tabindex="-1" id="importHere">${icon('upload')} Import cards</button>` : ''}
             ${cards.length ? `<button type="button" role="menuitem" tabindex="-1" id="exportDeck">${icon('download')} Export</button>` : ''}
@@ -482,6 +485,7 @@ export async function renderDeck(el, deckId) {
   if (document.documentElement.dataset.ui === 'modern') modernWorkspace(el, s);
   drawDeckTree(list, deckId, today);
   wireDeckMenu(el);
+  $('playGame')?.addEventListener('click', () => navGo(`#/play/${encodeURIComponent(deck.id)}`));
   $('back').addEventListener('click', () => { up(parent ? `#/deck/${parent.id}` : '#/decks'); });
   el.querySelectorAll('.subdecks-page [data-open]').forEach(b => b.addEventListener('click', () => { navGo(`#/deck/${b.dataset.open}`); }));
   $('addSub').addEventListener('click', () => openDeckEditor(null, saved => { navGo(`#/deck/${saved.id}`); }, { parentId: deckId }));
