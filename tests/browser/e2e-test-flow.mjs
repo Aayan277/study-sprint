@@ -38,6 +38,7 @@ try {
   await page.click('#ptCustomBtn');
   await page.click('label:has(input[name=kind][value=mc])');
   assert.ok(await page.isEnabled('#ptStart'));
+  await page.click('#ptCustomBtn');       // closed again: the next deck opens with its own state
   console.log('PASS A deck with long text on both sides starts self-marked, and only uses multiple choice when it is picked');
   await page.selectOption('#ptDeck', 'jp');
   assert.equal(await page.getAttribute('#ptCustomBtn', 'aria-expanded'), 'false');

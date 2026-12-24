@@ -98,14 +98,15 @@ export function defaultQuestionType(cards, isTyping = null) {
 // What two options are compared by: the text the options show (a long back shows only its lead), so two options never look the same.
 const shownKey = (label, qtype) => dupKey(shownOption(label, qtype));
 
-// Multiple choice needs at least 4 different possible answers.
+// Multiple choice needs at least 4 different possible answers, and not all to the same prompt (then every option would be right).
 export function canMultipleChoice(cards, qtype) {
-  const seen = new Set();
+  const seen = new Set(), prompts = new Set();
   for (const c of cards) {
     const q = questionFor(c, qtype);
     if (!q || !String(q.answer ?? '').trim()) continue;
     seen.add(shownKey(q.answer, qtype));
-    if (seen.size >= MIN_CARDS) return true;
+    if (prompts.size < 2) prompts.add(promptKey(q) || c);      // (a picture or sound prompt counts as its own)
+    if (seen.size >= MIN_CARDS && prompts.size > 1) return true;
   }
   return false;
 }
@@ -149,6 +150,22 @@ function candidatesFor(card, pool, rnd) {
 // (a picture or a sound does), since two pictures can share the prompt "What is this?".
 const promptKey = q => (q.occ || q.image || q.sounds ? '' : answerText(q.prompt).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s.?!:;,]+$/, ''));
 
+// Every answer each prompt has in a pool: prompt → the answers, as their options would show. Made once per pool and question type,
+// and again when a card joined the pool (a suspended card brought back during a round).
+const answerIndex = new WeakMap();
+function answersTo(prompt, pool, qtype) {
+  if (answerIndex.get(pool)?.size !== pool.length) answerIndex.set(pool, { size: pool.length });
+  const byType = answerIndex.get(pool);
+  if (!byType[qtype]) {
+    const index = byType[qtype] = new Map();
+    for (const c of pool) {
+      const q = questionFor(c, qtype), k = q && promptKey(q);
+      if (k) index.set(k, (index.get(k) || new Set()).add(shownKey(q.answer, qtype)));
+    }
+  }
+  return byType[qtype].get(prompt) || [];
+}
+
 // Pick wrong options for a card from the other cards' answers.
 //   Normal: prefer the same deck, a similar length (within ±50%), and shared tags or words, plus some randomness.
 //   Hard:   rank by how alike the text looks, so the traps are plausible.
@@ -156,8 +173,9 @@ const promptKey = q => (q.occ || q.image || q.sounds ? '' : answerText(q.prompt)
 // include: [label]: these options are always among the wrong ones (if a card in the pool has that answer), e.g. the
 // card a "You mix these up" pair is confused with.
 export function pickDistractors(card, pool, qtype, { hard = false, count = hard ? 5 : 3, rnd = Math.random, withIds = false, include = [] } = {}) {
-  const asked = questionFor(card, qtype), answer = asked.answer, samePrompt = promptKey(asked);
-  const seen = new Set([shownKey(answer, qtype)]);
+  const asked = questionFor(card, qtype), answer = asked.answer, prompt = promptKey(asked);
+  // Already used up: the right answer, and any other answer this prompt has in the pool, whichever card it would come from.
+  const seen = new Set([shownKey(answer, qtype), ...(prompt ? answersTo(prompt, pool, qtype) : [])]);
   const words = contentWords(answer);
   const tags = new Set(card.tags || []);
   const scored = [];
@@ -166,10 +184,9 @@ export function pickDistractors(card, pool, qtype, { hard = false, count = hard 
     // Never a sibling: its answer is on this card's front. (For an image-occlusion card the other boxes' labels are the
     // best wrong options: the picture doesn't show them.)
     if (other.id === card.id || (card.noteId && other.noteId === card.noteId && !hasMasks(card))) return;
-    const q = questionFor(other, qtype), label = q.answer;
-    if (samePrompt && promptKey(q) === samePrompt) return;      // it asks the same thing, so its answer is right too
+    const label = questionFor(other, qtype).answer;
     const key = shownKey(label, qtype);
-    if (!key || seen.has(key)) return;      // no duplicate options (as shown), and never the right answer twice
+    if (!key || seen.has(key)) return;      // no duplicate options (as shown), and never a second right answer
     seen.add(key);
     let score = 0;
     if (other.deckId === card.deckId) score += 2;

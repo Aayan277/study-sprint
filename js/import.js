@@ -261,13 +261,30 @@ function trySeparator(lines, sep) {
 // Notes typed by hand often mix separators: "Mitosis - ..." on one line, "ATP: ..." on the next. Split each line at whichever ordinary
 // separator comes first in it. A front longer than MIXED_FRONT is a sentence with a dash or colon in it, not a term, so it doesn't count.
 const MIXED_FRONT = 80;
+const HEADING = /^(?:chapter|unit|lecture|lesson|week|module|section|topic|part)\s*\d+\b/i;      // "Chapter 3: Cells" is a title, not a card
 function splitMixed(line) {
+  if (HEADING.test(line)) return null;
   const parts = NORMAL.map(sep => ({ sep, row: splitFirst(line, sep) })).filter(p => p.row && p.row[0].length <= MIXED_FRONT);
   return parts.sort((a, b) => a.row[0].length - b.row[0].length)[0] || null;
 }
+// Signs that the separators inside the lines are only punctuation and the paste has another pattern (question and answer lines, say):
+//   a back that ends in "?" (the line is a whole question), the same front twice ("Definition: ..." under every term), or
+//   lines that take turns: 1, 3, 5... all with one separator and 2, 4, 6... all with another.
+function otherPattern(parts, good) {
+  if (good.some(p => p.row[1].endsWith('?'))) return true;
+  if (new Set(good.map(p => p.row[0].toLowerCase())).size < good.length) return true;
+  if (parts.length < 4 || parts.length % 2) return false;
+  const used = odd => new Set(parts.filter((p, i) => p && i % 2 === odd).map(p => p.sep));
+  const [a, b] = [used(0), used(1)];
+  return a.size === 1 && b.size === 1 && [...a][0] !== [...b][0];
+}
+// A spreadsheet's commas: every row has the same number of cells, and no comma outside quotes is followed by a space (as in a sentence).
+const isCommaTable = (lines, rows) => rows.every(r => r.length === rows[0].length) && !lines.some(l => l.replace(/"[^"]*"/g, '').includes(', '));
 function tryMixed(lines) {
   const parts = lines.map(splitMixed), good = parts.filter(Boolean);
+  if (!good.length || otherPattern(parts, good)) return null;
   return {
+    mixed: true,
     seps: NORMAL.filter(sep => good.some(p => p.sep === sep)),
     rows: lines.map((l, i) => parts[i]?.row || [l, '']),
     score: good.length / (lines.length || 1),
@@ -290,10 +307,10 @@ function bestSeparator(lines, { blocks = false } = {}) {
   }
   // No single separator fits, but together they do. Blocks between blank lines are a pattern of their own, so there every line has to split.
   const mixed = tryMixed(lines);
-  const mixedFits = mixed.score >= (blocks ? 1 : MIN_SCORE);
+  const mixedFits = !!mixed && mixed.score >= (blocks ? 1 : MIN_SCORE);
   for (const sep of WEAK) {
     const t = trySeparator(lines, sep);
-    if (t.score >= MIN_SCORE && !(mixedFits && mixed.avgFront < t.avgFront)) return t;      // (the commas may all be inside the definitions)
+    if (t.score >= MIN_SCORE && !(mixedFits && mixed.avgFront < t.avgFront && !isCommaTable(lines, t.rows))) return t;      // (the commas may all be inside the definitions)
   }
   return mixedFits ? mixed : null;
 }
@@ -380,7 +397,7 @@ export function parseText(text) {
   // Rules 3, 4 and 9 (Quizlet exports are tab-separated).
   const blocks = tryBlocks(text);
   const best = bestSeparator(lines, { blocks: !!blocks });
-  if (best) return finish(best.rows, { id: 'separator', sep: best.sep, label: `separated by ${(best.seps || [best.sep]).map(sepLabel).join(' or ')}` });
+  if (best) return finish(best.rows, { id: 'separator', sep: best.sep, ...(best.mixed ? { mixed: true } : {}), label: `separated by ${(best.seps || [best.sep]).map(sepLabel).join(' or ')}` });
 
   // Rule 7: blocks separated by blank lines, then alternating lines.
   if (blocks) return finish(blocks, { id: 'blocks', label: 'in blocks separated by blank lines' });

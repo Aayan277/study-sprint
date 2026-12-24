@@ -157,6 +157,18 @@ test('mixed separators: blocks, alternating lines, comma lists and sentences are
   assert.deepEqual(cards('What is ATP - in short?\nEnergy\n\nWhat is DNA: in short?\nGenetic code'), [['What is ATP - in short?', 'Energy'], ['What is DNA: in short?', 'Genetic code']]);
   assert.deepEqual(cards('Mitosis\nDivision: two cells\nMeiosis\nFour cells - gametes'), [['Mitosis', 'Division: two cells'], ['Meiosis', 'Four cells - gametes']]);
   assert.deepEqual(cards('cell, unit: smallest\natp, energy - fast\ndna, code\nrna, copy: single'), [['cell', 'unit: smallest'], ['atp', 'energy - fast'], ['dna', 'code'], ['rna', 'copy: single']]);
+  // a spreadsheet without a header row keeps its columns, whatever is inside the cells
+  assert.deepEqual(cards('"Photosynthesis: where?","Chloroplast, in plants"\n"Respiration - where?","Mitochondria, in all cells"\n"Glycolysis: where?","Cytoplasm"\n"Krebs - where?","Matrix, inner"'),
+    [['Photosynthesis: where?', 'Chloroplast, in plants'], ['Respiration - where?', 'Mitochondria, in all cells'], ['Glycolysis: where?', 'Cytoplasm'], ['Krebs - where?', 'Matrix, inner']]);
+  assert.equal(parseText('Bio: Mitosis,two cells,ch1\nBio - Meiosis,four cells,ch2\nChem: Acid,donor,ch3\nChem - Base,acceptor,ch3').columns.length, 3);
+  // question and answer lines that happen to have separators in them
+  assert.deepEqual(cards('1. Which is right - a or b?\nAnswer is b: always\n2. Which is wrong - c or d?\nAnswer is c: never'),
+    [['Which is right - a or b?', 'Answer is b: always'], ['Which is wrong - c or d?', 'Answer is c: never']]);
+  assert.deepEqual(cards('Case 1: chest pain\nMyocardial infarction - STEMI\n\nCase 2: leg swelling\nDVT - give heparin'),
+    [['Case 1: chest pain', 'Myocardial infarction - STEMI'], ['Case 2: leg swelling', 'DVT - give heparin']]);
+  assert.equal(cards('Mitosis - overview\nDefinition: two cells\nStages: four\n\nMeiosis - overview\nDefinition: four cells\nStages: eight').length, 2);
+  // a title above the list is left for the person to delete, not made into a card
+  assert.deepEqual(cards('Chapter 3: Cells\nA - one\nB - two\nC - three')[0], ['Chapter 3: Cells', '']);
   const long = 'a very long sentence that goes on for some time before anything like a separator turns up in it';
   assert.equal(formatOf(`${long} - x\n${long}: y\n${long} = z`).id, 'none');
 });

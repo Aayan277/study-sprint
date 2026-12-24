@@ -32,6 +32,18 @@ test('a wrong option is never another right answer: cards that ask the same thin
     const got = pickDistractors(car[0], pool, 'back', { hard, rnd: seeded(s) });
     assert.ok(got.length >= 3 && !got.includes('el auto') && !got.includes('el carro'), got.join());
   }
+  // nor when it arrives through another card: "gros" is also right for "big"
+  const words = [card('big', 'grande'), card('big', 'gros'), card('fat', 'gros'), card('small', 'petit'), card('red', 'rouge'), card('blue', 'bleu')];
+  for (let s = 1; s < 60; s++) assert.ok(!pickDistractors(words[0], words, 'front', { rnd: seeded(s) }).includes('gros'));
+  // a deck that only ever asks one thing has no wrong answers to offer
+  const gases = ['Helium', 'Neon', 'Argon', 'Xenon', 'Krypton'].map(g => card('Name a noble gas', g));
+  assert.equal(canMultipleChoice(gases, 'front'), false);
+  assert.equal(canMultipleChoice([...gases, card('Name a metal', 'Iron')], 'front'), true);
+  // a card that joins the round later counts too
+  const later = [card('big', 'grande'), card('small', 'petit'), card('red', 'rouge'), card('blue', 'bleu'), card('fat', 'gros')];
+  pickDistractors(later[0], later, 'front', { rnd: seeded(1) });
+  later.push(card('big', 'gros'));
+  for (let s = 1; s < 30; s++) assert.ok(!pickDistractors(later[0], later, 'front', { rnd: seeded(s) }).includes('gros'));
   // signs are part of the question, and a shared prompt with a picture says nothing about the answer
   const sums = [card('5 + 3', '8'), card('5 - 3', '2'), card('5 * 3', '15'), card('5 / 3', '1.67')];
   assert.equal(pickDistractors(sums[0], sums, 'front', { rnd: seeded(2) }).length, 3);

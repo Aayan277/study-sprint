@@ -232,6 +232,9 @@ test('well off the target on few reviews is "too few to say", not "on target"', 
   assert.equal(retentionVerdict({ n: 300, ok: 240 }, 0.9).unsure, undefined);       // clearly under
   const b = { n: 62, ok: 52 };
   assert.match(retentionAdvice(b, b, b, 0.9), /Not enough reviews/);
+  // one kind of card clearly slipping is still said, without calling the rest on target
+  const mature = retentionAdvice({ n: 100, ok: 85 }, { n: 40, ok: 37 }, { n: 60, ok: 48 }, 0.9);
+  assert.match(mature, /^Mature cards \(21 days or more\) are slipping/);
 });
 
 test('the one-line advice uses plain words and names the way out', () => {

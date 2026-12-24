@@ -174,7 +174,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   let prepared, preparedId, lastFilter, lastPool;
   let id = choices.some(d => d.id === deckId) ? deckId : (choices.find(d => sizes.get(d.id) || 0) || choices[0]).id;
   let cfg = cleanCfg(prefs[id]), fresh = !prefs[id];       // fresh: no choices saved for this deck yet, so it starts on the deck's own default types
-  let pool = [], tags = [], perKind = {};
+  let pool = [], tags = [], perKind = {}, startKinds = DEFAULT_CFG.kinds;      // startKinds: the types this deck starts on
   let customOpen = foldOpen('test-custom');       // what the person chose (saved); a setup that is not the default also shows the fold, without saving that
 
   const prepare = async () => {
@@ -205,9 +205,10 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     cfg.tags = cfg.tags.filter(t => prepared.groups.has(t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
     perKind = prepared.counts;
+    startKinds = prepared.startKinds ??= defaultKinds(prepared.kinds);
     // An unavailable saved format falls back to the default types. Choosing
     // a format with generated alternatives always requires an explicit opt-in.
-    if (fresh || !cfg.kinds.some(k => perKind[k])) cfg.kinds = defaultKinds(perKind, pool.length);
+    if (fresh || !cfg.kinds.some(k => perKind[k])) cfg.kinds = [...startKinds];
     fresh = false;
     return true;
   };
@@ -241,7 +242,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const recent = recentResults(history, id, 4);
     const exam = examInfo(effectiveDeck(data.decks, id));
     // Choices inside Customise that differ from the default: the fold shows by itself, so a changed filter is never hidden.
-    const nonDefault = cfg.tags.length > 0 || cfg.limit !== DEFAULT_CFG.limit || cfg.order !== DEFAULT_CFG.order || Object.keys(KINDS).some(k => perKind[k] && cfg.kinds.includes(k) !== defaultKinds(perKind, pool.length).includes(k));
+    const nonDefault = cfg.tags.length > 0 || cfg.limit !== DEFAULT_CFG.limit || cfg.order !== DEFAULT_CFG.order || Object.keys(KINDS).some(k => perKind[k] && cfg.kinds.includes(k) !== startKinds.includes(k));
     const shown = customOpen || nonDefault || !cfg.kinds.some(k => perKind[k]);
     const radio = (name, value, label, checked, extra = '') =>
       `<label class="chip"><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''} ${extra}><span>${label}</span></label>`;

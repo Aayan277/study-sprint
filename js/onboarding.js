@@ -1,7 +1,7 @@
 // The first-run start: what a brand-new install opens on instead of a filled-in sample deck.
 //
-//   1. Pitch          a landing page: a mini card, three points and one button (two columns on a computer)
-//   2. Add cards      try sample cards, create a deck, paste notes, or import a file or Anki deck (Import lets the person pick or create a deck)
+//   1. Pitch          a landing page: a mini card, three points, and Get started or try the sample cards (two columns on a computer)
+//   2. Add cards      create a deck, paste notes, or import a file or Anki deck (Import lets the person pick or create a deck)
 //   3. Guided review  about 3 cards (a real review: the answers are saved)
 //
 // Every step can be skipped, and once it has been finished or skipped it never shows again (the `onboarded`

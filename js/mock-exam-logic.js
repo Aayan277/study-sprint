@@ -22,10 +22,10 @@ export const DEFAULT_CFG = { count: 20, kinds: ['typing', 'cloze'], limit: 0, or
 
 // The question types a deck starts on. Written ones, plus Self-marked when some cards can't be typed or blanked (a long definition), so
 // those cards are asked too instead of being left out. Multiple choice and true or false are never on unless they are picked.
-//   counts  how many cards each type can ask (prepareTest), total  how many cards there are
-export function defaultKinds(counts, total) {
-  const written = (counts.typing || 0) + (counts.cloze || 0);
-  return counts.self && written < total ? [...DEFAULT_CFG.kinds, 'self'] : [...DEFAULT_CFG.kinds];
+//   kinds  card → the types it can be asked as (prepareTest)
+export function defaultKinds(kinds) {
+  for (const list of kinds.values()) if (list.includes('self') && !DEFAULT_CFG.kinds.some(k => list.includes(k))) return [...DEFAULT_CFG.kinds, 'self'];
+  return [...DEFAULT_CFG.kinds];
 }
 
 // Choices from a saved setting or a backup, made safe. (A damaged value falls back to the default for that choice.)

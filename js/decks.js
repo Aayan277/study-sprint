@@ -517,6 +517,9 @@ export async function renderDeck(el, deckId) {
   if (add && top && el.querySelector('.dw-side')) { add.classList.replace('ghost', 'primary'); add.innerHTML = `${icon('plus')} Add card`; add.setAttribute('aria-label', 'Add card'); top.append(add); }
 }
 
+// One listener for the window's width, whichever deck page is open (placeStudy belongs to the page drawn last).
+let wideDeck = null, placeStudy = () => {};
+
 // Modern (Beta): the V10 workspace, cards on the left and panels on the right. Nothing is re-made: the page above is drawn as usual and its
 // buttons (same ids, same handlers) are moved into the panels, so every action keeps working and only appears where V10 puts it.
 function modernWorkspace(el, s) {
@@ -559,15 +562,15 @@ function modernWorkspace(el, s) {
   q('#browser').after(side);      // (after the list in the DOM, so Tab follows the picture: list, then panels; they stack below it on a narrow window)
   // Study this deck sits in the right column when there is one (1200px, as in modern.css). On a narrower screen it goes above the card
   // list, so Review is never at the end of a long deck. It is moved in the DOM, not with CSS, so Tab keeps following the picture.
-  const wide = matchMedia('(min-width:1200px)');
-  const placeStudy = () => {
-    if (!wide.matches) head.after(studyPanel);
+  if (!wideDeck) { wideDeck = matchMedia('(min-width:1200px)'); wideDeck.addEventListener('change', () => placeStudy()); }
+  placeStudy = () => {
+    const focused = studyPanel.contains(document.activeElement) ? document.activeElement : null;      // moving an element drops its focus
+    if (!wideDeck.matches) head.after(studyPanel);
     else if (subs) subs.after(studyPanel);
     else side.prepend(studyPanel);
+    focused?.focus({ preventScroll: true });
   };
-  const onResize = () => { if (side.isConnected) placeStudy(); else wide.removeEventListener('change', onResize); };      // (stops once the page is redrawn)
   placeStudy();
-  wide.addEventListener('change', onResize);
   q('.more-wrap')?.remove();
   if (options) acts.prepend(options);
 }

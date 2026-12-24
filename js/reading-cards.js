@@ -781,7 +781,8 @@ export function junky(c) {
 export function looksLikeProse(text, result) {
   const id = result?.format?.id;
   const proseFormat = id === 'none' || id === 'alternating' || id === 'blocks' ||
-    (id === 'separator' && result.rows.length > 0 && result.rows.reduce((n, r) => n + String(r[1] ?? '').length, 0) / result.rows.length > 120);
+    (id === 'separator' && result.rows.length > 0 && result.rows.reduce((n, r) => n + String(r[1] ?? '').length, 0) / result.rows.length > 120) ||
+    (!!result?.format?.mixed && result.rows.reduce((n, r) => n + wc(String(r[0] ?? '')), 0) / result.rows.length >= 5);      // sentences with a dash or colon in them: terms are shorter
   if (!proseFormat) return false;
   const t = String(text ?? '');
   return wc(t) >= 60 && splitSentences(t.replace(/\n+/g, ' ')).length >= 3;
