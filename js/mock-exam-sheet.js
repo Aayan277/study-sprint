@@ -11,7 +11,7 @@ import { recallAt, examInfo, countdown } from './exam.js';
 import { groupTags, prepareSteps, unpackKinds } from './test-options.js';
 import { personalW20 } from './sched-settings.js';
 import {
-  recentMisses, COUNTS, DEFAULT_CFG, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
+  recentMisses, COUNTS, DEFAULT_CFG, defaultKinds, MAX_QUESTIONS, LIMITS, KINDS, ORDERS, cleanCfg, cleanPrefs, tagChoices, askable, buildTest, newRun, newState, recentResults, cleanHistory, clock
 } from './mock-exam-logic.js';
 import * as store from './mock-exam-store.js';
 import { saveRun, inProgress, clearSaved, savePrefs } from './mock-exam-store.js';
@@ -173,7 +173,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   for (const c of cards) for (const key of chains.get(c.deckId) || []) sizes.set(key, (sizes.get(key) || 0) + 1);
   let prepared, preparedId, lastFilter, lastPool;
   let id = choices.some(d => d.id === deckId) ? deckId : (choices.find(d => sizes.get(d.id) || 0) || choices[0]).id;
-  let cfg = cleanCfg(prefs[id]);
+  let cfg = cleanCfg(prefs[id]), fresh = !prefs[id];       // fresh: no choices saved for this deck yet, so it starts on the deck's own default types
   let pool = [], tags = [], perKind = {};
   let customOpen = foldOpen('test-custom');       // what the person chose (saved); a setup that is not the default also shows the fold, without saving that
 
@@ -205,9 +205,10 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     cfg.tags = cfg.tags.filter(t => prepared.groups.has(t));
     // Which question types the deck can make at all (true or false and multiple choice need 4 different answers).
     perKind = prepared.counts;
-    // An unavailable saved format can fall back to written recall. Choosing
+    // An unavailable saved format falls back to the default types. Choosing
     // a format with generated alternatives always requires an explicit opt-in.
-    if (!cfg.kinds.some(k => perKind[k])) cfg.kinds = [...DEFAULT_CFG.kinds];
+    if (fresh || !cfg.kinds.some(k => perKind[k])) cfg.kinds = defaultKinds(perKind, pool.length);
+    fresh = false;
     return true;
   };
 
@@ -240,7 +241,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     const recent = recentResults(history, id, 4);
     const exam = examInfo(effectiveDeck(data.decks, id));
     // Choices inside Customise that differ from the default: the fold shows by itself, so a changed filter is never hidden.
-    const nonDefault = cfg.tags.length > 0 || cfg.limit !== DEFAULT_CFG.limit || cfg.order !== DEFAULT_CFG.order || Object.keys(KINDS).some(k => perKind[k] && cfg.kinds.includes(k) !== DEFAULT_CFG.kinds.includes(k));
+    const nonDefault = cfg.tags.length > 0 || cfg.limit !== DEFAULT_CFG.limit || cfg.order !== DEFAULT_CFG.order || Object.keys(KINDS).some(k => perKind[k] && cfg.kinds.includes(k) !== defaultKinds(perKind, pool.length).includes(k));
     const shown = customOpen || nonDefault || !cfg.kinds.some(k => perKind[k]);
     const radio = (name, value, label, checked, extra = '') =>
       `<label class="chip"><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''} ${extra}><span>${label}</span></label>`;
@@ -369,7 +370,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
   };
 
   const wire = saved => {
-    $('ptDeck').addEventListener('change', async e => { id = e.target.value; cfg = cleanCfg(prefs[id]); await draw(); $('ptDeck')?.focus(); });
+    $('ptDeck').addEventListener('change', async e => { id = e.target.value; cfg = cleanCfg(prefs[id]); fresh = !prefs[id]; await draw(); $('ptDeck')?.focus(); });
     for (const [name, field] of [['count', $('ptCount')], ['limit', $('ptMinutes')]]) {
       const radios = [...$('ptForm').querySelectorAll(`input[name=${name}]`)];
       field.addEventListener('input', () => {

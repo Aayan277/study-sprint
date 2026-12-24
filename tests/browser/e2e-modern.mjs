@@ -261,7 +261,7 @@ for (const ui of ['modern', 'original']) {
     await page.screenshot({ path: `${SP}/modern-welcome-${size}-${mode}.png` });
     await audit(page, `first run ${size} ${mode}`);
     // step through: how to add cards
-    await page.click('#wlNext'); await page.waitForSelector('#wlSample');
+    await page.click('#wlNext'); await page.waitForSelector('#wlCreate');
     await page.screenshot({ path: `${SP}/modern-welcome3-${size}-${mode}.png` });
     await audit(page, `first run choices ${size} ${mode}`);
     await ctx.browser().close();

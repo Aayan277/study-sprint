@@ -124,9 +124,7 @@ function drawAdd(el, api) {
         </div>
       </div>
       <div class="wl-opts">
-        <button class="wl-opt fr-first" type="button" id="wlSample">
-          <span class="wl-opt-t">Try it with sample cards</span>${icon('chevron')}</button>
-        <button class="wl-opt" type="button" id="wlCreate">
+        <button class="wl-opt fr-first" type="button" id="wlCreate">
           <span class="wl-opt-t"></span>${icon('chevron')}</button>
         <button class="wl-opt" type="button" id="wlPaste">
           <span class="wl-opt-t">Paste your notes</span>${icon('chevron')}</button>
@@ -142,9 +140,7 @@ function drawAdd(el, api) {
     flow.goal = id;
     const goal = GOALS[id];
     goals.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.goal === id)));
-    create.classList.toggle('fr-first', !!goal);
     create.querySelector('span').textContent = goal?.action || 'Create a deck';
-    $('wlSample').classList.toggle('fr-first', !goal);
   };
   choose(flow.goal);
   goals.forEach(b => b.addEventListener('click', () => choose(flow.goal === b.dataset.goal ? null : b.dataset.goal)));
@@ -168,7 +164,6 @@ function drawAdd(el, api) {
   const toImport = tab => leave(api, `#/import//${tab}`);
   $('wlPaste').addEventListener('click', () => toImport('paste'));
   $('wlFile').addEventListener('click', () => toImport('file'));
-  wireSample($('wlSample'), api);
 }
 
 function wireSample(sample, api) {

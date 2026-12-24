@@ -227,8 +227,7 @@ await p.close();
 // ---------- 8. Guided review on a fresh install ----------
 p = await open(real);
 await p.goto(APP); await p.waitForSelector('#wlNext');
-await p.click('#wlNext');
-await p.waitForSelector('#wlSample'); await p.click('#wlSample');
+await p.click('#wlTry');
 await p.waitForSelector('.guide #gStage');
 ok(await p.evaluate(() => !document.getElementById('coach') && !document.querySelector('.flash-hint')), 'Guided review: no tip box and no flip hint');
 ok(await p.evaluate(() => document.getElementById('gCount').getAttribute('role') === 'status'), 'Guided review: the card count is a status region');

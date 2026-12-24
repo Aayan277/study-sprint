@@ -144,6 +144,11 @@ function candidatesFor(card, pool, rnd) {
   return [...sameDeck, ...takeRandom(pool, MAX_CANDIDATES - sameDeck.length, rnd)];   // repeats are skipped below
 }
 
+// What a question asks, for spotting cards that ask the same thing ("the car" → el coche, and "the car" → el auto): each one's answer is
+// right for the other. Signs and numbers are kept, so "5 + 3" and "5 - 3" stay different. '' when the words alone don't say what is asked
+// (a picture or a sound does), since two pictures can share the prompt "What is this?".
+const promptKey = q => (q.occ || q.image || q.sounds ? '' : answerText(q.prompt).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s.?!:;,]+$/, ''));
+
 // Pick wrong options for a card from the other cards' answers.
 //   Normal: prefer the same deck, a similar length (within ±50%), and shared tags or words, plus some randomness.
 //   Hard:   rank by how alike the text looks, so the traps are plausible.
@@ -151,7 +156,7 @@ function candidatesFor(card, pool, rnd) {
 // include: [label]: these options are always among the wrong ones (if a card in the pool has that answer), e.g. the
 // card a "You mix these up" pair is confused with.
 export function pickDistractors(card, pool, qtype, { hard = false, count = hard ? 5 : 3, rnd = Math.random, withIds = false, include = [] } = {}) {
-  const answer = questionFor(card, qtype).answer;
+  const asked = questionFor(card, qtype), answer = asked.answer, samePrompt = promptKey(asked);
   const seen = new Set([shownKey(answer, qtype)]);
   const words = contentWords(answer);
   const tags = new Set(card.tags || []);
@@ -161,7 +166,8 @@ export function pickDistractors(card, pool, qtype, { hard = false, count = hard 
     // Never a sibling: its answer is on this card's front. (For an image-occlusion card the other boxes' labels are the
     // best wrong options: the picture doesn't show them.)
     if (other.id === card.id || (card.noteId && other.noteId === card.noteId && !hasMasks(card))) return;
-    const label = questionFor(other, qtype).answer;
+    const q = questionFor(other, qtype), label = q.answer;
+    if (samePrompt && promptKey(q) === samePrompt) return;      // it asks the same thing, so its answer is right too
     const key = shownKey(label, qtype);
     if (!key || seen.has(key)) return;      // no duplicate options (as shown), and never the right answer twice
     seen.add(key);

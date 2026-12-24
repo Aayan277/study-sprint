@@ -171,6 +171,7 @@ export function retentionAdvice(all, young, mature, target, { canOptimize = fals
   if (a.verdict === 'over') {
     return `Retention is ${plural(pts(a.gap), 'point')} above your target, so you review more than you need to. A lower target (try “Help me choose”) would save reviews.`;
   }
+  if (a.unsure) return 'Not enough reviews in the last 30 days to say. Keep going.';      // off by 3 points or more, but it could be chance
   if (m.verdict === 'under') return 'On target overall, but mature cards (21 days or more) are slipping. Review them as they come due and don’t skip days.';
   if (y.verdict === 'under') return 'On target overall, but newer cards are slipping. Try fewer new cards per day.';
   return fit === 'ok' || fit === 'poor' ? 'You’re on target.' : 'You’re on target. Nothing to change.';         // (the fit line may still say to tune the settings)

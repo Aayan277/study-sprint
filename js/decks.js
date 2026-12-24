@@ -341,7 +341,7 @@ function moveDecks(el, decks) {
   const selected = new Set();
   openSheet(`
     <h2 id="sheetTitle">Move decks</h2>
-    <input id="moveSearch" type="search" placeholder="Search decks" aria-label="Search decks">
+    <label class="deck-search">${icon('search')}<input id="moveSearch" type="search" placeholder="Search decks" aria-label="Search decks" autocomplete="off"></label>
     <div class="move-list" role="group" aria-label="Decks to move">
       ${choices.map(c => `<label><input type="checkbox" value="${esc(c.id)}"><span>${esc(c.label)}</span></label>`).join('')}
       <p class="muted" id="moveEmpty" hidden>No matching decks</p>
@@ -554,8 +554,20 @@ function modernWorkspace(el, s) {
   side.setAttribute('aria-label', 'Deck panels');
   const subs = q('.subdecks-page');
   if (subs) subs.querySelector('h2')?.insertAdjacentHTML('afterbegin', icon('grid'));
-  side.append(...[subs, panel('dw-study', 'Study this deck', 'layers', study), panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
+  const studyPanel = panel('dw-study', 'Study this deck', 'layers', study);
+  side.append(...[subs, panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
   q('#browser').after(side);      // (after the list in the DOM, so Tab follows the picture: list, then panels; they stack below it on a narrow window)
+  // Study this deck sits in the right column when there is one (1200px, as in modern.css). On a narrower screen it goes above the card
+  // list, so Review is never at the end of a long deck. It is moved in the DOM, not with CSS, so Tab keeps following the picture.
+  const wide = matchMedia('(min-width:1200px)');
+  const placeStudy = () => {
+    if (!wide.matches) head.after(studyPanel);
+    else if (subs) subs.after(studyPanel);
+    else side.prepend(studyPanel);
+  };
+  const onResize = () => { if (side.isConnected) placeStudy(); else wide.removeEventListener('change', onResize); };      // (stops once the page is redrawn)
+  placeStudy();
+  wide.addEventListener('change', onResize);
   q('.more-wrap')?.remove();
   if (options) acts.prepend(options);
 }

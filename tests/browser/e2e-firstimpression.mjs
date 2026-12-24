@@ -31,11 +31,11 @@ const finishSession = async p => {
 
 // ---------- D2: the sample cards match the promise ----------
 let p = await open(real);
-await p.goto(URL); await p.waitForSelector('#wlNext'); await p.click('#wlNext'); await p.waitForSelector('#wlSample');
+await p.goto(URL); await p.waitForSelector('#wlNext'); await p.click('#wlNext'); await p.waitForSelector('#wlCreate');
 const firstOpt = await p.$eval('.wl-opts > :first-child', e => ({ id: e.id, t: e.textContent }));
-ok(firstOpt.id === 'wlSample' && /sample cards/i.test(firstOpt.t) && !/Fastest/.test(firstOpt.t), 'step 2 puts "Try it with sample cards" first, with no badge');
-ok(await p.locator('#wlSample .wl-opt-d').count() === 0, 'the sample option has no description line');
-await p.click('#wlSample'); await p.waitForSelector('#showBtn');
+ok(firstOpt.id === 'wlCreate' && !/sample/i.test(await p.textContent('.wl-opts')), 'step 2 starts with making a deck; the sample cards are offered once, on the welcome screen');
+ok(await p.locator('#wlCreate.fr-first').count() === 1, 'making a deck is the highlighted choice');
+await p.click('#wlBack'); await p.click('#wlTry'); await p.waitForSelector('#showBtn');
 for (const r of [1, 3, 4]) { await p.click('#showBtn'); await p.click('.rate.r' + r); await p.waitForTimeout(80); }
 await p.waitForSelector('.fr-when');
 const when = await p.$$eval('.fr-when li', l => l.map(x => x.textContent));

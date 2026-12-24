@@ -375,7 +375,8 @@ body.welcome:not(.focus) .toast{top:calc(56px + env(safe-area-inset-top,0px));bo
 .move-list label:not([hidden]){display:flex;gap:12px;align-items:center;min-height:44px;padding:6px;overflow-wrap:anywhere;cursor:pointer}
 .move-list label:has(:checked){background:var(--accent-tint)}
 .move-list input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--accent)}
-#moveParent,#moveSearch{width:100%;max-width:100%;min-height:44px}
+#moveParent{width:100%;max-width:100%;min-height:44px}
+#moveSearch{min-height:44px}
 #moveWarning{margin-top:var(--s-2)}
 .resume .ico{vertical-align:-3px;margin-right:4px}
 .filtered{margin:calc(var(--s-1) * -1) 0 var(--s-5)}

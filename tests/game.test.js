@@ -25,6 +25,20 @@ test('question types: front→back, back→front, typing uses the short side', (
   assert.equal(playableCards([c, longBack, bothLong], 'typing').length, 2);
 });
 
+test('a wrong option is never another right answer: cards that ask the same thing are left out', () => {
+  const car = [card('el coche', 'the car'), card('el auto', 'The car.'), card('el carro', 'the  car')];
+  const pool = [...car, card('el perro', 'the dog'), card('el gato', 'the cat'), card('la casa', 'the house'), card('el libro', 'the book')];
+  for (let s = 1; s < 30; s++) for (const hard of [false, true]) {
+    const got = pickDistractors(car[0], pool, 'back', { hard, rnd: seeded(s) });
+    assert.ok(got.length >= 3 && !got.includes('el auto') && !got.includes('el carro'), got.join());
+  }
+  // signs are part of the question, and a shared prompt with a picture says nothing about the answer
+  const sums = [card('5 + 3', '8'), card('5 - 3', '2'), card('5 * 3', '15'), card('5 / 3', '1.67')];
+  assert.equal(pickDistractors(sums[0], sums, 'front', { rnd: seeded(2) }).length, 3);
+  const flags = ['France', 'Spain', 'Italy', 'Peru'].map((c, i) => card('Which country?', c, { frontImage: 'img' + i }));
+  assert.equal(pickDistractors(flags[0], flags, 'front', { rnd: seeded(2) }).length, 3);
+});
+
 test('multiple choice needs 4 different answers', () => {
   const three = [card('a', '1'), card('b', '2'), card('c', '3')];
   assert.equal(canMultipleChoice(three, 'front'), false);

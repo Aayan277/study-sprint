@@ -224,6 +224,16 @@ test('retentionVerdict: needs enough reviews and a gap beyond the noise', () => 
   assert.ok(Math.abs(retentionVerdict({ n: 100, ok: 84 }, 0.9).gap + 0.06) < 1e-12);
 });
 
+test('well off the target on few reviews is "too few to say", not "on target"', () => {
+  assert.equal(retentionVerdict({ n: 62, ok: 52 }, 0.9).unsure, true);              // 84%: 6 points under, but it could be chance
+  assert.equal(retentionVerdict({ n: 115, ok: 99 }, 0.9).unsure, true);             // 86%
+  assert.equal(retentionVerdict({ n: 300, ok: 270 }, 0.9).unsure, undefined);       // on target
+  assert.equal(retentionVerdict({ n: 100, ok: 87 }, 0.9).unsure, undefined);        // 3 points is the margin itself
+  assert.equal(retentionVerdict({ n: 300, ok: 240 }, 0.9).unsure, undefined);       // clearly under
+  const b = { n: 62, ok: 52 };
+  assert.match(retentionAdvice(b, b, b, 0.9), /Not enough reviews/);
+});
+
 test('the one-line advice uses plain words and names the way out', () => {
   const t = 0.9;
   // both kinds of card equally under: the general line, with the way out
