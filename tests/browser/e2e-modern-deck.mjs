@@ -49,6 +49,19 @@ const cardCount = (p, deck) => p.evaluate(async d => (await (await import('./js/
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
   ok((await p.textContent('.dw-study .deck-counts')).includes('due today'), 'Study this deck shows the real due count');
 
+  // on a narrower window Study this deck is above the card list (Review is never at the end of a long deck), and it goes back when it widens
+  const order = () => p.evaluate(() => [...document.querySelectorAll('.dw-head, .dw-study, #browser, .dw-side')].map(e => e.id || e.classList[e.classList.length - 1]));
+  for (const width of [390, 1100]) {
+    await p.setViewportSize({ width, height: 844 });
+    await p.waitForFunction(() => document.querySelector('.dw-head + .dw-study'));
+    const [study, cards] = [await box('.dw-study'), await box('#browser')];
+    ok(study.y + study.height <= cards.y && (await box('#reviewBtn')).y < 844, `${width}px: Review is above the card list, on the first screen`);
+    ok((await order()).join() === 'dw-head,dw-study,browser,dw-side', `${width}px: Tab follows what is drawn`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.waitForFunction(() => document.querySelector('.dw-side .subdecks-page + .dw-study'));
+  ok(true, 'a wide window has it back under Subdecks in the right column');
+
   // each action does what it did
   await p.click('#editDeck'); await sheetOpen(p);
   ok(await p.isVisible('#deckName') && await p.evaluate(() => !document.getElementById('sheet').classList.contains('side')), 'Edit deck opens as a centred dialog');

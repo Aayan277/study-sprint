@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  elapsedFor, recentMisses, buildTest, askable, reviewIndices, retryQuestions, cleanCfg, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
+  elapsedFor, recentMisses, buildTest, askable, reviewIndices, retryQuestions, cleanCfg, defaultKinds, prepareTest, weakOrder, scoreRun, gradeAnswer, isAnswered, givenText, byTag, byDeck, missedIds, tagChoices, narrowByTags,
   newRun, newState, parseRun, timeLeft, retakeRun, addResult, recentResults, cleanHistory, cleanPrefs, clock, UNTAGGED, HISTORY_MAX, RUN_MAX_AGE
 } from '../js/mock-exam-logic.js';
 
@@ -391,4 +391,21 @@ test('adaptive rotates just-correct cards out when other material is available',
     justAnswered: new Set(['c0', 'c2', 'c4']), rnd: seeded()
   });
   assert.deepEqual(questions.map(q => q.cardId).sort(), ['c1', 'c3', 'c5']);
+});
+
+test('the default types leave no card out: one too long to type is self-marked, and one that can be typed is typed', () => {
+  const long = i => card(i, { front: `A long question ${i} `.repeat(12), back: `A long answer ${i} `.repeat(12) });
+  const deck = [...cards(6), ...[6, 7, 8, 9].map(long)];
+  const kinds = defaultKinds(prepareTest(deck).kinds);
+  assert.deepEqual(kinds, ['typing', 'cloze', 'self']);
+  for (let s = 1; s < 10; s++) {
+    const { questions } = buildTest(deck, { count: 'all', kinds }, { rnd: seeded(s) });
+    assert.equal(questions.length, 10);
+    for (const q of questions) assert.equal(q.kind, +q.cardId.slice(1) < 6 ? 'typing' : 'self');
+  }
+  // a deck that can all be typed stays written only
+  assert.deepEqual(defaultKinds(prepareTest(cards(8)).kinds), ['typing', 'cloze']);
+  // so does one whose left-out cards can't be asked any other way either (two different answers to one prompt)
+  const twins = [card(8, { front: 'Same' }), card(9, { front: 'Same' })];
+  assert.deepEqual(defaultKinds(prepareTest([...cards(8), ...twins]).kinds), ['typing', 'cloze']);
 });

@@ -28,7 +28,8 @@ try {
     await page.reload();
     await page.goto('http://localhost:8123/#/deck/long');
     await page.click('#testBtn');
-    await page.click('label:has(input[name=kind][value=self])');
+    assert.ok(await page.isChecked('input[name=kind][value=self]'));      // cards too long to type start self-marked
+    await page.click('#ptCustomBtn');
     await page.fill('#ptCount', '201');
     assert.ok(await page.isDisabled('#ptStart'));
     await page.fill('#ptCount', '4');

@@ -8,6 +8,11 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.84', items: [
+    'Pasted notes that mix dashes, colons and equals signs now make the right cards.',
+    'Review is at the top of a deck’s page on phones. Play no longer marks a second right answer wrong.',
+    'Practice tests include cards that are too long to type: you mark those yourself.',
+  ] },
   { version: '4.83', items: [
     'Move several decks together, or open a game from a deck.',
     'Resume unfinished practice tests from Today and filter repeated misses in Stats.',

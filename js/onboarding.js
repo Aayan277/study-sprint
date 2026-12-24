@@ -1,7 +1,7 @@
 // The first-run start: what a brand-new install opens on instead of a filled-in sample deck.
 //
-//   1. Pitch          a landing page: a mini card, three points and one button (two columns on a computer)
-//   2. Add cards      try sample cards, create a deck, paste notes, or import a file or Anki deck (Import lets the person pick or create a deck)
+//   1. Pitch          a landing page: a mini card, three points, and Get started or try the sample cards (two columns on a computer)
+//   2. Add cards      create a deck, paste notes, or import a file or Anki deck (Import lets the person pick or create a deck)
 //   3. Guided review  about 3 cards (a real review: the answers are saved)
 //
 // Every step can be skipped, and once it has been finished or skipped it never shows again (the `onboarded`
@@ -124,9 +124,7 @@ function drawAdd(el, api) {
         </div>
       </div>
       <div class="wl-opts">
-        <button class="wl-opt fr-first" type="button" id="wlSample">
-          <span class="wl-opt-t">Try it with sample cards</span>${icon('chevron')}</button>
-        <button class="wl-opt" type="button" id="wlCreate">
+        <button class="wl-opt fr-first" type="button" id="wlCreate">
           <span class="wl-opt-t"></span>${icon('chevron')}</button>
         <button class="wl-opt" type="button" id="wlPaste">
           <span class="wl-opt-t">Paste your notes</span>${icon('chevron')}</button>
@@ -142,9 +140,7 @@ function drawAdd(el, api) {
     flow.goal = id;
     const goal = GOALS[id];
     goals.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.goal === id)));
-    create.classList.toggle('fr-first', !!goal);
     create.querySelector('span').textContent = goal?.action || 'Create a deck';
-    $('wlSample').classList.toggle('fr-first', !goal);
   };
   choose(flow.goal);
   goals.forEach(b => b.addEventListener('click', () => choose(flow.goal === b.dataset.goal ? null : b.dataset.goal)));
@@ -168,7 +164,6 @@ function drawAdd(el, api) {
   const toImport = tab => leave(api, `#/import//${tab}`);
   $('wlPaste').addEventListener('click', () => toImport('paste'));
   $('wlFile').addEventListener('click', () => toImport('file'));
-  wireSample($('wlSample'), api);
 }
 
 function wireSample(sample, api) {

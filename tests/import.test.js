@@ -136,6 +136,53 @@ test('rule 6: Notion-style table with alignment colons and an escaped pipe', () 
   assert.deepEqual(parseText(text).rows, [['OR', 'a | b'], ['AND', 'a & b']]);
 });
 
+// ---------- notes that mix separators ----------
+test('mixed separators: each line splits at its own one', () => {
+  const text = 'Mitosis - two identical cells\nMeiosis - four gametes\nATP: energy molecule\nVelocity = distance / time';
+  const want = [['Mitosis', 'two identical cells'], ['Meiosis', 'four gametes'], ['ATP', 'energy molecule'], ['Velocity', 'distance / time']];
+  assert.deepEqual(cards(text), want);
+  assert.equal(formatOf(text).label, "separated by '-' or ':' or '='");
+  // a blank line between the groups changes nothing, and a line without a separator is left to fill in
+  assert.deepEqual(cards(text.replace('\nATP', '\n\nATP')), want);
+  assert.deepEqual(cards(text + '\nA line on its own'), [...want, ['A line on its own', '']]);
+});
+test('mixed separators: the first one in the line wins, and commas in definitions are left alone', () => {
+  assert.deepEqual(cards('ATP: energy - fast, small\nMitosis - two cells: identical, diploid\nDNA: code, double\nRNA - copy, single\nRibosome: makes protein, large\nLipid = fat, oil'),
+    [['ATP', 'energy - fast, small'], ['Mitosis', 'two cells: identical, diploid'], ['DNA', 'code, double'], ['RNA', 'copy, single'], ['Ribosome', 'makes protein, large'], ['Lipid', 'fat, oil']]);
+});
+test('mixed separators: the odd line out in a list with one separator splits too', () => {
+  assert.deepEqual(cards('A - one\nB - two\nC - three\nD: four'), [['A', 'one'], ['B', 'two'], ['C', 'three'], ['D', 'four']]);
+});
+test('mixed separators: one question or one repeated term does not spoil a long list', () => {
+  const list = ['Mitosis - two cells', 'Meiosis - four gametes', 'ATP: energy', 'DNA: genetic code', 'RNA = copy', 'Ribosome - makes protein', 'Lysosome: digests waste', 'Golgi - packages', 'Nucleus: holds DNA', 'Osmosis = water moves', 'Enzyme - speeds reactions'];
+  for (const odd of ['Null hypothesis: is there no effect?', 'ATP - made in mitochondria']) {
+    const got = cards([...list, odd].join('\n'));
+    assert.equal(got.length, 12);
+    assert.deepEqual([got[0], got[2], got[4]], [['Mitosis', 'two cells'], ['ATP', 'energy'], ['RNA', 'copy']]);
+  }
+  // commas without spaces inside the definitions: not a spreadsheet, since the rows have different numbers of cells
+  assert.deepEqual(cards('Lipids: fats,oils,waxes\nCarbs: sugars,starch,fibre\nProteins - enzymes,hormones\nWater - solvent,polar\nSalts: ions,minerals')[0], ['Lipids', 'fats,oils,waxes']);
+});
+test('mixed separators: blocks, alternating lines, comma lists and sentences are read as before', () => {
+  assert.deepEqual(cards('What is ATP - in short?\nEnergy\n\nWhat is DNA: in short?\nGenetic code'), [['What is ATP - in short?', 'Energy'], ['What is DNA: in short?', 'Genetic code']]);
+  assert.deepEqual(cards('Mitosis\nDivision: two cells\nMeiosis\nFour cells - gametes'), [['Mitosis', 'Division: two cells'], ['Meiosis', 'Four cells - gametes']]);
+  assert.deepEqual(cards('cell, unit: smallest\natp, energy - fast\ndna, code\nrna, copy: single'), [['cell', 'unit: smallest'], ['atp', 'energy - fast'], ['dna', 'code'], ['rna', 'copy: single']]);
+  // a spreadsheet without a header row keeps its columns, whatever is inside the cells
+  assert.deepEqual(cards('"Photosynthesis: where?","Chloroplast, in plants"\n"Respiration - where?","Mitochondria, in all cells"\n"Glycolysis: where?","Cytoplasm"\n"Krebs - where?","Matrix, inner"'),
+    [['Photosynthesis: where?', 'Chloroplast, in plants'], ['Respiration - where?', 'Mitochondria, in all cells'], ['Glycolysis: where?', 'Cytoplasm'], ['Krebs - where?', 'Matrix, inner']]);
+  assert.equal(parseText('Bio: Mitosis,two cells,ch1\nBio - Meiosis,four cells,ch2\nChem: Acid,donor,ch3\nChem - Base,acceptor,ch3').columns.length, 3);
+  // question and answer lines that happen to have separators in them
+  assert.deepEqual(cards('1. Which is right - a or b?\nAnswer is b: always\n2. Which is wrong - c or d?\nAnswer is c: never'),
+    [['Which is right - a or b?', 'Answer is b: always'], ['Which is wrong - c or d?', 'Answer is c: never']]);
+  assert.deepEqual(cards('Case 1: chest pain\nMyocardial infarction - STEMI\n\nCase 2: leg swelling\nDVT - give heparin'),
+    [['Case 1: chest pain', 'Myocardial infarction - STEMI'], ['Case 2: leg swelling', 'DVT - give heparin']]);
+  assert.equal(cards('Mitosis - overview\nDefinition: two cells\nStages: four\n\nMeiosis - overview\nDefinition: four cells\nStages: eight').length, 2);
+  // a title above the list is left for the person to delete, not made into a card
+  assert.deepEqual(cards('Chapter 3: Cells\nA - one\nB - two\nC - three')[0], ['Chapter 3: Cells', '']);
+  const long = 'a very long sentence that goes on for some time before anything like a separator turns up in it';
+  assert.equal(formatOf(`${long} - x\n${long}: y\n${long} = z`).id, 'none');
+});
+
 // ---------- rule 7: blocks and alternating lines ----------
 test('rule 7: blocks separated by blank lines', () => {
   const text = 'Photosynthesis\nPlants turn light into sugar\nHappens in chloroplasts\n\nRespiration\nCells break down sugar for energy';

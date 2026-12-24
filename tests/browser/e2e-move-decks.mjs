@@ -32,7 +32,7 @@ try {
     const check = id => p.check('.move-list input[value="' + id + '"]');
     await check('child');
     await check('a');
-    assert.ok(await p.isDisabled('#moveParent option[value="child"]'));
+    assert.ok(await p.$eval('#moveParent option[value="child"]', o => o.disabled));
     await p.fill('#moveSearch', 'b');
     await check('b');
     await p.selectOption('#moveParent', 'exam');

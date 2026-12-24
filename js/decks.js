@@ -341,7 +341,7 @@ function moveDecks(el, decks) {
   const selected = new Set();
   openSheet(`
     <h2 id="sheetTitle">Move decks</h2>
-    <input id="moveSearch" type="search" placeholder="Search decks" aria-label="Search decks">
+    <label class="deck-search">${icon('search')}<input id="moveSearch" type="search" placeholder="Search decks" aria-label="Search decks" autocomplete="off"></label>
     <div class="move-list" role="group" aria-label="Decks to move">
       ${choices.map(c => `<label><input type="checkbox" value="${esc(c.id)}"><span>${esc(c.label)}</span></label>`).join('')}
       <p class="muted" id="moveEmpty" hidden>No matching decks</p>
@@ -517,6 +517,9 @@ export async function renderDeck(el, deckId) {
   if (add && top && el.querySelector('.dw-side')) { add.classList.replace('ghost', 'primary'); add.innerHTML = `${icon('plus')} Add card`; add.setAttribute('aria-label', 'Add card'); top.append(add); }
 }
 
+// One listener for the window's width, whichever deck page is open (placeStudy belongs to the page drawn last).
+let wideDeck = null, placeStudy = () => {};
+
 // Modern (Beta): the V10 workspace, cards on the left and panels on the right. Nothing is re-made: the page above is drawn as usual and its
 // buttons (same ids, same handlers) are moved into the panels, so every action keeps working and only appears where V10 puts it.
 function modernWorkspace(el, s) {
@@ -554,8 +557,20 @@ function modernWorkspace(el, s) {
   side.setAttribute('aria-label', 'Deck panels');
   const subs = q('.subdecks-page');
   if (subs) subs.querySelector('h2')?.insertAdjacentHTML('afterbegin', icon('grid'));
-  side.append(...[subs, panel('dw-study', 'Study this deck', 'layers', study), panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
+  const studyPanel = panel('dw-study', 'Study this deck', 'layers', study);
+  side.append(...[subs, panel('dw-exam', 'Exam prep', 'calendar', exam), panel('dw-org', 'Organise', 'sliders', organise)].filter(Boolean));
   q('#browser').after(side);      // (after the list in the DOM, so Tab follows the picture: list, then panels; they stack below it on a narrow window)
+  // Study this deck sits in the right column when there is one (1200px, as in modern.css). On a narrower screen it goes above the card
+  // list, so Review is never at the end of a long deck. It is moved in the DOM, not with CSS, so Tab keeps following the picture.
+  if (!wideDeck) { wideDeck = matchMedia('(min-width:1200px)'); wideDeck.addEventListener('change', () => placeStudy()); }
+  placeStudy = () => {
+    const focused = studyPanel.contains(document.activeElement) ? document.activeElement : null;      // moving an element drops its focus
+    if (!wideDeck.matches) head.after(studyPanel);
+    else if (subs) subs.after(studyPanel);
+    else side.prepend(studyPanel);
+    focused?.focus({ preventScroll: true });
+  };
+  placeStudy();
   q('.more-wrap')?.remove();
   if (options) acts.prepend(options);
 }

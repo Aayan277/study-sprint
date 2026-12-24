@@ -79,15 +79,15 @@ function bucketLine(name, b, target) {
   const v = retentionVerdict(b, target);
   if (v.verdict === 'few') return `<li><span class="hc-name">${name}</span><span class="hc-val">${b.n ? `${b.n} reviews, too few to say` : 'No reviews'}</span></li>`;
   const pts = Math.round(Math.abs(v.gap) * 100);
-  const word = v.verdict === 'on' ? 'on target' : `${pts} point${pts === 1 ? '' : 's'} ${v.verdict === 'under' ? 'under' : 'above'}`;
-  return `<li><span class="hc-name">${name}</span><span class="hc-val"><b class="mono">${whole(v.rate)}</b> of ${b.n} <span class="hc-gap ${v.verdict}"><span aria-hidden="true">${ICON[v.verdict]}</span> ${esc(word)}</span></span></li>`;
+  const word = v.unsure ? 'too few to say' : v.verdict === 'on' ? 'on target' : `${pts} point${pts === 1 ? '' : 's'} ${v.verdict === 'under' ? 'under' : 'above'}`;
+  return `<li><span class="hc-name">${name}</span><span class="hc-val"><b class="mono">${whole(v.rate)}</b> of ${b.n} <span class="hc-gap ${v.verdict}"><span aria-hidden="true">${v.unsure ? '≈' : ICON[v.verdict]}</span> ${esc(word)}</span></span></li>`;
 }
 
 function retentionSection(r) {
   const t = r.ret.target;
   const all = r.ret.all;
   const v = retentionVerdict(all, t);
-  return `<section class="hc-sec" aria-labelledby="hcRet"><h3 id="hcRet">Retention, last 30 days ${badge(v.verdict === 'few' ? 'unknown' : v.verdict, { few: 'Not enough yet', on: 'On target', under: 'Under target', over: 'Above target' }[v.verdict])}</h3>
+  return `<section class="hc-sec" aria-labelledby="hcRet"><h3 id="hcRet">Retention, last 30 days ${badge(v.verdict === 'few' || v.unsure ? 'unknown' : v.verdict, v.unsure ? 'Not enough yet' : { few: 'Not enough yet', on: 'On target', under: 'Under target', over: 'Above target' }[v.verdict])}</h3>
     <p>How often you remembered cards when they came due${Number.isFinite(t) ? `, against your target of <b class="mono">${whole(t)}</b>` : ''}.</p>
     <ul class="hc-list">${bucketLine(`Young cards <small>(gap under ${YOUNG_DAYS} days)</small>`, r.ret.young, t)}${bucketLine(`Mature cards <small>(${YOUNG_DAYS} days or more)</small>`, r.ret.mature, t)}</ul>
     <p class="hc-sug">${esc(retentionAdvice(all, r.ret.young, r.ret.mature, t, { canOptimize: r.canOptimize, fit: fitGrade(r) }))}</p></section>`;

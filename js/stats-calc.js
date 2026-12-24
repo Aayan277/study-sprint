@@ -405,13 +405,15 @@ export function retentionByAge(logs, now = Date.now(), periods = [7, 30, 90], { 
 //   bucket { n, ok } from retentionByAge (all, young or mature), target 0 to 1
 // 'few' (under RET_MIN_N reviews), or 'under' / 'over' / 'on': the gap has to be at least 3 points AND at least 1.64 standard
 // errors (a one-sided 95% test), so a handful of reviews cannot cry wolf. gap = remembered share minus target.
+// unsure: true with 'on' when the gap is 3 points or more but there are too few reviews to be certain of it: not a warning, and not "on target".
 export const RET_MIN_N = 30, RET_MARGIN = 0.03;
 export function retentionVerdict(bucket, target) {
   if (!bucket || bucket.n < RET_MIN_N || !Number.isFinite(target)) return { verdict: 'few', gap: null, rate: bucket && bucket.n ? bucket.ok / bucket.n : null };
   const rate = bucket.ok / bucket.n;
   const gap = rate - target;
   const margin = Math.max(RET_MARGIN, 1.64 * Math.sqrt(Math.max(rate * (1 - rate), 0.01) / bucket.n));
-  return { verdict: gap < -margin ? 'under' : gap > margin ? 'over' : 'on', gap, rate };
+  const verdict = gap < -margin ? 'under' : gap > margin ? 'over' : 'on';
+  return { verdict, gap, rate, ...(verdict === 'on' && Math.abs(gap) > RET_MARGIN + 1e-9 ? { unsure: true } : {}) };
 }
 
 // ---------- reviews per day ----------

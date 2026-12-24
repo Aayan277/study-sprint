@@ -258,7 +258,46 @@ function trySeparator(lines, sep) {
   return { sep, rows, score: rows.length ? good.length / rows.length : 0, avgFront };
 }
 
-function bestSeparator(lines) {
+// Notes typed by hand often mix separators: "Mitosis - ..." on one line, "ATP: ..." on the next. Split each line at whichever ordinary
+// separator comes first in it. A front longer than MIXED_FRONT is a sentence with a dash or colon in it, not a term, so it doesn't count.
+const MIXED_FRONT = 80;
+const HEADING = /^(?:chapter|unit|lecture|lesson|week|module|section|topic|part)\s*\d+\b/i;      // "Chapter 3: Cells" is a title, not a card
+function splitMixed(line) {
+  if (HEADING.test(line)) return null;
+  const parts = NORMAL.map(sep => ({ sep, row: splitFirst(line, sep) })).filter(p => p.row && p.row[0].length <= MIXED_FRONT);
+  return parts.sort((a, b) => a.row[0].length - b.row[0].length)[0] || null;
+}
+// Signs that the separators inside the lines are only punctuation and the paste has another pattern (question and answer lines, say):
+//   backs that end in "?" (the lines are whole questions), fronts that repeat ("Definition: ..." under every term), or
+//   lines that take turns: 1, 3, 5... all with one separator and 2, 4, 6... all with another.
+// The first two need a fifth of the lines, so one odd line in a long list doesn't count.
+function otherPattern(parts, good) {
+  const some = good.length * 0.2;
+  if (good.filter(p => p.row[1].endsWith('?')).length >= some) return true;
+  if (good.length - new Set(good.map(p => p.row[0].toLowerCase())).size >= some) return true;
+  if (parts.length < 4 || parts.length % 2) return false;
+  const used = odd => new Set(parts.filter((p, i) => p && i % 2 === odd).map(p => p.sep));
+  const [a, b] = [used(0), used(1)];
+  return a.size === 1 && b.size === 1 && [...a][0] !== [...b][0];
+}
+// A spreadsheet's commas: every row has the same number of cells, and no comma outside quotes is followed by a space (as in a sentence).
+function isCommaTable(lines) {
+  const rows = parseCommaRows(lines.join('\n'));
+  return rows.every(r => r.length === rows[0].length) && !lines.some(l => l.replace(/"[^"]*"/g, '').includes(', '));
+}
+function tryMixed(lines) {
+  const parts = lines.map(splitMixed), good = parts.filter(Boolean);
+  if (!good.length || otherPattern(parts, good)) return null;
+  return {
+    mixed: true,
+    seps: NORMAL.filter(sep => good.some(p => p.sep === sep)),
+    rows: lines.map((l, i) => parts[i]?.row || [l, '']),
+    score: good.length / (lines.length || 1),
+    avgFront: good.reduce((n, p) => n + p.row[0].length, 0) / (good.length || 1)
+  };
+}
+
+function bestSeparator(lines, { blocks = false } = {}) {
   for (const sep of STRONG) {
     const t = trySeparator(lines, sep);
     if (t.score >= MIN_SCORE) return t;
@@ -267,13 +306,18 @@ function bestSeparator(lines) {
   if (normal.length) {
     const top = Math.max(...normal.map(t => t.score));
     // Among separators that fit about as well as the best one, pick the one with the shortest fronts.
-    return normal.filter(t => t.score >= top - 0.1).sort((a, b) => a.avgFront - b.avgFront)[0];
+    const best = normal.filter(t => t.score >= top - 0.1).sort((a, b) => a.avgFront - b.avgFront)[0];
+    // The few lines that don't have it may use another one: "ATP: energy" in a list of "term - definition".
+    return { ...best, rows: best.rows.map((r, i) => (r[1] ? r : splitMixed(lines[i])?.row || r)) };
   }
+  // No single separator fits, but together they do. Blocks between blank lines are a pattern of their own, so there every line has to split.
+  const mixed = tryMixed(lines);
+  const mixedFits = !!mixed && mixed.score >= (blocks ? 1 : MIN_SCORE);
   for (const sep of WEAK) {
     const t = trySeparator(lines, sep);
-    if (t.score >= MIN_SCORE) return t;
+    if (t.score >= MIN_SCORE && !(mixedFits && mixed.avgFront < t.avgFront && !isCommaTable(lines))) return t;      // (the commas may all be inside the definitions)
   }
-  return null;
+  return mixedFits ? mixed : null;
 }
 
 // ---------- rule 7: blocks and alternating lines ----------
@@ -356,11 +400,11 @@ export function parseText(text) {
   }
 
   // Rules 3, 4 and 9 (Quizlet exports are tab-separated).
-  const best = bestSeparator(lines);
-  if (best) return finish(best.rows, { id: 'separator', sep: best.sep, label: `separated by ${sepLabel(best.sep)}` });
+  const blocks = tryBlocks(text);
+  const best = bestSeparator(lines, { blocks: !!blocks });
+  if (best) return finish(best.rows, { id: 'separator', sep: best.sep, ...(best.mixed ? { mixed: true } : {}), label: `separated by ${(best.seps || [best.sep]).map(sepLabel).join(' or ')}` });
 
   // Rule 7: blocks separated by blank lines, then alternating lines.
-  const blocks = tryBlocks(text);
   if (blocks) return finish(blocks, { id: 'blocks', label: 'in blocks separated by blank lines' });
   if (lines.length >= 2 && lines.length % 2 === 0) {
     const rows = [];

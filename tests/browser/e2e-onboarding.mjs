@@ -38,7 +38,7 @@ ok(await p.locator('#wlSkip').isVisible() && await p.locator('#wlBack').isVisibl
 c = await counts(p);
 ok(c.decks.length === 0, 'nothing creates a deck from the pitch');
 const opts = await p.$$eval('.wl-opt-t', e => e.map(x => x.textContent));
-ok(JSON.stringify(opts.map(x => x.trim())) === '["Try it with sample cards","Create a deck","Paste your notes","Import a file or Anki deck"]', 'step 2 has all four choices, the sample first, with no badge: ' + opts);
+ok(JSON.stringify(opts.map(x => x.trim())) === '["Create a deck","Paste your notes","Import a file or Anki deck"]', 'step 2 has the three ways to add your own cards (the sample cards are on the welcome screen): ' + opts);
 ok(await p.locator('#wlSkip').isVisible(), 'step 2 can be skipped');
 await noHScroll(p, 'add cards'); await p.screenshot({ path: SP + '/onb-3.png' });
 // Back returns to the pitch, and forward again still works
@@ -96,8 +96,8 @@ await p.context().close();
 
 // ---- the sample deck choice ----
 p = await fresh();
-await p.goto(URL); await p.waitForSelector('#wlNext'); await p.click('#wlNext'); await p.waitForSelector('#wlSample');
-await p.click('#wlSample'); await p.waitForSelector('.guide #showBtn');
+await p.goto(URL); await p.waitForSelector('#wlTry');
+await p.click('#wlTry'); await p.waitForSelector('.guide #showBtn');
 c = await counts(p);
 ok(c.decks.some(d => d.id === 'sample') && c.cards === 12, 'Try the sample deck adds the sample deck (fixed id "sample", 12 cards)');
 ok((await p.textContent('.flash-deck')) === 'Sample deck' && c.decks.find(d => d.id === 'sample').name === 'Sample deck' && !c.decks.find(d => d.id === 'sample').course, 'the guided review uses the sample deck, named Sample deck, with no course code');
@@ -181,9 +181,9 @@ await p.evaluate(() => { location.hash = '#/welcome/again'; }); await p.waitForS
 ok(p.url().endsWith('#/welcome/again'), '#/welcome/again re-opens the pitch ("How it works")');
 await p.context().close();
 p = await fresh();
-await p.goto(URL); await p.waitForSelector('#wlNext'); await p.click('#wlNext'); await p.waitForSelector('#wlSample');
+await p.goto(URL); await p.waitForSelector('#wlTry');
 await p.evaluate(async () => { const db = await import('./js/db.js'); await db.addDeckWithCards({ id: 'sample', name: 'My edited sample', color: '#46A758', created: 1 }, [{ id: 'sx', deckId: 'sample', front: 'q', back: 'a', tags: [], created: 1 }]); });
-await p.click('#wlSample'); await p.waitForSelector('.guide, .today-hero, .empty'); await p.waitForTimeout(300);
+await p.click('#wlTry'); await p.waitForSelector('.guide, .today-hero, .empty'); await p.waitForTimeout(300);
 const sampleNow = await p.evaluate(async () => { const db = await import('./js/db.js'); return { name: (await db.getDeck('sample')).name, cards: (await db.getAll('cards')).filter(c => c.deckId === 'sample').length }; });
 ok(sampleNow.name === 'My edited sample' && sampleNow.cards === 1, 'Try the sample deck leaves an existing sample deck alone');
 await p.context().close();

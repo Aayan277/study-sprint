@@ -107,7 +107,7 @@ async function loadRetentionLogs(logs) {
 const RS_PERIODS = [7, 30, 90];
 const RS_MIN = 0.5;       // the scale of the dots runs from 50% to 100%
 const rsPos = v => +((Math.min(1, Math.max(RS_MIN, v)) - RS_MIN) / (1 - RS_MIN)).toFixed(4);   // 0 to 1 along the track; the CSS keeps it inside the track's ends
-const RS_MARK = { on: '✓', under: '▼', over: '▲' };
+const RS_MARK = { on: '✓', under: '▼', over: '▲', unsure: '≈' };
 function retSplitHTML(res, hasLogs, modern) {
   if (!hasLogs) return '<p class="muted">Nothing due in the last 90 days yet.</p>';
   const rowHTML = (label, b, target) => {
@@ -115,9 +115,9 @@ function retSplitHTML(res, hasLogs, modern) {
     if (modern && b.n < RET_MIN_N) return `<div class="rs-row"><span class="rs-name">${label}</span><span class="rs-track" aria-hidden="true"></span><span class="rs-val">${b.ok} of ${b.n} remembered</span></div>`;
     const rate = b.ok / b.n;
     const v = retentionVerdict(b, target);            // the same verdict as the health check
-    const kind = v.verdict === 'few' ? 'on' : v.verdict;
+    const kind = v.verdict === 'few' ? 'on' : v.unsure ? 'unsure' : v.verdict;
     const pts = v.gap === null ? 0 : Math.round(Math.abs(v.gap) * 100);
-    const word = v.verdict === 'few' ? '' : kind === 'on' ? 'on target' : `${pts} ${pts === 1 ? 'point' : 'points'} ${kind === 'under' ? 'under' : 'above'}`;
+    const word = v.verdict === 'few' ? '' : kind === 'on' ? 'on target' : v.unsure ? 'too few to say' : `${pts} ${pts === 1 ? 'point' : 'points'} ${kind === 'under' ? 'under' : 'above'}`;
     return `<div class="rs-row"><span class="rs-name">${label}</span>
       <span class="rs-track" aria-hidden="true"><i class="rs-dot ${kind}" style="--p:${rsPos(rate)}"></i>${Number.isFinite(target) ? `<i class="rs-target" style="--p:${rsPos(target)}"></i>` : ''}</span>
       <span class="rs-val"><b class="mono">${Math.round(rate * 100)}%</b> <small>of ${b.n}</small>${word ? ` <span class="rs-gap ${kind}"><span aria-hidden="true">${RS_MARK[kind]}</span> ${word}</span>` : ''}</span></div>`;

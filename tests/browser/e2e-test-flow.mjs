@@ -31,13 +31,15 @@ try {
   await page.goto('http://localhost:8123/#/play');
   await page.click('html[data-ui=modern] #playTestBtn');
   await page.selectOption('#ptDeck', 'long');
-  assert.equal(await page.getAttribute('#ptCustomBtn', 'aria-expanded'), 'true');
-  assert.ok(await page.isDisabled('#ptStart'));
-  assert.equal(await page.locator('input[name=kind]:checked').count(), 0);
-  assert.match(await page.textContent('#ptNote'), /No written questions/);
+  // Cards too long to type are asked as self-marked ones, so the test is ready to start with every card in it
+  assert.equal(await page.textContent('#ptStart'), 'Start test · 6 questions');
+  assert.equal(await page.textContent('#ptNote'), '');
+  assert.deepEqual(await page.$$eval('input[name=kind]:checked', l => l.map(i => i.value)), ['self']);
+  await page.click('#ptCustomBtn');
   await page.click('label:has(input[name=kind][value=mc])');
   assert.ok(await page.isEnabled('#ptStart'));
-  console.log('PASS A deck with long text on both sides asks before using multiple choice');
+  await page.click('#ptCustomBtn');       // closed again: the next deck opens with its own state
+  console.log('PASS A deck with long text on both sides starts self-marked, and only uses multiple choice when it is picked');
   await page.selectOption('#ptDeck', 'jp');
   assert.equal(await page.getAttribute('#ptCustomBtn', 'aria-expanded'), 'false');
   assert.equal(await page.textContent('#ptStart'), 'Start test · 6 questions');
