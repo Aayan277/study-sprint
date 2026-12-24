@@ -153,6 +153,16 @@ test('mixed separators: the first one in the line wins, and commas in definition
 test('mixed separators: the odd line out in a list with one separator splits too', () => {
   assert.deepEqual(cards('A - one\nB - two\nC - three\nD: four'), [['A', 'one'], ['B', 'two'], ['C', 'three'], ['D', 'four']]);
 });
+test('mixed separators: one question or one repeated term does not spoil a long list', () => {
+  const list = ['Mitosis - two cells', 'Meiosis - four gametes', 'ATP: energy', 'DNA: genetic code', 'RNA = copy', 'Ribosome - makes protein', 'Lysosome: digests waste', 'Golgi - packages', 'Nucleus: holds DNA', 'Osmosis = water moves', 'Enzyme - speeds reactions'];
+  for (const odd of ['Null hypothesis: is there no effect?', 'ATP - made in mitochondria']) {
+    const got = cards([...list, odd].join('\n'));
+    assert.equal(got.length, 12);
+    assert.deepEqual([got[0], got[2], got[4]], [['Mitosis', 'two cells'], ['ATP', 'energy'], ['RNA', 'copy']]);
+  }
+  // commas without spaces inside the definitions: not a spreadsheet, since the rows have different numbers of cells
+  assert.deepEqual(cards('Lipids: fats,oils,waxes\nCarbs: sugars,starch,fibre\nProteins - enzymes,hormones\nWater - solvent,polar\nSalts: ions,minerals')[0], ['Lipids', 'fats,oils,waxes']);
+});
 test('mixed separators: blocks, alternating lines, comma lists and sentences are read as before', () => {
   assert.deepEqual(cards('What is ATP - in short?\nEnergy\n\nWhat is DNA: in short?\nGenetic code'), [['What is ATP - in short?', 'Energy'], ['What is DNA: in short?', 'Genetic code']]);
   assert.deepEqual(cards('Mitosis\nDivision: two cells\nMeiosis\nFour cells - gametes'), [['Mitosis', 'Division: two cells'], ['Meiosis', 'Four cells - gametes']]);

@@ -268,18 +268,23 @@ function splitMixed(line) {
   return parts.sort((a, b) => a.row[0].length - b.row[0].length)[0] || null;
 }
 // Signs that the separators inside the lines are only punctuation and the paste has another pattern (question and answer lines, say):
-//   a back that ends in "?" (the line is a whole question), the same front twice ("Definition: ..." under every term), or
+//   backs that end in "?" (the lines are whole questions), fronts that repeat ("Definition: ..." under every term), or
 //   lines that take turns: 1, 3, 5... all with one separator and 2, 4, 6... all with another.
+// The first two need a fifth of the lines, so one odd line in a long list doesn't count.
 function otherPattern(parts, good) {
-  if (good.some(p => p.row[1].endsWith('?'))) return true;
-  if (new Set(good.map(p => p.row[0].toLowerCase())).size < good.length) return true;
+  const some = good.length * 0.2;
+  if (good.filter(p => p.row[1].endsWith('?')).length >= some) return true;
+  if (good.length - new Set(good.map(p => p.row[0].toLowerCase())).size >= some) return true;
   if (parts.length < 4 || parts.length % 2) return false;
   const used = odd => new Set(parts.filter((p, i) => p && i % 2 === odd).map(p => p.sep));
   const [a, b] = [used(0), used(1)];
   return a.size === 1 && b.size === 1 && [...a][0] !== [...b][0];
 }
 // A spreadsheet's commas: every row has the same number of cells, and no comma outside quotes is followed by a space (as in a sentence).
-const isCommaTable = (lines, rows) => rows.every(r => r.length === rows[0].length) && !lines.some(l => l.replace(/"[^"]*"/g, '').includes(', '));
+function isCommaTable(lines) {
+  const rows = parseCommaRows(lines.join('\n'));
+  return rows.every(r => r.length === rows[0].length) && !lines.some(l => l.replace(/"[^"]*"/g, '').includes(', '));
+}
 function tryMixed(lines) {
   const parts = lines.map(splitMixed), good = parts.filter(Boolean);
   if (!good.length || otherPattern(parts, good)) return null;
@@ -310,7 +315,7 @@ function bestSeparator(lines, { blocks = false } = {}) {
   const mixedFits = !!mixed && mixed.score >= (blocks ? 1 : MIN_SCORE);
   for (const sep of WEAK) {
     const t = trySeparator(lines, sep);
-    if (t.score >= MIN_SCORE && !(mixedFits && mixed.avgFront < t.avgFront && !isCommaTable(lines, t.rows))) return t;      // (the commas may all be inside the definitions)
+    if (t.score >= MIN_SCORE && !(mixedFits && mixed.avgFront < t.avgFront && !isCommaTable(lines))) return t;      // (the commas may all be inside the definitions)
   }
   return mixedFits ? mixed : null;
 }
