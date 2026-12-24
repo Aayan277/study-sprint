@@ -73,6 +73,18 @@ const ADD_WHEN_ASKED = () => {
   const tap = () => document.getElementById('devAdd')?.click();
   document.addEventListener('DOMContentLoaded', () => new MutationObserver(tap).observe(document.documentElement, { childList: true, subtree: true }));
 };
+// The first time a window opens the app, start-up adds the sample deck and saves the theme, and only then draws a screen. <main> is in the
+// page from the start, so a test that only waited for it could save its own decks and theme first and have start-up write over them.
+// So the first goto() of each page also waits for that first screen. (A page that never draws one carries on after 10 seconds.)
+function waitForFirstScreen(page) {
+  const goto = page.goto.bind(page);
+  let first = true;
+  page.goto = async (...a) => {
+    const res = await goto(...a);
+    if (first) { first = false; await page.waitForFunction(() => { const s = document.getElementById('screen'); return !s || s.childElementCount > 0; }, null, { timeout: 10000 }).catch(() => {}); }
+    return res;
+  };
+}
 export const chromium = {
   launch: async (opts = {}, ...rest) => {
     const { autoAddCards: allAuto = false, ...launchOpts } = opts || {};
@@ -86,6 +98,7 @@ export const chromium = {
       await ctx.addInitScript(SKIP);
       if (autoAddCards) await ctx.addInitScript(ADD_WHEN_ASKED);
       cpuThrottle(ctx);
+      ctx.on('page', waitForFirstScreen);
       return ctx;
     };
     return browser;
