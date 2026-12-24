@@ -165,5 +165,26 @@ try {
   assert.equal(await rows.count(), 5);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   console.log('PASS five decks in light mode fit without an expander or sideways scroll');
+  // Two repeat misses across decks, plus one card with just one miss.
+  await p.evaluate(async () => {
+    const db = await import('./js/db.js');
+    const { daysAgoStart } = await import('./js/stats-calc.js');
+    const rows = ['d0-49', 'd1-99', 'd2-149'].flatMap((cardId, i) =>
+      (i === 2 ? [1] : [1, 2]).map(day => ({ cardId, timestamp: daysAgoStart(day) + 60000 + i,
+        source: 'review', mode: 'flip', state: 2, correct: false, rating: 1, ms: 5000 })));
+    await db.putMany('reviewLog', rows);
+  });
+  await p.reload();
+  await p.click('[data-pattern=repeat]');
+  const misses = await p.textContent('#hardList');
+  assert.match(misses, /Japanese vocabulary 50/);
+  assert.match(misses, /Organic chemistry 100/);
+  assert.doesNotMatch(misses, /World history 150|undefined/);
+  const count = await p.locator('#hardList li').count();
+  assert.equal(await p.textContent('#drillBtn'), 'Review ' + count);
+  await p.click('#drillBtn');
+  await p.waitForSelector('#flash');
+  assert.equal(await p.getAttribute('#rvProg', 'aria-valuemax'), String(count));
+  console.log('PASS multi-deck repeat misses launch the filtered review');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

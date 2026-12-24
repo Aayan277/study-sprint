@@ -99,7 +99,7 @@ export const SECTIONS = [
   { title: 'Play and practice tests', items: [
     { id: 'play', q: 'What are Play and Practice test?', a: `
       <p><b>Play</b> turns a deck into timed rounds for quick practice. <b>Practice test</b>, on Play or a deck’s page, is a marked test with typed or multiple-choice questions. Choose <b>Customise</b> to set question types, tags, order and a timer. Written answers can be self-marked.</p>
-      <p>Unfinished tests can be resumed from Play in the same browser. After a test, <b>Drill missed</b> opens a study session with the cards you got wrong.</p>` },
+      <p>Unfinished tests can be resumed from Today or Play in the same browser. After a test, <b>Drill missed</b> opens a study session with the cards you got wrong.</p>` },
     { id: 'test-counts', q: 'Do Play and test answers count as reviews?', a: `
       <p>Not by default: they do not change your schedule, stats or streak. To count them, turn on <b>Count Play and test answers as reviews</b> in Settings → Study. Due cards are then graded by your answers, and missed cards come back sooner.</p>` },
     { id: 'play-scoring', q: 'How is Play scored?', a: `
