@@ -643,7 +643,7 @@ function autoSpeak(card) {
 // Tell Today whether a session is in progress, so it can offer to resume it.
 function publishLive() {
   live.resume = R?.active
-    ? { left: R.queue.length + R.waiting.length + (R.current ? 1 : 0), deckId: R.deckId, scope: R.scope, day: R.day, version: R.version }
+    ? { left: R.queue.length + R.waiting.length + (R.current ? 1 : 0), deckId: R.deckId, label: R.custom || (R.sprint ? 'Timed sprint' : ''), scope: R.scope, day: R.day, version: R.version }
     : null;
 }
 
@@ -1086,11 +1086,11 @@ async function finish(el) {
   // Reviews a daily review limit left for tomorrow (only worked out when some limit exists): "Review N more" lifts the limit for today.
   const over = data.reviewLeft.byDeck.size ? rest.heldByLimit : 0;
   const goOn = R.sprintStop === 'waiting' ? null : rest.total ? { word: 'Keep going', total: rest.total, ids: chosen } : elsewhere?.total ? { word: 'Continue', total: elsewhere.total, ids: elseIds } : null;
-  // Reviews due by the end of tomorrow (already studied, not suspended or buried), in the same decks.
-  const tomorrowEnd = dayEnd(Date.now(), 1);
+  // Match the forecast: overdue and remaining cards belong to today's bucket.
+  const now = Date.now(), todayEnd = dayEnd(now), tomorrowEnd = dayEnd(now, 1);
   const dueTomorrow = data.cards.filter(c => {
     const st = data.statesById.get(c.id);
-    return inScope.has(c.deckId) && st && st.state !== NEW && st.due <= tomorrowEnd;
+    return inScope.has(c.deckId) && st && st.state !== NEW && st.due > todayEnd && st.due <= tomorrowEnd;
   }).length;
   const streak = await loadStreak(null, { settings: R.settings });
   // You may have switched to another screen while that loaded: don't draw over it.
@@ -1216,7 +1216,13 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('.gl-pop')) return;      // a glossary popover has its own keys (Escape, Space and Enter close it)
   if (e.key === ' ' && e.target.closest?.('#flash.split .rv-back > :is(.flash-recap, .flash-ans)[tabindex="0"]')) return;      // a focused scroll pane (Modern's split card): Space scrolls it, it doesn't reveal or rate
-  const inInput = e.target.matches('input, textarea, select');
+  const inInput = e.target.matches('input, textarea, select') || e.target.isContentEditable;
+  // Holding a reveal key must never rate the answer or advance through more cards.
+  if (e.isComposing) return;
+  if (e.repeat && !inInput) {
+    if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
+    return;
+  }
   if (e.key === 'Escape' && e.target.id === 'typeIn') { e.preventDefault(); e.target.blur(); return; }      // out of the answer box: the single keys work again
   const onButton = onControl(e, 'flash');   // Enter or Space on a focused button should press that button, not flip or rate
   // Settings → Study → Single-key shortcuts (WCAG 2.1.4): off, the letter and number keys do nothing, and Space / Enter only act on the card itself.

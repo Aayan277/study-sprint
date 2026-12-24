@@ -126,6 +126,30 @@ A backup you've never restored is only a hope.
 - [ ] **Delete the downloaded and decrypted backup files** from your computer when you are done (the downloaded zip and the decrypted file). They contain everyone's data.
 - [ ] Delete the throwaway project (**Project Settings → General → Delete project**).
 
+## First user trial
+
+Invite five people first. Include people who already use flashcards and at least one person learning for fun. Try both phones and computers. Fix the biggest obstacle before inviting another five.
+
+**Invitation draft**
+
+> Could you try Study Sprint for ten minutes on the device you normally study on? Pick something you actually want to remember. You can use sample cards or make your own. You don't need an account. I'd love to hear where you got stuck and whether you'd use it again.
+
+**During the session**
+
+1. Ask what they think the app does before they click. Let them choose a starting point without coaching.
+2. Ask them to study three cards of their own. Use disposable examples. Note where they pause, whether they need help, and how long it takes to rate their first personal card. Track sample reviews separately.
+3. Ask them to find the same deck again and practise it another way. Ask what they expect to happen tomorrow.
+4. Ask what would make them keep their current study method. For existing flashcard users, ask what they would worry about losing in a switch.
+5. With permission, follow up after two days. Ask whether they returned before the message, what they did and why.
+
+Keep anonymous notes privately. One row per person is enough. Leave out card contents, account details and screenshots.
+
+| Device | Previous method | First choice | Time to personal review | Needed help? | Biggest obstacle | Returned unaided? |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+Count how many people finished unaided and how many returned. Fix any data loss immediately. Otherwise, prioritise the first obstacle that stopped more than one person. Treat the results as observations from a small group.
+
 ## 10. Later: moving to your own domain
 
 Not needed now. When you buy a domain:

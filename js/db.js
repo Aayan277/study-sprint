@@ -326,6 +326,41 @@ export const getDeck = id => get('decks', id);
 export const saveDeck = deck => put('decks', deck);
 export const getCardsInDeck = deckId => getAllByIndex('cards', 'deckId', deckId);
 
+// Validate and move under the same lock so another tab or sync can't change the
+// tree between the check and the writes. Undo uses the same check in reverse.
+export async function moveDeckParents(before, changes) {
+  const previous = new Map(before.map(d => [d.id, d]));
+  const parents = new Map(changes.map(d => [d.id, d.parentId || '']));
+  if (!parents.size) return false;
+  const db = await openDB();
+  const tx = db.transaction('decks', 'readwrite');
+  const store = tx.objectStore('decks');
+  let moved = false;
+  await inTx(tx, async () => {
+    const current = await done(store.getAll());
+    if (current.length !== before.length || current.some(d => {
+      const old = previous.get(d.id);
+      return !old || old.parentId !== d.parentId || old.examDate !== d.examDate || old.name !== d.name;
+    })) return;
+    const tree = new Map(current.map(d => [d.id, parents.get(d.id) ?? d.parentId]));
+    for (const [id, parent] of parents) {
+      if (!tree.has(id) || (parent && !tree.has(parent))) return;
+      const seen = new Set([id]);
+      for (let next = parent; next; next = tree.get(next)) {
+        if (seen.has(next)) return;
+        seen.add(next);
+      }
+    }
+    const now = stampTime();
+    for (const d of current) if (parents.has(d.id)) {
+      store.put(stamp('decks', { ...d, parentId: parents.get(d.id) }, now));
+    }
+    moved = true;
+  });
+  if (moved) { scheduleChanges++; changed(); }
+  return moved;
+}
+
 // Create a deck and (optionally) its cards in a single save.
 // at: the change time to record (normally now). The sample deck uses 1, "older than anything", so after
 // syncing, a delete or edit made on another device always wins over a fresh device's untouched copy.

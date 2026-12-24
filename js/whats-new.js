@@ -8,6 +8,11 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.83', items: [
+    'Move several decks together, or open a game from a deck.',
+    'Resume unfinished practice tests from Today and filter repeated misses in Stats.',
+    'Try sample cards from the welcome screen. Holding Enter no longer grades a card, and Due tomorrow excludes cards due today.',
+  ] },
   { version: '4.82', items: [
     'Create a deck without picking a study goal, or start one after trying the sample cards.',
     'If you leave setup early, you can add your first card from Today.',

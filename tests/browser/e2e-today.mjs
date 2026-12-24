@@ -54,6 +54,7 @@ ok(!(await focusOn()), 'focus mode is off after leaving a round');
 
 // Resume banner, then old #/review link
 await page.click('.tab[data-tab=today]'); await page.waitForSelector('#resumeBtn');
+ok((await page.textContent('.resume')).includes('Second'), 'Resume identifies the paused deck');
 ok(/\d+ cards? left/.test(await page.textContent('.resume')) && (await page.getAttribute('#resumeBtn', 'href')).startsWith('#/review/'), 'Today offers Resume with the cards left: ' + (await page.textContent('.resume')).replace(/\s+/g, ' ').trim());
 await page.goto('http://localhost:8123/#/decks'); await page.waitForSelector('.deck');
 await page.goto('http://localhost:8123/#/review'); await page.waitForFunction(() => history.state?.k === 'ov'); await page.reload(); await page.waitForSelector('.today-hero');   // (a reload: no session in memory)

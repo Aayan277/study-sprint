@@ -106,7 +106,7 @@ const playCopy = c => ({ ...c, front: plainText(c.front), back: plainText(c.back
 const typingTargets = (q, card) => answerTargets(q.answer === card.back && card.rawBack !== undefined ? card.rawBack
   : q.answer === card.front && card.rawFront !== undefined ? card.rawFront : q.answer);
 
-export async function renderPlay(el) {
+export async function renderPlay(el, requestedDeck) {
   stopRound();
   // Same data as Today and Review, so the exam's final pass (examCaps) and the new-card limits match theirs.
   // (loadAll gives every card too, as allCards, and with `history` the log rows since a moment: no second read of either.)
@@ -143,9 +143,10 @@ export async function renderPlay(el) {
   // One deck per game. Opening Play: the deck with the nearest exam, else the one you used last, else the first deck.
   // A saved "All decks" (older versions) or a deleted deck becomes a real deck here, and is saved.
   const wanted = prefs.deckId;
-  prefs.deckId = pickPlayDeck(decks, cards, prefs.deckId, { chosen: deckChosen });
+  const fromDeck = requestedDeck && decks.some(d => d.id === requestedDeck);
+  prefs.deckId = fromDeck ? requestedDeck : pickPlayDeck(decks, cards, wanted, { chosen: deckChosen });
   delete prefs.qtypeByDeck.all;
-  if (settings.playPrefs && (wanted !== prefs.deckId && (wanted === 'all' || !decks.some(d => d.id === wanted)))) db.setSetting('playPrefs', { ...prefs });
+  if (!fromDeck && settings.playPrefs && (wanted !== prefs.deckId && (wanted === 'all' || !decks.some(d => d.id === wanted)))) db.setSetting('playPrefs', { ...prefs });
   if (customOpen === null) customOpen = foldOpen('play-custom');
   let pace = settings.timer;
   const pending = inProgress();

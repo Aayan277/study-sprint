@@ -83,9 +83,10 @@ function drawPitch(el, api) {
           <ul class="lp-points">
             <li>${icon('clock')}<span><b>A few minutes a day.</b> The app picks what to review.</span></li>
             <li>${icon('paste')}<span><b>Any subject.</b> Paste notes, or import Anki, Excel or PDF.</span></li>
-            <li>${icon('bolt')}<span><b>Games when you want them.</b> Timed rounds to drill a deck.</span></li>
+            <li>${icon('bolt')}<span><b>Practice tests and timed games.</b></span></li>
           </ul>
-          <div class="lp-cta"><button class="btn primary wide cta" type="button" id="wlNext">Get started</button></div>
+          <div class="lp-cta"><button class="btn primary wide cta" type="button" id="wlNext">Get started</button>
+            <button class="btn ghost" type="button" id="wlTry">Try sample cards</button></div>
           <p class="lp-free">Free · no account · works offline</p>
           <p class="wl-foot lp-signin">Already use Study Sprint? <a href="#/settings/sync" id="wlSignIn">Sign in or restore a backup</a></p>
         </div>
@@ -95,6 +96,7 @@ function drawPitch(el, api) {
           ${demoHTML()}</div></div></div>
       </div>
     </div>`;
+  wireSample($('wlTry'), api);
   $('wlNext').addEventListener('click', () => { flow.step = 'add'; draw(el, api); });
   $('wlSkip').addEventListener('click', () => leave(api));
   $('wlSignIn').addEventListener('click', () => api.finish());       // the link goes to Settings
@@ -166,8 +168,11 @@ function drawAdd(el, api) {
   const toImport = tab => leave(api, `#/import//${tab}`);
   $('wlPaste').addEventListener('click', () => toImport('paste'));
   $('wlFile').addEventListener('click', () => toImport('file'));
-  $('wlSample').addEventListener('click', async () => {
-    const sample = $('wlSample');
+  wireSample($('wlSample'), api);
+}
+
+function wireSample(sample, api) {
+  sample.addEventListener('click', async () => {
     sample.disabled = true;
     try {
       await api.seedSample();

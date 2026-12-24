@@ -111,3 +111,16 @@ export function deckTreeRows(decks, query = '') {
   for (const id of hit) for (const a of ancestors(decks, id)) keep.add(a.id);
   return all.filter(x => keep.has(x.deck.id)).map(x => row(x, !hit.has(x.deck.id)));
 }
+
+// Move selected branches as units. A checked child stays under a checked parent.
+export function deckMove(decks, selected, parentId) {
+  const chains = chainMap(decks);
+  const blocked = new Set(decks.filter(d => chains.get(d.id).some(id => selected.has(id))).map(d => d.id));
+  const roots = decks.filter(d => selected.has(d.id) && !blocked.has(d.parentId));
+  const changes = roots.filter(d => (d.parentId || '') !== parentId).map(d => ({ ...d, parentId }));
+  const invalid = parentId && (blocked.has(parentId) || !chains.has(parentId));
+  // A new inherited exam can bring reviews forward. Only Edit deck handles that.
+  const exam = !invalid && parentId && effectiveDeck(decks, parentId).examDate;
+  const reschedules = exam && changes.some(d => !d.examDate && effectiveDeck(decks, d.id).examDate !== exam);
+  return { blocked, roots, changes: invalid || reschedules ? [] : changes, reschedules: !!reschedules };
+}

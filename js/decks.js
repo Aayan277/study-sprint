@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, foldOpen, saveFold, showFieldError, clearFieldError, undoOpts } from './ui.js';
-import { loadAll, countFor, liftReviewLimit } from './study-data.js';
+import { loadAll, countFor, liftReviewLimit, live } from './study-data.js';
 import { startStudy } from './today.js';
 import { dayEnd } from './days.js';
 import { isHidden, searchCards, prefoldIdle } from './browse-logic.js';
@@ -14,7 +14,7 @@ import { commitDeck, examDateError, openExamSheet } from './exam-sheet.js';
 import { SPEECH_LANGS } from './speech.js';
 import { leftOutNote, fetchMissingFor } from './lazy-media.js';
 import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps } from './sched-settings.js';
-import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
+import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, deckMove, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
 import { go as navGo, up } from './nav.js';
 import { newPreset, reviewPreset, recommendedReviews } from './queue.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
@@ -237,6 +237,7 @@ export async function renderLibrary(el) {
       <div><h1>Decks</h1>${modern && list.length ? `<span class="sh-sub">${plural(list.length, 'deck')} · ${plural(sum('total'), 'card')}</span>` : ''}</div>
       <div class="head-actions">
         <a class="btn ghost small" href="#/import">${modern ? icon('upload') + ' ' : ''}Import</a>
+        ${list.length > 1 ? '<button class="btn ghost small" type="button" id="moveDecks" aria-haspopup="dialog">Move decks</button>' : ''}
         <button class="btn primary small" type="button" id="newDeck">${modern ? icon('plus') + ' New deck' : '+ New deck'}</button>
       </div>
     </div>
@@ -287,6 +288,17 @@ export async function renderLibrary(el) {
     if (view.pending) searchTimer = setTimeout(() => cardPass(q), 200);
     else grid.dataset.searched = q;
   });
+  $('deckSearch')?.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.repeat) return;
+    const query = view.query.trim().toLowerCase();
+    if (!query) return;
+    // Prefer a unique deck name, even before the slower card search finishes.
+    const exact = list.filter(x => x.deck.name.trim().toLowerCase() === query);
+    if (exact.length === 1) {
+      e.preventDefault();
+      navGo(`#/deck/${encodeURIComponent(exact[0].deck.id)}`);
+    }
+  });
   $('cardHits')?.addEventListener('click', e => {
     if (!e.target.closest('#showHits')) return;
     stopFold(); presetBrowse({ query: view.query.trim() }); navGo('#/browse');
@@ -319,8 +331,98 @@ export async function renderLibrary(el) {
   }, true);
 
   const create = () => openDeckEditor(null, () => renderLibrary(el));
+  $('moveDecks')?.addEventListener('click', () => moveDecks(el, list.map(x => x.deck)));
   $('newDeck').addEventListener('click', create);
   wireEmptyStart(el);
+}
+
+function moveDecks(el, decks) {
+  const choices = deckChoices(decks);
+  const selected = new Set();
+  openSheet(`
+    <h2 id="sheetTitle">Move decks</h2>
+    <input id="moveSearch" type="search" placeholder="Search decks" aria-label="Search decks">
+    <div class="move-list" role="group" aria-label="Decks to move">
+      ${choices.map(c => `<label><input type="checkbox" value="${esc(c.id)}"><span>${esc(c.label)}</span></label>`).join('')}
+      <p class="muted" id="moveEmpty" hidden>No matching decks</p>
+    </div>
+    <label class="field"><span>Move to</span><select id="moveParent" class="select">
+      <option value="" disabled selected>Choose location</option><option value="">Top level</option>
+      ${choices.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}
+    </select></label>
+    <p id="moveWarning" role="status" class="small" hidden></p>
+    <div class="sheet-actions"><button class="btn ghost" type="button" id="moveCancel">Cancel</button>
+    <button class="btn primary" type="button" id="moveSave" disabled>Move</button></div>`);
+  const search = $('moveSearch'), target = $('moveParent'), save = $('moveSave'), warning = $('moveWarning');
+  const boxes = [...$('sheet').querySelectorAll('.move-list input')];
+  const plan = () => deckMove(decks, selected, target.value);
+  const refresh = () => {
+    const { blocked, roots } = plan();
+    for (const opt of target.options) opt.disabled = !opt.index || blocked.has(opt.value);
+    if (blocked.has(target.value)) target.selectedIndex = 0;
+    if (!target.selectedIndex) {
+      save.disabled = true;
+      save.textContent = 'Move';
+      warning.hidden = true;
+      return;
+    }
+    const { changes, reschedules } = plan();
+    save.disabled = !changes.length;
+    save.textContent = changes.length ? 'Move ' + plural(changes.length, 'deck') : 'Move';
+    const notes = [];
+    if (selected.size > roots.length) notes.push('Selected subdecks stay inside their selected parents.');
+    if (reschedules) notes.push('This could change review dates. Move these decks individually in Edit deck.');
+    else if (selected.size && !changes.length) notes.push('Already in this location.');
+    else if (changes.length) {
+      notes.push('Inherited study settings and daily limits may change.');
+      if (live.resume) notes.push('Your paused review will end. Saved answers are kept.');
+    }
+    warning.textContent = notes.join(' ');
+    warning.hidden = !notes.length;
+  };
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    boxes.forEach((box, i) => { box.parentElement.hidden = !choices[i].label.toLowerCase().includes(q); });
+    $('moveEmpty').hidden = boxes.some(b => !b.parentElement.hidden);
+  });
+  for (const box of boxes) box.addEventListener('change', () => {
+    if (box.checked) selected.add(box.value); else selected.delete(box.value);
+    refresh();
+  });
+  target.addEventListener('change', refresh);
+  $('moveCancel').addEventListener('click', closeSheet);
+  save.addEventListener('click', async () => {
+    const { changes } = plan();
+    if (!target.selectedIndex || !changes.length || save.disabled) return;
+    const moved = new Map(changes.map(d => [d.id, d]));
+    const old = decks.filter(d => moved.has(d.id));
+    const after = decks.map(d => moved.get(d.id) || d);
+    save.disabled = true;
+    boxes.forEach(b => { b.disabled = true; });
+    target.disabled = true;
+    const stale = 'Decks changed. Reopen Move decks and try again.';
+    try {
+      if (!await db.moveDeckParents(decks, changes)) {
+        if (save.isConnected && $('sheet').open) closeSheet();
+        if (el.isConnected) await renderLibrary(el);
+        return toast(stale);
+      }
+    } catch {
+      boxes.forEach(b => { b.disabled = false; });
+      target.disabled = false;
+      refresh();
+      return toast('Could not move decks. Try again.');
+    }
+    if (save.isConnected && $('sheet').open) closeSheet();
+    drawSidebar();
+    if (el.isConnected) await renderLibrary(el);
+    toast('Moved ' + plural(changes.length, 'deck'), undoOpts(async () => {
+      if (!await db.moveDeckParents(after, old)) return toast('Decks changed. Could not undo the move.');
+      if (el.isConnected) await renderLibrary(el);
+      drawSidebar();
+      toast('Move undone');
+    }));
+  });
 }
 
 // ---------- one deck and its cards ----------
@@ -352,7 +454,8 @@ export async function renderDeck(el, deckId) {
           : `<p class="exam-line"><button class="exam-chip" type="button" id="addExam">${icon('calendar')} Add exam date</button></p>`}</div>
       <div class="head-actions">
         ${reviewFirst && s.total ? reviewBtn + prepBtn : prepBtn + reviewBtn}
-        ${s.total ? '<button class="btn ghost small" type="button" id="testBtn">Practice test</button>' : '<a class="btn ghost small" href="#/import/' + esc(deck.id) + '">Import</a>'}
+        ${s.total ? `<button class="btn ghost small" type="button" id="testBtn">Practice test</button>
+          <a class="btn ghost small" id="playDeck" href="#/play/${encodeURIComponent(deck.id)}">Play game</a>` : '<a class="btn ghost small" href="#/import/' + esc(deck.id) + '">Import</a>'}
         <div class="more-wrap">
           <button class="icon-btn more-btn" type="button" id="deckMore" aria-haspopup="menu" aria-expanded="false" aria-controls="deckMenu" aria-label="More for ${esc(deck.name)}">${icon('more')}</button>
           <div class="more-menu" id="deckMenu" role="menu" aria-label="${esc(deck.name)}" hidden>
@@ -435,7 +538,7 @@ function modernWorkspace(el, s) {
     p.append(body);
     return p;
   };
-  const study = [q('.deck-summary'), ...[...acts.children].filter(x => x.matches('#reviewBtn, #testBtn'))];
+  const study = [q('.deck-summary'), ...[...acts.children].filter(x => x.matches('#reviewBtn, #testBtn, #playDeck'))];
   const exam = [line, q('#prepBtn.btn')];
   const organise = [acts.querySelector('a.btn:not([id])'), ...['#addSub', '#importHere', '#exportDeck', '#shareDeck'].map(sel => menu?.querySelector(sel))];      // (an empty deck has an Import link where a deck with cards has Practice test)
   for (const b of organise) if (b) { b.removeAttribute('role'); b.removeAttribute('tabindex'); b.className = 'dw-link'; }

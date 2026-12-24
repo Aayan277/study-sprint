@@ -64,6 +64,18 @@ export async function renderToday(el) {
   if (rescue.finished && lastStatus().state !== 'syncing') { const at = rescueClearAt(data.settings.rescue); data.settings.rescue = null; db.setSetting('rescue', null, { at }); rescue = rescueState(data, Date.now(), dismissedDay()); }
   let rescueDays = rescue.offer?.n;
   const cardMs = typicalCardMs(data.history);
+  // Keep test generation out of the initial download for people without a saved test.
+  let savedTest = false;
+  try { savedTest = !!localStorage.getItem('study-sprint-test-state'); } catch { /* storage unavailable */ }
+  const store = savedTest ? await import('./mock-exam-store.js').catch(() => null) : null;
+  if (!el.isConnected) return;
+  const test = store?.inProgress();
+  const testId = test?.run.deckId;
+  const testHTML = testId && data.decks.some(d => d.id === testId) ? `
+    <div class="resume">
+      <span><b>${esc(deckPath(data.decks, testId))}</b> · ${esc(store.progressLabel(test))}</span>
+      <a class="btn small ghost" id="resumeTest" href="#/test/${encodeURIComponent(testId)}">${test.state.marking ? 'Resume marking' : 'Resume test'}</a>
+    </div>` : '';
   // Learning steps a new card in this queue goes through (only the ones under a day count: a "1d" step is another day's
   // review, not more time today). Each new card counts with the options of the deck it is in (a subdeck may have its own).
   const learnSteps = cards => {
@@ -109,8 +121,10 @@ export async function renderToday(el) {
     const resume = live.resume && live.resume.day === dayStart() && live.resume.version === db.scheduleVersion() ? live.resume : null;
     const exams = data.decks.map(deck => ({ deck, info: examInfo(deck) })).filter(e => e.info).sort((a, b) => a.info.daysLeft - b.info.daysLeft).slice(0, 3);
     const noExam = coursesWithoutExam();
+    const source = resume?.deckId ? deckPath(data.decks, resume.deckId) : '';
+    const session = [source, resume?.label].filter(Boolean).join(' · ') || 'Session in progress';
     const resumeHTML = resume ? `<div class="resume">
-        <span>${icon('clock')} Session in progress · ${plural(resume.left, 'card')} left</span>
+        <span>${icon('clock')} <b>${esc(session)}</b> · ${plural(resume.left, 'card')} left</span>
         <a class="btn small primary" id="resumeBtn" href="#/review${resume.deckId ? '/' + encodeURIComponent(resume.deckId) : ''}">Resume</a></div>` : '';
     const examsHTML = exams.length ? `
       <section class="section" aria-labelledby="exTitle">
@@ -164,7 +178,7 @@ export async function renderToday(el) {
           ${top.map(mDeckRow).join('')}
         </section>`;
       return `
-      ${resumeHTML}
+      ${resumeHTML}${testHTML}
       <div class="mt-grid">
         <section class="today-hero mt-hero" aria-label="Today's work">${hero}${overHTML}</section>
         ${progress}
@@ -190,7 +204,7 @@ export async function renderToday(el) {
       </div>
       ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: firstDeckId, manual: ownDecks.length ? 'card' : 'deck' })
       : modern ? modernBody() : `
-      ${resumeHTML}
+      ${resumeHTML}${testHTML}
       <section class="today-hero" aria-label="Today's work">
         <div class="th-main">
           ${ring(tr.frac, 84, 8, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}

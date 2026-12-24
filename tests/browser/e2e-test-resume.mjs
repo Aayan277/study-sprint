@@ -36,6 +36,16 @@ try {
     await page.waitForSelector('#testBtn');
     const before = await state();
     assert.ok(before.spent[0] >= 200);
+    await page.goto(base + 'today');
+    await page.reload();
+    await page.waitForSelector('#resumeTest');
+    assert.match(await page.textContent('.resume'), /Japanese & English.*1 answered/);
+    await page.click('#resumeTest');
+    assert.equal(await page.inputValue('#tInput'), 'first');
+    assert.equal(await page.getAttribute('#tFlag', 'aria-pressed'), 'true');
+    await page.click('#tLeave');
+    await page.click('#tAskYes');
+    await page.waitForSelector('#testBtn');
     await page.goto(base + 'play');
     await page.waitForSelector('#playResumeTest');
     assert.match(await page.textContent('.pt-continue'), /Japanese & English.*1 answered/);

@@ -504,7 +504,10 @@ export async function renderStats(el) {
         <b>${h.misses ? h.misses + (h.misses === 1 ? ' miss' : ' misses') : 'Forgotten ' + h.lapses + '×'}</b></summary>
       <div class="hard-reveal">${hardRow(h.card)}<small>${hardDetail(h)}</small></div>
     </details></li>`).join('')}</ol>`;
-  const hardRows = () => hardView === 'all' ? D.hardest : D.patterns[hardView].slice(0, 10);
+  const hardRows = () => {
+    if (hardView === 'all') return D.hardest;
+    return D.patterns[hardView].slice(0, 10).map(h => ({ ...h, misses: h.missed }));
+  };
   const drillIds = () => hardRows().filter(h => !isHidden(h.card, now)).map(h => h.card.id);
   const hardDetail = h => {
     if (library && h.missed) return `Missed on ${h.missed} of ${h.attempts} review days`;
@@ -524,12 +527,13 @@ export async function renderStats(el) {
   };
   const hardViews = () => {
     const { repeat, improving } = D.patterns;
-    if (library || (!repeat.length && !improving.length)) return '';
+    // Large libraries already have a separate Most improved widget.
+    if (!repeat.length && (library || !improving.length)) return '';
     const view = (key, label) => `<button type="button" class="tchip" data-pattern="${key}" aria-pressed="${key === hardView}">${label}</button>`;
     return `<div class="chips hard-views" role="group" aria-label="Card history">
       ${view('all', 'Overall')}
       ${repeat.length ? view('repeat', 'Repeat misses') : ''}
-      ${improving.length ? view('improving', 'Improving') : ''}</div>`;
+      ${!library && improving.length ? view('improving', 'Improving') : ''}</div>`;
   };
   const parts = {
     streak: () => `
@@ -848,7 +852,7 @@ export async function renderStats(el) {
     button.setAttribute('aria-expanded', String(open));
     button.textContent = open ? 'Show fewer' : `Show all ${hardRows().length}`;
   });
-  q('drillBtn')?.addEventListener('click', () => startStudy({ kind: 'ids', cardIds: drillIds() }));
+  q('drillBtn')?.addEventListener('click', () => startStudy({ kind: 'ids', cardIds: drillIds(), label: hardView === 'repeat' ? 'Repeat misses' : 'Hardest cards' }));
 
   // Mastery grid: tap a card to see its details and recent answers.
   const showDetail = async () => {
