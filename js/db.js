@@ -278,7 +278,8 @@ function keptStillUnsafe(patches, unchanged) {
     if (patch) {
       if (!e.rows) continue;                                  // still being read: it may or may not hold this save
       const key = KEY_OF[name];
-      const rows = e.rows;
+      // (Changed cards go into a new array: Browse and Stats remember what they worked out for a cards array by the array itself.)
+      const rows = name === 'cards' ? (e.rows = e.rows.slice()) : e.rows;
       const find = k => { let lo = 0, hi = rows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][key] < k) lo = m + 1; else hi = m; } return lo; };
       const ok = [...(patch.put || []), ...(patch.del || [])].every(x => typeof (x[key] ?? x) === 'string');
       if (!ok || rows.some((r, i) => i && !(rows[i - 1][key] < r[key]))) continue;       // keys that are not text, or rows not in key order: drop the read instead
@@ -955,7 +956,16 @@ export async function reviewTimes(cardIds) {
 
 // Save edited cards (front, back, tags, suspended, buried, flag, deck). Counts as a schedule change
 // because suspending or burying changes what Review shows.
-export async function saveCards(cards) { await putMany('cards', cards); scheduleChanges++; }
+// A small save (up to 500 cards) is also written into the kept cards, so the next screen need not read the whole library again.
+export async function saveCards(cards) {
+  if (cards.length > 500) { await putMany('cards', cards); scheduleChanges++; return; }
+  const db = await openDB();
+  const tx = db.transaction('cards', 'readwrite'), os = tx.objectStore('cards'), now = stampTime();
+  const saved = cards.map(c => stamp('cards', c, now));
+  await inTx(tx, () => saved.forEach(c => os.put(c)));
+  scheduleChanges++;
+  changed(keptStill({ cards: { put: saved } }, ['cardStates']));
+}
 
 // ---------- settings ----------
 // Returns every setting, filling in defaults for anything never saved.
