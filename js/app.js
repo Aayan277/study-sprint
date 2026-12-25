@@ -27,6 +27,9 @@ import { fetchMinClient, rememberMinClient, cachedMinClient, isTooOld, holdSync,
 // Shown in Settings → About, so you can tell whether your phone has the newest version.
 const APP_VERSION = '4.85';
 
+// A save that failed (usually no space left on the device) where the screen has no message of its own for it.
+addEventListener('unhandledrejection', e => { if (db.isFailedSave(e.reason)) toast("Couldn't save. Your device may be out of space.", { ms: 6000 }); });
+
 let settings = { ...db.DEFAULT_SETTINGS };
 let updates = null;       // the update watcher (js/update.js), set up with the service worker at the bottom of this file
 initInstall();       // listens for the browser saying the app can be installed (see install.js)
@@ -379,6 +382,12 @@ async function tidyMedia(now = Date.now()) {
   await db.setSetting('mediaCleanedAt', now);
   return true;
 }
+// A practice test that was submitted, with answers the app closed on before they were all saved (mock-exam.js does the rest).
+function finishTestWhenIdle() {
+  let state = null;
+  try { state = JSON.parse(localStorage.getItem('study-sprint-test-state')); } catch { /* no storage: nothing kept */ }
+  if (state?.done && state.rec?.includes(0)) whenBrowserIdle(() => import('./mock-exam.js').then(m => m.finishSavedTest()).catch(err => console.error(err)));
+}
 function tidyMediaWhenIdle() {
   const run = () => { tidyMedia().catch(() => {}); import('./trash-db.js').then(t => t.purgeDaily()).catch(() => {}); };      // (and Recently deleted drops what is over 30 days old)
   if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 15000 });
@@ -472,6 +481,7 @@ async function start() {
   initBadge();          // the due count on the app icon, when the person turned it on (badge.js)
   if (currentRoute !== 'today') drawSidebar();      // Today does it with the data it has just loaded
   tidyMediaWhenIdle();
+  finishTestWhenIdle();
   saveAnkiLibrariesWhenIdle();
   checkMinClient().catch(err => console.error(err));
   // Reloaded (e.g. to update) while a reset link was waiting for a new password: show it again.

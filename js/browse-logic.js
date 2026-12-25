@@ -269,6 +269,13 @@ export function markLeech(card, action = LEECH_DEFAULTS.leechAction) {
   return { ...card, tags, ...(action === 'suspend' ? { suspended: true } : {}) };
 }
 
+// The fields of `changes` that really differ from the card as the editor opened it. (An empty box and a missing field are the same.)
+// Only those are saved, so a field nobody touched keeps what another device made of it meanwhile.
+export function realChanges(card, changes) {
+  const plain = v => JSON.stringify(v == null || v === '' || (Array.isArray(v) && !v.length) ? null : v);
+  return Object.fromEntries(Object.entries(changes).filter(([k, v]) => plain(v) !== plain(card[k])));
+}
+
 // ---------- card list tools ----------
 // Taking back a change to several cards: `before` and `after` are the cards as they were and as they were saved, `now` the cards as they are.
 // Only what that change changed goes back, and only where nothing changed it again since. Returns the cards to save.

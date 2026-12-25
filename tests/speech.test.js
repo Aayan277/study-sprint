@@ -41,3 +41,13 @@ test('an elements card reads its intro and the elements shown so far', async () 
   assert.equal(elementsSpeech(p, 2), 'Negligence.\nElement 1. Duty.\nElement 2. Breach.');
   assert.equal(elementsSpeech({ intro: '', items: ['a', 'b'] }, 2), 'Element 1. a.\nElement 2. b.');
 });
+
+test('langFor: the deck language, but not for a side in another alphabet', async () => {
+  const { langFor } = await import('../js/speech.js');
+  assert.equal(langFor('cat', 'ja-JP', 'en-GB'), 'en-GB');
+  assert.equal(langFor('猫', 'ja-JP', 'en-GB'), 'ja-JP', 'kanji alone is Japanese on a Japanese deck');
+  assert.equal(langFor('Tシャツ', 'ja-JP', 'en-GB'), 'ja-JP');
+  assert.equal(langFor('2024', 'ru-RU', 'en-GB'), 'ru-RU', 'numbers are said in the deck language');
+  assert.equal(langFor('cat', 'es-ES', 'en-GB'), 'es-ES', 'the same alphabet cannot be told apart');
+  assert.equal(langFor('кот', '', 'en-GB'), 'ru-RU');
+});

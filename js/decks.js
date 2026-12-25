@@ -1021,14 +1021,11 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
       drawSidebar(); onDone('deleted');
     };
     $('delYes').addEventListener('click', async () => {
-      const snaps = [];
-      for (const id of tree) snaps.push(await db.deleteDeck(id));
-      done(db.mergeSnapshots(...snaps));
+      done(await db.deleteDecks(tree));
     });
     $('delKeep')?.addEventListener('click', async () => {
       const moved = decks.filter(x => x.parentId === deck.id);
-      for (const d of moved) await db.saveDeck({ ...d, parentId: deck.parentId || '' });
-      const snap = await db.deleteDeck(deck.id);
+      const snap = await db.deleteDecks([deck.id], { moved: moved.map(d => ({ ...d, parentId: deck.parentId || '' })) });
       snap.decks.push(...moved);          // the subdecks as they were, so Undo puts them back inside
       done(snap, moved);
     });

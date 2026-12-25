@@ -445,7 +445,7 @@ async function readDoc(file) {
     status.hidden = true;
     if (err.code) { showError(err.message); return; }
     console.error(err);
-    showError(`Couldn't read ${file.name}. ${!navigator.onLine && what === 'PDF' ? 'PDFs need an internet connection the first time.' : what === 'PDF' ? 'Is it a PDF that opens on your device?' : 'Is it a PowerPoint (.pptx) file? Older .ppt files need to be saved as .pptx first.'}`);
+    showError(`Couldn't read ${file.name}. ${!navigator.onLine ? `${what === 'PDF' ? 'PDFs' : 'PowerPoint files'} need an internet connection the first time.` : what === 'PDF' ? 'Is it a PDF that opens on your device?' : 'Is it a PowerPoint (.pptx) file? Older .ppt files need to be saved as .pptx first.'}`);
   }
 }
 

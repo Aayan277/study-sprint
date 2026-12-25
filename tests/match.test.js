@@ -312,3 +312,7 @@ test('oe and ae at the start are a spelling, afferent and efferent are not; a sw
   for (const [a, b] of [['efferent', 'afferent'], ['Louis XIV', 'Louis XVI'], ['casual', 'causal'], ['martial law', 'marital law'], ['trail', 'trial'], ['unclear', 'nuclear'], ['aerobic', 'anaerobic']]) assert.equal(checkAnswer(a, b).correct, false, `${a} for ${b}`);
   assert.equal(checkAnswer('plnaet', 'planet').correct, true);
 });
+
+test('a letter the keyboard lacks can be typed as two: œ as oe, æ as ae (and the other way round)', () => {
+  assert.ok(ok('coeur', 'cœur')); assert.ok(ok('cœur', 'coeur')); assert.ok(ok('Oeuf', 'œuf')); assert.ok(ok('aeble', 'æble'));
+});

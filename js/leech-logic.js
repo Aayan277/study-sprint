@@ -32,5 +32,10 @@ export const withoutLeechTag = card => ({ ...card, tags: (card.tags || []).filte
 export const forgottenText = n => `Forgotten ${n} ${n === 1 ? 'time' : 'times'}`;
 // A leech that has been dealt with: back in reviews, schedule untouched.
 export const unleeched = card => ({ ...card, suspended: false, tags: (card.tags || []).filter(t => t !== 'leech') });
+// The card without what becoming a leech did to it: the tag and "suspended" go back to what they were (`was`), the rest stays as it is now.
+export function beforeLeech(card, was) {
+  const { suspended, ...rest } = card, had = (was.tags || []).includes('leech');
+  return { ...rest, tags: (card.tags || []).filter(t => had || t !== 'leech'), ...(was.suspended === undefined ? {} : { suspended: was.suspended }) };
+}
 export const parked = card => ({ ...card, suspended: true, tags: (card.tags || []).filter(t => t !== 'leech') });
 

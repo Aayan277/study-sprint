@@ -14,6 +14,7 @@ import { entriesFrom } from './glossary.js';
 const termCount = s => entriesFrom(s).length;      // (Settings → Study → Glossary shows how many terms)
 import { SCHED_DEFAULTS, MAX_INTERVAL_PRESETS, FSRS_VERSION, personalRow, cleanIgnoreBefore, todayISO, parseSteps, formatSteps, parseMaxInterval, sortSteps, explainSteps, usesFsrs7 } from './sched-settings.js';
 import { clearDraft } from './import-draft.js';
+import { clearSaved } from './mock-exam-store.js';
 import { $, esc, plural, toast, openSheet, closeSheet, clearStashedDraft, icon, foldOpen, rememberFold, showFieldError, clearFieldError } from './ui.js';
 import * as sync from './sync.js';
 import { authErrorField, authMessage } from './supa.js';
@@ -765,9 +766,9 @@ function confirmResetSynced() {
     // Study settings back to their defaults (they sync); the theme stays.
     for (const [k, v] of Object.entries(db.DEFAULT_SETTINGS)) if (SYNCED_SETTINGS.includes(k)) await db.setSetting(k, v);
     app.settings = { ...(await db.getSettings()), theme: app.settings.theme };
-    await sync.syncNow();
+    const sent = await sync.syncNow();
     closeSheet();
-    toast('Everything deleted on all your devices');
+    toast(sent.ok ? 'Everything deleted on all your devices' : "Deleted on this device. Your account couldn't be reached, so the rest is deleted when this device next syncs.", sent.ok ? {} : { ms: 8000 });
     drawSidebar();
     navGo('#/decks');
   });
@@ -1318,6 +1319,7 @@ async function wipeThisDevice() {
   await sync.exclusive(() => db.resetAll());          // (not while a sync is running: it would write the account's data back)
   await emptyRecentlyDeleted();          // Recently deleted is part of this device's data
   try { await (await import('./own-gate.js')).wipeOwn(); } catch (err) { console.warn('Own model:', (err && err.message) || err); }      // Own's separate database goes too
+  clearSaved();                   // the last practice test (its questions and answers) too
   clearDismissals();              // "not confused" pairs and the catch-up banner's "Not today" belong to the data that was just wiped
   await db.setSetting('theme', theme);
   await db.setSetting('cardAlign', cardAlign);

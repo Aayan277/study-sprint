@@ -4,7 +4,7 @@
 // Statuses, search and sorting live in browse-logic.js.
 
 import * as db from './db.js';
-import { browseCards, prefoldIdle, pruneFoldCache, rangeIds, cardStatus, isSuspended, isBuried, buryUntil, parseTags, duplicateCards, FLAGS, FILTERS, FILTER_GROUPS, SORTS, replaceInCards, undoCardEdits, addTags, tagCounts, renameTag, renameTagExact, renameTagPrefix } from './browse-logic.js';
+import { browseCards, prefoldIdle, pruneFoldCache, rangeIds, cardStatus, isSuspended, isBuried, buryUntil, parseTags, duplicateCards, FLAGS, FILTERS, FILTER_GROUPS, SORTS, replaceInCards, undoCardEdits, realChanges, addTags, tagCounts, renameTag, renameTagExact, renameTagPrefix } from './browse-logic.js';
 import { hasFolders, tagTree, tagTreeHTML, wireTagTree } from './tag-tree.js';
 import { acceptedOf, parseAccepted } from './accept.js';
 import { daysAgoStart } from './stats-calc.js';
@@ -405,7 +405,7 @@ export async function openCardPanel(card, ctx) {
   wireFlags(f => guardedGo(() => save({ flag: f }, f ? `${FLAGS.find(x => x.id === f).name} flag` : 'Flag removed', 'flag')));
   wireMove(deckId => guardedGo(() => save({ deckId }, `Moved to ${deckPath(decks, deckId)}`, 'move')));
   showMixedWith(card);
-  if (studied) wireDue(days => guardedGo(() => db.putStates([dueIn(state, days)]).then(() => again(days ? `Due in ${plural(days, 'day')}` : 'Due today', 'due'))));
+  if (studied) wireDue(days => guardedGo(async () => db.putStates([dueIn((await db.get('cardStates', card.id)) || state, days)]).then(() => again(days ? `Due in ${plural(days, 'day')}` : 'Due today', 'due'))));
 }
 
 // "Often mixed up with: X (3×) · Compare": the cards this one is confused with (see confusion.js), filled in a moment
@@ -518,13 +518,17 @@ function cardOps(card, ctx) {
     const wholeNote = card.noteId && ('deckId' in changes || 'tags' in changes);
     const sibs = wholeNote ? (await db.getAll('cards')).filter(c => c.noteId === card.noteId && c.id !== card.id) : [];
     const shared = { ...('deckId' in changes ? { deckId: changes.deckId } : {}), ...('tags' in changes ? { tags: changes.tags } : {}) };
-    const merged = { ...card, ...changes };
-    if ('noteExtra' in changes && !changes.noteExtra) delete merged.noteExtra;      // an emptied memory hook is no hook
-    if ('noteFields' in changes) { const f = cleanFields(changes.noteFields).fields; if (f.length) merged.noteFields = f; else delete merged.noteFields; }      // no other fields is no list, and the list is kept within its limits
-    for (const k of ['frontSounds', 'backSounds']) if (k in changes && !changes[k]?.length) delete merged[k];      // and no sounds is no list
-    if ('acceptAnswers' in changes && !changes.acceptAnswers?.length) delete merged.acceptAnswers;      // and no accepted answers is none
-    if ('typeIn' in changes && typeof changes.typeIn !== 'boolean') delete merged.typeIn;      // "same as the deck" is no value
-    await db.saveCards([merged, ...sibs.map(c => ({ ...c, ...shared }))]);
+    const own = realChanges(card, changes);
+    const merge = now => {
+      const merged = { ...now, ...own };
+      if ('noteExtra' in own && !own.noteExtra) delete merged.noteExtra;      // an emptied memory hook is no hook
+      if ('noteFields' in own) { const f = cleanFields(own.noteFields).fields; if (f.length) merged.noteFields = f; else delete merged.noteFields; }      // no other fields is no list, and the list is kept within its limits
+      for (const k of ['frontSounds', 'backSounds']) if (k in own && !own[k]?.length) delete merged[k];      // and no sounds is no list
+      if ('acceptAnswers' in own && !own.acceptAnswers?.length) delete merged.acceptAnswers;      // and no accepted answers is none
+      if ('typeIn' in own && typeof own.typeIn !== 'boolean') delete merged.typeIn;      // "same as the deck" is no value
+      return merged;
+    };
+    await db.changeCards([card.id, ...sibs.map(c => c.id)], now => (now.id === card.id ? merge(now) : { ...now, ...shared }));
     return again(msg, act);
   };
   return { again, save };
@@ -610,7 +614,33 @@ let draft = null, formBase = null;      // formBase: the form's field values as 
 const fieldVals = form => Object.fromEntries([...form.querySelectorAll('input, textarea, select, [contenteditable="true"]')]
   .filter(el => el.id && !['file', 'button', 'submit', 'hidden'].includes(el.type))
   .map(el => [el.id, el.isContentEditable ? el.innerHTML : (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value]));
-setDraftStasher(what => (what === 'clear' ? (draft = null) : stashCardDraft()));
+// A new card that was typed but not added is kept the same way (its text: a picture or a sound has to be attached again): addDraft.
+let addDraft = null;
+const DRAFTS = 'study-sprint-card-drafts';
+const forgetDrafts = () => { try { sessionStorage.removeItem(DRAFTS); } catch { /* blocked: nothing kept */ } };
+setDraftStasher(what => { if (what === 'clear') { draft = addDraft = null; forgetDrafts(); } else { stashCardDraft(); stashAddDraft(); } });
+// A phone can close the app while you look something up in another one. So what is typed is also kept in this tab's storage while the app is
+// out of sight, and taken back when it starts again.
+if (typeof document !== 'undefined') {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(DRAFTS));
+    if (kept?.draft) draft = { ...kept.draft, at: Date.now() };
+    addDraft = kept?.addDraft || null;
+  } catch { /* blocked or damaged: nothing to take back */ }
+  forgetDrafts();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { forgetDrafts(); return; }
+    const before = [draft, addDraft];
+    stashCardDraft(); stashAddDraft();
+    try { if (draft || addDraft) sessionStorage.setItem(DRAFTS, JSON.stringify({ draft, addDraft })); } catch { /* full or blocked: fine */ }
+    [draft, addDraft] = before;                // (the sheet is still open: it holds the text itself)
+  });
+}
+function stashAddDraft() {
+  if (!$('acForm') || !sheetDirty()) return;
+  const text = { acText: readCardText('acText'), acExtra: readCardText('acExtra'), acFront: readCardText('acFront'), acBack: readBack('ac'), acHook: readCardText('acHook'), acTags: $('acTags').value };
+  if (Object.values(text).some(t => t.trim())) addDraft = { kind: readKind('ac'), deck: $('acDeck')?.value || '', text };
+}
 function stashCardDraft() {
   const f = $('ceForm');
   if (!f || !sheetDirty() || !formBase || formBase.id !== f.dataset.cardId) return;
@@ -697,7 +727,7 @@ function askDeletePair(card, partner, again, ctx) {
     <button class="btn danger solid" type="button" id="cfBoth">Delete both</button></div></div>`;
   $('cfNo').addEventListener('click', () => { $('ceConfirm').innerHTML = ''; });
   $('cfBoth').addEventListener('click', () => guardedGo(() => db.deleteCards([card.id, partner.id]).then(snap => deleted(snap, 'Both cards deleted', ctx, again))));
-  $('cfOnly').addEventListener('click', () => guardedGo(async () => { const snap = await db.deleteCards([card.id]); snap.cards.push(partner); await db.saveCards([unpaired(partner)]); return deleted(snap, 'Card deleted', ctx, again, { cards: [partner] }); }));
+  $('cfOnly').addEventListener('click', () => guardedGo(async () => { const snap = await db.deleteCards([card.id]); const { before } = await db.changeCards([partner.id], unpaired); snap.cards.push(...before); return deleted(snap, 'Card deleted', ctx, again, { cards: before }); }));
   $('cfBoth').scrollIntoView({ block: 'nearest' });
 }
 
@@ -873,12 +903,16 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
     `, { side: true });
   const done = async (msg, undo) => { toast(msg, undo && undoBulk(undo, refresh)); closeSheet(); await refresh(); };
   const saveEdits = (after, msg) => { const ids = new Set(after.map(c => c.id)); return db.saveCards(after).then(() => done(msg, { cards: { before: everyCard.filter(c => ids.has(c.id)), after } })); };
-  const update = (changes, msg) => saveEdits(selected.map(c => ({ ...c, ...changes })), msg);
-  const oldStates = studied.map(c => statesById.get(c.id));
-  $('btForm').addEventListener('submit', e => {
+  const update = async (changes, msg) => done(msg, { cards: await db.changeCards(selected.map(c => c.id), c => ({ ...c, ...changes })) });
+  // The cards and their schedules as they are now: a sync can have changed them while this sheet was open.
+  let everyCard = selected;
+  const readCards = async () => { const ids = new Set(selected.map(c => c.id)); everyCard = await db.getAllCached('cards', { shared: true }); selected = everyCard.filter(c => ids.has(c.id)); };
+  const readStates = async () => { const ids = new Set(studied.map(c => c.id)); return (await db.getAllCached('cardStates', { shared: true })).filter(s => ids.has(s.cardId)); };
+  $('btForm').addEventListener('submit', async e => {
     e.preventDefault();
     const tags = parseTags($('btTags').value);
     if (!tags.length) { $('btTags').focus(); return; }
+    await readCards();
     const all = addTags(selected, tags), big = splitTooBig(all).big, after = all.filter(c => !big.includes(c));
     if (!after.length) { toast(big.length ? tooLargeNote(big.length) : `${n === 1 ? 'This card has' : 'These cards have'} ${tags.length === 1 ? 'that tag' : 'those tags'} already`); return; }
     saveEdits(after, `Tagged ${plural(after.length, 'card')}${big.length ? `. ${tooLargeNote(big.length)}` : ''}`);
@@ -896,7 +930,7 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
       toast(`Duplicated ${plural(copies.length, 'card')}`, undoDuplicate(copies, refresh));
       await refresh();
     })();
-    if (act === 'reset') confirmIn('ceConfirm', `Reset ${plural(studied.length, 'card')} to new? Their schedules start over (history is kept).`, 'Reset', () => db.clearStates(studied.map(c => c.id)).then(() => done(`Reset ${plural(studied.length, 'card')}`, { states: { before: oldStates, after: [] } })));
+    if (act === 'reset') confirmIn('ceConfirm', `Reset ${plural(studied.length, 'card')} to new? Their schedules start over (history is kept).`, 'Reset', async () => { const before = await readStates(); await db.clearStates(studied.map(c => c.id)); return done(`Reset ${plural(studied.length, 'card')}`, { states: { before, after: [] } }); });
     if (act === 'reverse') bulkReverse(selected, done);
     if (act === 'typing') bulkTyping(selected, done);
     if (act === 'delete') confirmIn('ceConfirm', `Delete ${plural(n, 'card')} and their history?${UNDO_NOTE}`, `Delete ${plural(n, 'card')}`, async () => {
@@ -915,8 +949,7 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
   }));
   // Find and replace: shows how many cards would change as you type.
   // A card with a reverse card changes both (the other one is swapped to match): see syncPairChanges in reverse.js.
-  let everyCard = selected;
-  const loaded = selected.some(isPair) ? db.getAll('cards').then(all => { everyCard = all; frCount(); }) : Promise.resolve();
+  if (selected.some(isPair)) readCards().then(() => { if ($('frForm')) frCount(); });
   const frChanges = () => syncPairChanges(replaceInCards(selected, { find: $('frFind').value, replace: $('frWith').value,
     field: document.querySelector('#sheet [name=frIn]:checked').value, matchCase: $('frCase').checked }), everyCard);
   const frCount = () => {
@@ -927,7 +960,7 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
   $('frForm').addEventListener('input', frCount);
   $('frForm').addEventListener('submit', async e => {
     e.preventDefault();
-    await loaded;
+    await readCards();
     const all = frChanges();
     if (!all.length) return;
     // A card that would end up too large to sync is left as it was (and so is its reverse card, so a pair never disagrees).
@@ -940,7 +973,7 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
   });
   wireFlags(f => update({ flag: f }, f ? `Flagged ${plural(n, 'card')} ${FLAGS.find(x => x.id === f).name.toLowerCase()}` : `Removed flags from ${plural(n, 'card')}`));
   wireMove(deckId => update({ deckId }, `Moved ${plural(n, 'card')} to ${deckPath(decks, deckId)}`));
-  if (studied.length) wireDue(days => { const after = oldStates.map(s => dueIn(s, days)); return db.putStates(after).then(() => done(`${plural(studied.length, 'card')} due ${days ? `in ${plural(days, 'day')}` : 'today'}`, { states: { before: oldStates, after } })); });
+  if (studied.length) wireDue(async days => { const before = await readStates(), after = before.map(s => dueIn(s, days)); await db.putStates(after); return done(`${plural(after.length, 'card')} due ${days ? `in ${plural(days, 'day')}` : 'today'}`, { states: { before, after } }); });
 }
 
 // "Answer by…" for the selected cards: typing, flipping, or the deck's way. The cards are read again first (a sync may have changed
@@ -1019,6 +1052,8 @@ function openTools(cards, { scope, refresh }) {
     catch { toast("Couldn't open this. Check your connection and try again."); }
   });
   const apply = async (from, to, { folder = false, name = from, exact = false } = {}) => {
+    const ids = new Set(cards.map(c => c.id));
+    cards = (await db.getAllCached('cards', { shared: true })).filter(c => ids.has(c.id));         // (as they are now: a sync can have changed them while the sheet was open)
     const changed = folder ? renameTagPrefix(cards, from, to) : exact ? renameTagExact(cards, from, to) : renameTag(cards, from, to);
     await db.saveCards(changed);
     const what = folder ? `the folder “${name}”` : `“${from}”`;
@@ -1129,7 +1164,8 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
   const target = deckId || defaultDeck || decks[0].id;
   // A deck with subdecks asks which one (starting with the deck itself).
   const choices = deckChoices(decks, deckId ? subtreeIds(decks, deckId) : null);
-  const kind = prefill ? 'basic' : lastKind();
+  const kept = prefill ? null : addDraft;         // a card typed before the screen changed or the app was closed
+  const kind = prefill ? 'basic' : kept?.kind || lastKind();
   const modern = document.documentElement.dataset.ui === 'modern';      // Modern: "Save & add another" (the way Add always worked) and "Save card" (adds, then closes)
   const addParts = basicParts('ac', example ? { frontPh: `e.g. ${example.front}`, backPh: `e.g. ${example.back}` } : { frontPh: 'e.g. Mitosis', backPh: 'e.g. Division into two identical cells' });
   openSheet(`
@@ -1161,6 +1197,13 @@ export function openAddCard({ decks, deckId, defaultDeck = '', refresh, prefill 
   let typed = formSnapshot($('acForm'), { textOnly: true });
   guardSheet(() => !!$('acForm') && formSnapshot($('acForm'), { textOnly: true }) !== typed);
   const updateAdd = watchAdd('ac');           // Add stays aria-disabled, with the reason beside it, until the card can be saved
+  if (kept) {
+    addDraft = null;
+    for (const [id, text] of Object.entries(kept.text)) if (id === 'acTags') $(id).value = text; else if (text) setCardText(id, text);
+    if (choices.some(d => d.id === kept.deck) && $('acDeck')) $('acDeck').value = kept.deck;
+    updateAdd();
+    toast('Your unsaved card is back');
+  }
   let adding = false;          // a second tap on Add while the first is saving must not add the cards twice
   $('acForm').addEventListener('submit', async e => {
     e.preventDefault();

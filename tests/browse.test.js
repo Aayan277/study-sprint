@@ -373,3 +373,9 @@ test('addTags adds only what a card does not have', () => {
   const cs = [card('a', { tags: ['Bio'] }), card('b', { tags: [] }), card('c', { tags: ['bio', 'exam'] })];
   assert.deepEqual(addTags(cs, ['bio', 'exam']).map(c => [c.id, c.tags]), [['a', ['Bio', 'exam']], ['b', ['bio', 'exam']]]);
 });
+
+test('realChanges: only the fields the editor really changed', async () => {
+  const { realChanges } = await import('../js/browse-logic.js');
+  const card = { front: 'a', back: 'b', tags: ['x'], noteExtra: 'hook' };
+  assert.deepEqual(realChanges(card, { front: 'a', back: 'B', tags: ['x'], frontImage: '', frontSounds: [], typeIn: null, noteExtra: '' }), { back: 'B', noteExtra: '' });
+});

@@ -59,7 +59,7 @@ const KANA = /[ぁ-ゖァ-ヶ]/g;
 const oneKana = s => ((s.match(KANA) || []).length < 2 ? s : s.replace(/[ァ-ヶヽヾ]/g, c => String.fromCodePoint(c.codePointAt(0) - 96)));
 
 // What a typed answer is compared by: normalizeAnswer, plus the one spelling. With its spaces (spelled) and without (answerKey).
-export const spelled = s => oneKana(normalizeAnswer(oneSpelling(String(s ?? '')))).replace(/ß/g, 'ss');
+export const spelled = s => oneKana(normalizeAnswer(oneSpelling(String(s ?? '')))).replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/æ/g, 'ae');      // (letters most keyboards lack)
 export const answerKey = s => spelled(s).replace(/ /g, '');
 
 // Every wording of the back that is allowed, as written. "red / scarlet (dark red)" gives the whole thing, "red",

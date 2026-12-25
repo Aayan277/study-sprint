@@ -29,6 +29,14 @@ export function detectLang(text, fallback = 'en-US') {
   return fallback;
 }
 
+// The language to read `text` in on a deck set to `lang`. The deck's language is for one side of the card only when the other is written in
+// Latin letters: on a Japanese, Russian, Arabic… deck, "cat" is read in the device's language. (Spanish and English look alike: not told apart.)
+const SCRIPT = { ja: /[぀-ヿ一-鿿]/, zh: /[一-鿿]/, ko: /[가-힯一-鿿]/, ru: /[Ѐ-ӿ]/, ar: /[؀-ۿ]/, hi: /[ऀ-ॿ]/ };
+export function langFor(text, lang, device = 'en-US') {
+  const script = SCRIPT[String(lang || '').slice(0, 2)];
+  return lang && (!script || script.test(text) || !/\p{Script=Latin}/u.test(text)) ? lang : detectLang(text, device);
+}
+
 // What to say: the card's text without formatting marks or bullet dots (furigana: the reading, which is how the word is said).
 export const speakableText = text => replaceMath(plainText(text, { ruby: 'reading' }), s => ` ${texToSpeech(s.tex)} `).replace(/^• /gm, '').replace(/\s+/g, ' ').trim();
 
@@ -63,7 +71,7 @@ export function speak(text, lang = '') {
   if (used) speechSynthesis.cancel();
   if (!say) return false;
   const u = new SpeechSynthesisUtterance(say);
-  u.lang = lang || detectLang(say, navigator.language || 'en-US');
+  u.lang = langFor(say, lang, navigator.language || 'en-US');
   const voice = speechSynthesis.getVoices().find(v => v.lang === u.lang) || speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2)));
   if (voice) u.voice = voice;
   u.rate = 0.95;

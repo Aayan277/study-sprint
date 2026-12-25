@@ -591,7 +591,19 @@ const pendingAnswers = (run, state) => (state.rec ? run.questions.map((x, i) => 
 // answer was written just before the reload) is marked without writing it a second time. True or false answers are logged only:
 // a coin flip says too little about memory to move a schedule.
 // Returns { entries (what this run saved), failed (how many could not be saved) }.
-async function recordAnswers(run, state) {
+// One window at a time: another one can be saving the same test.
+const recordAnswers = (run, state) => {
+  const go = () => recordAnswersNow(run, state);
+  return navigator.locks ? navigator.locks.request('study-sprint-test-answers', go) : go();
+};
+// The app closed while a submitted test's answers were being saved: save the rest. Called at start (app.js) and before another test takes its
+// place (mock-exam-sheet.js); the results screen does it for itself.
+export async function finishSavedTest() {
+  const saved = loadSaved();
+  if (!saved?.state.done || !saved.run.cfg.counts || T?.run.id === saved.run.id || !pendingAnswers(saved.run, saved.state).length) return;
+  await recordAnswers(saved.run, saved.state);
+}
+async function recordAnswersNow(run, state) {
   const score = scoreRun(run.questions, state.answers, state.marks);
   const data = await loadAll();
   const env = { settings: data.settings, decks: data.decks, statesById: data.statesById, examCaps: data.exam.caps, playedToday: practicedToday(data.logs), newLeft: data.newLeft };

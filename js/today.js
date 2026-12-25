@@ -327,7 +327,7 @@ export async function renderToday(el) {
     const sub = { limit: startable(deck, false), text: 'A subdeck\'s limit holds it back' };
     const lowestParent = parents.reduce((a, b) => (b.limit < a.limit ? b : a), { limit: Infinity });
     const lowest = lowestParent.limit < sub.limit ? lowestParent : sub;
-    return { unstarted, n, now: Math.min(own(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < p.need) };
+    return { unstarted, n, now: Math.min(explicit(deck) ? own(deck) : startable(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < p.need) };
   };
   const newPlanHTML = (deck, info, mock = '') => {
     const { unstarted, n, now, blocked, parents } = newPlan(deck, info);
@@ -351,7 +351,7 @@ export async function renderToday(el) {
     const deck = data.decks.find(d => d.id === deckId);
     const info = examInfo(deck);
     if (!deck || !info) return;
-    const { n, parents } = newPlan(deck, info);
+    const { n, now, parents } = newPlan(deck, info);
     // A parent deck with its own limit below ${n} would still cut this deck short: say so, and offer to raise it too.
     const top = parents.reduce((a, b) => (b.limit < a.limit ? b : a), parents[0] || null);
     // The deck's own limit may already be enough: then only the parents need raising and there is nothing else to set.
@@ -361,7 +361,7 @@ export async function renderToday(el) {
     openSheet(`
       <h2 id="sheetTitle">Set ${n} new cards a day?</h2>
       ${top ? `<p class="rs-warn" role="status"><b>${esc(top.deck.name)}</b> allows ${top.limit} a day, so ${esc(deck.name)} would still get fewer than ${n}.</p>` : ''}
-      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
+      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : data.decks.some(d => d.parentId === deck.id) ? now : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="snNo">Cancel</button>
         ${top ? `<button class="btn ${deckOk ? 'primary' : 'ghost'}" type="button" id="snRaise">Raise ${esc(top.deck.name)} to ${raised.get(top.deck.id)}</button>` : ''}
