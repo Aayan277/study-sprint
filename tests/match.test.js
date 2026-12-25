@@ -308,7 +308,7 @@ test('a missing plural ending is a slip, not a mix-up with the singular on anoth
 });
 
 test('oe and ae at the start are a spelling, afferent and efferent are not; a swap that makes another word is no typo', () => {
-  for (const [a, b] of [['edema', 'oedema'], ['oedema', 'edema'], ['esophagus', 'oesophagus'], ['etiology', 'aetiology'], ['pulmonary edema', 'pulmonary oedema']]) assert.equal(checkAnswer(a, b).correct, true, `${a} for ${b}`);
-  for (const [a, b] of [['efferent', 'afferent'], ['Louis XIV', 'Louis XVI'], ['casual', 'causal'], ['martial law', 'marital law'], ['trail', 'trial']]) assert.equal(checkAnswer(a, b).correct, false, `${a} for ${b}`);
+  for (const [a, b] of [['edema', 'oedema'], ['oedema', 'edema'], ['esophagus', 'oesophagus'], ['etiology', 'aetiology'], ['pulmonary edema', 'pulmonary oedema'], ['odema', 'oedema'], ['asthetic', 'aesthetic'], ['arobic', 'aerobic']]) assert.equal(checkAnswer(a, b).correct, true, `${a} for ${b}`);
+  for (const [a, b] of [['efferent', 'afferent'], ['Louis XIV', 'Louis XVI'], ['casual', 'causal'], ['martial law', 'marital law'], ['trail', 'trial'], ['unclear', 'nuclear'], ['aerobic', 'anaerobic']]) assert.equal(checkAnswer(a, b).correct, false, `${a} for ${b}`);
   assert.equal(checkAnswer('plnaet', 'planet').correct, true);
 });

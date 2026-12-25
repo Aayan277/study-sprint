@@ -122,7 +122,7 @@ function swapped(a, b) {
 }
 
 // Words that turn into another word when two letters change places (and so do Roman numerals: XIV, XVI).
-const SWAPPED_WORDS = new Set(['casual,causal', 'marital,martial', 'trail,trial', 'dairy,diary', 'united,untied', 'angel,angle', 'quiet,quite', 'sacred,scared', 'bread,beard'].map(p => p.split(',').sort().join()));
+const SWAPPED_WORDS = new Set(['casual,causal', 'marital,martial', 'trail,trial', 'dairy,diary', 'united,untied', 'angel,angle', 'quiet,quite', 'sacred,scared', 'bread,beard', 'nuclear,unclear', 'perfect,prefect'].map(p => p.split(',').sort().join()));
 // The first letter, with oedema and aetiology read as edema and etiology.
 const lead = w => (/^[oa]e[a-z]{3}/.test(w) ? 'e' : w[0]);
 // Do two words that are nearly the same mean different things? When in doubt they do: a wrong "yes" costs a tap
@@ -131,7 +131,7 @@ function differentWord(a, b) {
   if (a === b) return false;
   if (a.length > 2 && swapped(a, b)) return SWAPPED_WORDS.has([a, b].sort().join()) || /^[ivxlcdm]+$/.test(a);
   if (a.length < 4 || b.length < 4) return true;                              // der and den, in and on
-  if (lead(a) !== lead(b)) return true;                                              // afferent and efferent, typical and atypical, import and export
+  if (a[0] !== b[0] && lead(a) !== lead(b)) return true;                                              // afferent and efferent, typical and atypical, import and export
   const pa = a.match(OPPOSITES)?.[0], pb = b.match(OPPOSITES)?.[0];
   if (pa && pb && pa !== pb) return true;
   if (/^a[bd]/.test(a) && /^a[bd]/.test(b) && a[1] !== b[1] && a.slice(2) === b.slice(2)) return true;      // abduction and adduction
