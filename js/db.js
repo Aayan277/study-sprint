@@ -1294,6 +1294,14 @@ export async function importAll(data, { everywhere = false } = {}) {
       }
     }
     const oldKeys = await done(tx.objectStore('settings').getAllKeys());
+    // Signed out: something you deleted and now bring back with the backup is newer than its delete, so signing in doesn't delete it again.
+    // Only what is really gone counts: a card that was reset and then studied again still has the reset's delete marker, and there the
+    // account's newer schedule must win over the backup's.
+    const deletedAt = new Map();
+    if (!everywhere) {
+      for (const t of await done(tx.objectStore('deleted').getAll())) deletedAt.set(t.key, t.deletedAt);
+      for (const n of ['decks', 'cards', 'cardStates']) for (const k of await done(tx.objectStore(n).getAllKeys())) deletedAt.delete(tombstoneKey(n, k));
+    }
     ['decks', 'cards', 'cardStates', 'reviewLog'].forEach(n => tx.objectStore(n).clear());
     // The cards are replaced without delete markers: the files the old cards used are not "dropped" (sync.js sweepMedia), so start that list again.
     if (!everywhere) {
@@ -1303,8 +1311,6 @@ export async function importAll(data, { everywhere = false } = {}) {
       const st = await done(tx.objectStore('settings').get('syncState'));
       if (st?.userId) tx.objectStore('settings').put({ userId: st.userId, lastSeq: 0, pushedUntil: 0, lastSync: st.lastSync || 0 }, 'syncState');
     }
-    // Signed out: something you deleted and now bring back with the backup is newer than its delete, so signing in doesn't delete it again.
-    const deletedAt = everywhere ? new Map() : new Map((await done(tx.objectStore('deleted').getAll())).map(t => [t.key, t.deletedAt]));
     // Backups from before sync existed are filled in the same way as the version 2 upgrade.
     const kept = {};
     for (const name of Object.keys(SYNC_ID)) {

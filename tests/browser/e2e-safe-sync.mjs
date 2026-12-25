@@ -68,10 +68,15 @@ await B.fill('#btTags', 'exam'); await B.press('#btTags', 'Enter'); await saved(
 ok((await card(B, 'c8')).back === 'Back 8', 'and the other cards are as they were');
 
 // A backup restored while signed out: signing in again brings back what the account has that is newer.
+// (c3 was reset once and studied again since: the reset's delete marker is still on the device.)
+const study = days => A.evaluate(async days => { const db = await import('./js/db.js'); const now = Date.now();
+  await db.putStates([{ cardId: 'c3', state: 2, due: now + days * 864e5, stability: days, difficulty: 5, reps: 3, lapses: 0, lastReview: now }]); }, days);
+const dueIn = p => p.evaluate(async () => Math.round(((await (await import('./js/db.js')).get('cardStates', 'c3')).due - Date.now()) / 864e5));
+await study(2); await sync(A); await A.evaluate(async () => (await import('./js/db.js')).clearStates(['c3'])); await wait(20); await study(5); await sync(A);
 const [file] = await Promise.all([A.waitForEvent('download'), (async () => { await A.goto(URL0 + '#/settings'); await A.waitForSelector('#exportBtn', { state: 'attached' }); await A.evaluate(() => document.querySelector('#exportBtn').click()); })()]);
 const path = await file.path();
 await wait(20);
-await edit(A, 'c0', { front: 'Written after the backup' });
+await edit(A, 'c0', { front: 'Written after the backup' }); await study(90);
 await A.evaluate(async () => (await import('./js/db.js')).deleteCards(['c5']));          // deleted after the backup: restoring is how you get it back
 await A.evaluate(async () => { const db = await import('./js/db.js'); await db.addDeckWithCards({ id: 'd2', name: 'After', color: '#46A758', created: Date.now() }, [{ id: 'z', deckId: 'd2', front: 'New', back: 'card', tags: [], created: Date.now() }]); });
 await sync(A);
@@ -82,9 +87,11 @@ const back = await A.evaluate(async text => { const db = await import('./js/db.j
 ok(back.userId && back.lastSeq === 0 && back.pushedUntil === 0, 'restoring while signed out starts the sync bookmarks again, for the same account');
 ok((await card(A, 'c0')).front === 'Front 0' && !(await card(A, 'z')), 'the backup is on the device');
 ok((await card(A, 'c5'))?.front === 'Front 5', 'with the card that was deleted since');
+ok(await dueIn(A) === 5, 'and the schedules of the backup');
 await A.goto(URL0 + '#/today'); await signIn(A); await sync(A);
 ok((await card(A, 'c0')).front === 'Written after the backup' && (await card(A, 'z'))?.front === 'New', 'signing in again brings back what was newer in the account');
 ok((await card(A, 'c5'))?.front === 'Front 5', 'and does not delete the restored card again');
+ok(await dueIn(A) === 90, `a card that was reset long ago and studied since keeps its newest schedule (${await dueIn(A)} days)`);
 await sync(B); ok((await card(B, 'c5'))?.front === 'Front 5', 'the other device gets it back too');
 
 // "Delete everywhere" with the connection lost at the wrong moment says so.
