@@ -364,6 +364,8 @@ test('undoCardEdits: only what the change did goes back, and only where it was n
   assert.deepEqual(back.map(x => x.id), ['a', 'c'], 'b was flagged again since, and stays');
   assert.equal(back[0].front, 'edited meanwhile');
   assert.ok(!('flag' in back[0]) && back[1].updatedAt === 9);
+  const p = card('p', { noteEditedAt: 1 }), q = { ...p, back: 'new', noteEditedAt: 2 };
+  assert.equal(undoCardEdits([p], [q], [q], 7)[0].noteEditedAt, 7, 'the Undo is the newest edit of a pair');
   assert.deepEqual(undoCardEdits([a], [{ ...a, flag: 3 }], []), [], 'a card deleted since stays deleted');
 });
 

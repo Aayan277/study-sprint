@@ -53,6 +53,15 @@ for (const [ui, scheme, width] of [['modern', 'light', 390], ['original', 'dark'
   await roundTrip('due today', async () => { await p.fill('#ceDue', '0'); await p.click('#ceDueBtn'); }, cs => cs.filter(c => c.due !== null).every(c => c.due <= Date.now()));
   await roundTrip('reset', async () => { await p.click('#sheet [data-act=reset]'); await p.click('#cfYes'); }, cs => cs.every(c => c.due === null));
   await roundTrip('find and replace', async () => { await p.click('#frBox summary'); await p.fill('#frFind', 'Meaning'); await p.fill('#frWith', 'Sense'); await p.click('#frGo'); }, cs => cs.every(c => /^Sense/.test(c.back)));
+  await roundTrip('both directions', async () => { await p.click('#sheet [data-act=reverse]'); await p.click('#cfYes'); }, cs => cs.length === 12);
+  // On a computer Undo can be tapped with the sheet open again. The sheet closes, or its next change would save the cards as they were before the Undo.
+  if (width > 600) {
+    await p.click('#brActions'); await p.waitForSelector('#btTags'); await p.click('#sheet [data-flag="3"]'); await p.waitForSelector('#toast .toast-link');
+    await p.click('#brActions'); await p.waitForSelector('#btTags');
+    await undo();
+    ok(!(await p.evaluate(() => document.getElementById('sheet').open)), `${tag}: Undo closes an open sheet`);
+    ok(JSON.stringify(await all()) === start, `${tag}: and the cards are as they were`);
+  }
   await p.click('#brSelect');
 
   // ----- a tag renamed onto another one -----

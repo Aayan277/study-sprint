@@ -44,8 +44,8 @@ const MARKS = '-*•–●○◦▪■□‣➢➤';
 const NUMBER = String.raw`\d{1,3}[.)]\s+`;
 const LIST_BULLET = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}][ \\t]+|o\\t+)`);
 const LIST_MARK = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}] +(?![|\\t]|(?:[-–—:=→⇒]|->|=>) ))`);       // ("○ - circle": the mark is the front)
-// "## Photosynthesis" (Markdown, Notion). With one "#" only before a capital: in "# of protons" it means "number", and in "# - number sign" it is the front.
-const MD_HEADING = /^\s*(?:#{2,6} +(?=[\p{L}\p{N}*])|# +(?=[\p{Lu}\p{Lo}*]))/u;
+// "## Photosynthesis" (Markdown, Notion). With one "#" only before a capital, on a line that is not a card: in "# of protons" and "# ATP - 2" it means "number".
+const MD_HEADING = /^\s*(?:#{2,6} +(?=[\p{L}\p{N}*])|# +(?=[\p{Lu}\p{Lo}*])(?!.*(?: [-–—=] |: )))/u;
 
 // Remove "1." "1)" "-" "*" "•" (and "## " of a heading) from the start of a line. Needs a space after it,
 // so "**bold**" and "-5 degrees" are left alone.
@@ -358,13 +358,18 @@ const ASKS = /^(?:what|which|who|whom|whose|when|where|why|how|name|list|define|
 const words = s => s.split(/\s+/).length;
 // Could this line be a card, or half of one, by itself? One or two words may be a term whose definition is missing.
 const standsAlone = t => /[\t|:=–—→⇒]|\s-|-\s|->/.test(t) || isOwnSentence(t) || (words(t) <= 6 && /^\S+(?: \S+)?,/.test(t));
-// Puts wrapped lines back onto the "term - definition" line above them. Returns the text, or null when nothing was joined.
+// The first line added to a card must read like the rest of a sentence: "concentration of the cell", not "light dependent reactions".
+const LINKS = /(?:^|\s)(?:of|the|a|an|to|in|on|at|by|its|their|his|her|and|or|that|which|with|for|from|as|into|is|are|when|where|between|through|than|because|so|if)\s|[.!)]$/;
+const goesOn = t => words(t) >= 3 && (words(t) > 5 || LINKS.test(t));
+// Puts wrapped lines back onto the "term - definition" line above them. Returns the text, or null when nothing was joined, or when every second line
+// has no separator: then it may be a question ("Case: a man with chest pain…") and its answer on the next line.
 function joinWrapped(text) {
-  const raw = text.split('\n'), wraps = wrapTest(raw), out = [];
+  const raw = text.split('\n'), wraps = wrapTest(raw), out = [], filled = raw.filter(l => l.trim());
+  if (filled.length % 2 === 0 && filled.every((l, i) => i % 2 === 0 || !splitMixed(stripMarker(l)))) return null;
   let last = '', card = false, joined = 0, any = false;       // last: the line above; card: a "term - definition" line started it; joined: the lines added to it
   for (const line of raw) {
     const t = line.trim();
-    if (card && joined < WRAP_LINES && wraps(last, t) && !standsAlone(t) && (joined || words(t) >= 3)) { out[out.length - 1].push(t); joined++; any = true; }
+    if (card && joined < WRAP_LINES && wraps(last, t) && !standsAlone(t) && (joined || goesOn(t))) { out[out.length - 1].push(t); joined++; any = true; }
     else {
       const front = splitMixed(stripMarker(line))?.row[0];
       card = !!front && !ASKS.test(front);
@@ -377,7 +382,7 @@ function joinWrapped(text) {
 }
 
 // A Quizlet export has one tab per card, and a definition can have several lines. A line without a tab belongs to the card above it, unless it is
-// a title ("Unit 2") or could be a term with nothing beside it (one word, or a few in a list where nearly every line has its tab). Returns null
+// a title ("Unit 2") or could be a term with nothing beside it (one word; any line of words in a list where nearly every line has its tab). Returns null
 // when no card has such a line, or when the text has other tabs in it (then it is some other kind of table).
 function tryTabCards(text) {
   const lines = text.split('\n').filter(l => l.trim());
@@ -389,7 +394,7 @@ function tryTabCards(text) {
   lines.forEach((line, i) => {
     const t = line.trim();
     if (tabs[i]) rows.push(parseDelimited(stripMarker(line), '\t')[0] || ['', '']);
-    else if (HEADING.test(t) || (/^[\p{L}\p{N}]/u.test(t) && words(t) < (mostly ? 4 : 2))) rows.push([t, '']);
+    else if (HEADING.test(t) || (/^[\p{L}\p{N}]/u.test(t) && (mostly || words(t) < 2))) rows.push([t, '']);
     else { const last = rows[rows.length - 1]; last[1] = last[1] ? `${last[1]}\n${t}` : t; added++; }
   });
   if ((!added && mostly) || rows.some(r => new RegExp(`^[${MARKS}o]$`).test(r[0]))) return null;
@@ -406,18 +411,18 @@ function tryTabCards(text) {
 // lines above the bullets. A title over the topics is not a card. Returns rows, or null when the text is not such an outline.
 const OUTLINE_MARK = new RegExp(`^(\\s*)([${MARKS}]|o(?=[ \\t])|\\d{1,3}[.)])[ \\t]+(\\S.*)$`);
 function tryOutline(text) {
-  const items = [], source = text.split('\n'), wraps = wrapTest(source);
+  const items = [], source = text.split('\n').filter(l => l.trim()), wraps = wrapTest(source);
+  const turns = source.every((l, i) => OUTLINE_MARK.test(l) === (i % 2 === 1));        // a line, a bullet, a line, a bullet…: no line goes on
   for (const raw of source) {
-    if (!raw.trim()) continue;
     const m = OUTLINE_MARK.exec(raw), prev = items[items.length - 1];
     if (m) items.push({ indent: m[1].replace(/\t/g, '    ').length, mark: /\d/.test(m[2]) ? '1' : m[2], n: parseInt(m[2], 10), text: m[3].trim(), last: m[3].trim() });
-    else if (prev?.mark && wraps(prev.last, raw.trim())) { prev.text += ' ' + raw.trim(); prev.last = raw.trim(); }
+    else if (!turns && prev?.mark && wraps(prev.last, raw.trim()) && goesOn(raw.trim())) { prev.text += ' ' + raw.trim(); prev.last = raw.trim(); }
     else items.push({ mark: '', text: stripMarker(raw) });
   }
   const bullets = items.filter(x => x.mark);
   if (bullets.length < 3 || bullets.length < items.length * 0.5) return null;
-  // "- dog, perro" under "Animals": the bullets are word pairs, each a card of its own.
-  if (bullets.filter(x => { const p = x.text.split(','); return p.length === 2 && p.every(s => s.trim() && words(s.trim()) <= 3); }).length >= bullets.length * 0.8) return null;
+  // "- dog, perro" under "Animals": a short word, a comma and its meaning, so each bullet is a card of its own.
+  if (bullets.filter(x => /^[^\s,]+(?: [^\s,]+){0,2}, *\S/.test(x.text)).length >= bullets.length * 0.8) return null;
   const top = bullets[0], topIndent = Math.min(...bullets.map(x => x.indent));
   const byIndent = top.indent === topIndent && bullets.some(x => x.indent > topIndent);
   const isTop = x => (byIndent ? x.indent === topIndent : x.mark === top.mark);
@@ -431,12 +436,13 @@ function tryOutline(text) {
   items.forEach((x, i) => {
     const next = items[i + 1], last = rows[rows.length - 1];
     if (x.mark && !isTopic(x)) {                                                     // a point under the topic above
-      if (Array.isArray(last?.[1])) last[1].push(point(x)); else rows.push([x.text, '']);
+      if (Array.isArray(last?.[1])) last[1].push(x); else rows.push([x.text, '']);
     } else if (next?.mark && !isTopic(next)) { rows.push([x.text.replace(/:$/, ''), []]); topics++; }
     else if (x.mark) rows.push(splitMixed(x.text)?.row || [x.text, '']);             // an outer bullet with nothing under it
     else if (topics || i >= LEADING_MAX) rows.push([x.text, '']);                    // (before the first topic it is a title over them)
   });
-  return topics >= 2 ? rows.map(([front, back]) => [front, Array.isArray(back) ? back.join('\n') : back]) : null;
+  // (a topic with one point is a question and its answer: the point's own words, without a bullet that would be part of a typed answer)
+  return topics >= 2 ? rows.map(([front, back]) => [front, !Array.isArray(back) ? back : back.length === 1 ? back[0].text : back.map(point).join('\n')]) : null;
 }
 
 // ---------- rule 7: blocks and alternating lines ----------
@@ -521,14 +527,14 @@ export function parseText(text) {
   }
 
   // Rules 3, 4 and 9 (Quizlet exports are tab-separated).
-  let blocks = tryBlocks(text);
+  const blocks = tryBlocks(text);
   let best = bestSeparator(lines, { blocks: !!blocks });
   // Definitions broken over several lines: only when the lines don't already fit as tabs, bars, arrows or commas, and only if they fit as "term - definition" once joined.
   const isPlain = b => !!b && (b.mixed || NORMAL.includes(b.sep));
-  const whole = !records && (!best || isPlain(best)) ? joinWrapped(text) : null;
+  const whole = !records && !blocks && (!best || isPlain(best)) ? joinWrapped(text) : null;
   if (whole) {
-    const wholeLines = cleanLines(whole), wholeBlocks = tryBlocks(whole), b = bestSeparator(wholeLines, { blocks: !!wholeBlocks });
-    if (isPlain(b)) { text = whole; lines = wholeLines; blocks = wholeBlocks; best = b; }
+    const wholeLines = cleanLines(whole), b = bestSeparator(wholeLines), fronts = b?.rows.map(r => r[0]) || [];
+    if (isPlain(b) && new Set(fronts).size === fronts.length) { text = whole; lines = wholeLines; best = b; }        // (the same front again and again is a label, not a term)
   }
   // Topics with points under them (commas inside the points are only punctuation).
   const outline = best && best.sep !== ',' ? null : tryOutline(text);

@@ -121,12 +121,17 @@ function swapped(a, b) {
   return i + 1 < a.length && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
 }
 
+// Words that turn into another word when two letters change places (and so do Roman numerals: XIV, XVI).
+const SWAPPED_WORDS = new Set(['casual,causal', 'marital,martial', 'trail,trial', 'dairy,diary', 'united,untied', 'angel,angle', 'quiet,quite', 'sacred,scared', 'bread,beard'].map(p => p.split(',').sort().join()));
+// The first letter, with oedema and aetiology read as edema and etiology.
+const lead = w => (/^[oa]e[a-z]{3}/.test(w) ? 'e' : w[0]);
 // Do two words that are nearly the same mean different things? When in doubt they do: a wrong "yes" costs a tap
 // ("I was right", "Accept my answer"), a wrong "no" teaches a mistake.
 function differentWord(a, b) {
-  if (a === b || (a.length > 2 && swapped(a, b))) return false;
+  if (a === b) return false;
+  if (a.length > 2 && swapped(a, b)) return SWAPPED_WORDS.has([a, b].sort().join()) || /^[ivxlcdm]+$/.test(a);
   if (a.length < 4 || b.length < 4) return true;                              // der and den, in and on
-  if (a[0] !== b[0]) return true;                                              // afferent and efferent, typical and atypical, import and export
+  if (lead(a) !== lead(b)) return true;                                              // afferent and efferent, typical and atypical, import and export
   const pa = a.match(OPPOSITES)?.[0], pb = b.match(OPPOSITES)?.[0];
   if (pa && pb && pa !== pb) return true;
   if (/^a[bd]/.test(a) && /^a[bd]/.test(b) && a[1] !== b[1] && a.slice(2) === b.slice(2)) return true;      // abduction and adduction
@@ -144,7 +149,7 @@ export function isTypo(typed, target) {
   if (all(/\d+/g, typed) !== all(/\d+/g, target) || all(NEGATIONS, typed) !== all(NEGATIONS, target)) return false;
   const wa = typed.split(' '), wb = target.split(' ');
   if (wa.length === wb.length ? wa.some((w, i) => differentWord(w, wb[i])) : a[0] !== b[0]) return false;
-  return swapped(a, b) || editDistance(a, b) <= limit;
+  return editDistance(a, b) <= limit || swapped(a, b);
 }
 
 // Punctuation is ignored, but not a sign that changes the value: 5 is not -5, and > 5 is not ≥ 5.

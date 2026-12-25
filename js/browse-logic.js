@@ -272,7 +272,8 @@ export function markLeech(card, action = LEECH_DEFAULTS.leechAction) {
 // ---------- card list tools ----------
 // Taking back a change to several cards: `before` and `after` are the cards as they were and as they were saved, `now` the cards as they are.
 // Only what that change changed goes back, and only where nothing changed it again since. Returns the cards to save.
-export function undoCardEdits(before, after, now) {
+// (noteEditedAt, which says when a pair's or a note's text was last edited, becomes the time of the Undo, so no other device puts the change back.)
+export function undoCardEdits(before, after, now, at = Date.now()) {
   const old = new Map(before.map(c => [c.id, c])), done = new Map(after.map(c => [c.id, c]));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const out = [];
@@ -284,7 +285,7 @@ export function undoCardEdits(before, after, now) {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       if (k === 'updatedAt' || k === 'syncedAt' || same(a[k], b[k]) || !same(cur[k], b[k])) continue;
       hit = true;
-      if (a[k] === undefined) delete back[k]; else back[k] = a[k];
+      if (a[k] === undefined) delete back[k]; else back[k] = k === 'noteEditedAt' ? at : a[k];
     }
     if (hit) out.push(back);
   }

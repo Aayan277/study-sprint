@@ -790,7 +790,13 @@ async function duplicateAndEdit(card, ctx) {
 // The Undo of a change to several cards or their schedules. What was changed again since stays as it is now.
 //   cards  { before, after }: the cards as they were and as they were saved
 //   states { before, after }: their schedules (after: [] when they were reset)
-const undoBulk = ({ cards, states }, refresh) => undoOpts(async () => {
+//   added  the ids of the cards it added (reverse cards)
+// A sheet that is still open holds the cards as they were before the Undo and would save them again, so it closes first (edits not saved: it asks).
+const undoBulk = (change, refresh) => undoOpts(async () => {
+  if (!document.getElementById('sheet')?.open) return undoChange(change, refresh);
+  guardedGo(() => { closeSheet(); undoChange(change, refresh).catch(err => { console.error(err); toast("Couldn't undo. Nothing was changed."); }); });
+});
+async function undoChange({ cards, states, added }, refresh) {
   if (cards) {
     const back = undoCardEdits(cards.before, cards.after, await db.getAll('cards'));
     if (back.length) await db.saveCards(back);
@@ -800,9 +806,10 @@ const undoBulk = ({ cards, states }, refresh) => undoOpts(async () => {
     const back = states.before.filter(s => { const cur = now.get(s.cardId), a = set.get(s.cardId); return a ? cur && cur.due === a.due && cur.lastReview === a.lastReview : !cur; });
     if (back.length) await db.restoreSnapshot({ decks: [], cards: [], cardStates: back, reviewLog: [] });
   }
+  if (added) await db.deleteCards(added);
   toast('Undone');
   await refresh();
-});
+}
 function openBulkActions(selected, { decks, statesById, refresh, clear }) {
   const n = selected.length;
   const studied = selected.filter(c => statesById.get(c.id)?.state > 0);
@@ -957,7 +964,7 @@ async function bulkReverse(selected, done) {
     const now = Date.now(), { todo: again } = await fresh();
     const cards = again.flatMap(c => { const fwd = { ...unpaired(c), noteId: db.newId(), noteEditedAt: now }; return [fwd, { ...reverseOf(fwd, db.newId()), noteEditedAt: now }]; });
     await db.saveCards(cards);
-    done(`Added ${plural(again.length, 'reverse card')}`);
+    done(`Added ${plural(again.length, 'reverse card')}`, { cards: { before: again, after: cards.filter((_, i) => i % 2 === 0) }, added: cards.filter((_, i) => i % 2).map(c => c.id) });
   });
 }
 

@@ -436,7 +436,7 @@ test('Quizlet: a definition with several lines stays with its card', () => {
 });
 test('outline: outer bullets are fronts and the bullets under them their backs', () => {
   const spaces = 'Lecture 4: Memory\n\n• Working memory\n  • Limited capacity\n  • About 4 chunks\n• Long-term memory\n  • Episodic, semantic\n• Hippocampus = consolidation';
-  const want = [['Working memory', '- Limited capacity\n- About 4 chunks'], ['Long-term memory', '- Episodic, semantic'], ['Hippocampus', 'consolidation']];
+  const want = [['Working memory', '- Limited capacity\n- About 4 chunks'], ['Long-term memory', 'Episodic, semantic'], ['Hippocampus', 'consolidation']];
   assert.equal(parseText(spaces).format.id, 'outline');
   assert.deepEqual(cards(spaces), want);
   // copied from Word: every line has a mark and a tab, and only the mark tells the levels apart
@@ -509,5 +509,33 @@ test('outline: word pairs under headings stay cards, and no line is dropped', ()
 test('a "#" or a bullet that is the front itself stays', () => {
   assert.deepEqual(cards('# of protons: atomic number\n# of nucleons: mass number'), [['# of protons', 'atomic number'], ['# of nucleons', 'mass number']]);
   assert.deepEqual(cards('○ - circle\n● - filled circle\n■ - square'), [['○', 'circle'], ['●', 'filled circle'], ['■', 'square']]);
-  assert.deepEqual(cards('# Osmosis - water\n# Diffusion - particles').map(c => c[0]), ['Osmosis', 'Diffusion']);
+  assert.deepEqual(cards('# ATP made in glycolysis - 2\n# NADH made - 2').map(c => c[0]), ['# ATP made in glycolysis', '# NADH made']);
+  assert.deepEqual(cards('# Cell biology\nOsmosis - water\nDiffusion - particles\nMitosis - division')[0][0], 'Cell biology');
+});
+
+test('a question with one bullet under it: the answer has no bullet of its own', () => {
+  const want = [['Chromosomes in a human cell?', '46'], ['Chromosomes in a sperm?', '23'], ['Resting potential?', '-70 mV']];
+  assert.deepEqual(cards('Chromosomes in a human cell?\n- 46\nChromosomes in a sperm?\n- 23\nResting potential?\n- -70 mV'), want);
+  assert.deepEqual(cards('Chromosomes in a human cell?\n1. 46\n\nChromosomes in a sperm?\n1. 23\n\nResting potential?\n1. -70 mV'), want);
+});
+test('a long question with ": " in it and its answer on the next line are not joined', () => {
+  const qa = ['Case: a 54 year old man has crushing chest pain that spreads to his left arm', 'blockage of the coronary artery', 'Case: a 20 year old woman has a stiff neck, fever and a rash that does not fade', 'infection of the meninges'];
+  const want = [[qa[0], qa[1]], [qa[2], qa[3]]];
+  assert.deepEqual(cards(qa.join('\n')), want);
+  assert.deepEqual(cards(`${qa[0]}\n${qa[1]}\n\n${qa[2]}\n${qa[3]}`), want);
+  const terms = 'photosynthesis - the process that plants use to make their food from the light of the sun\nlight dependent reactions\ncalvin cycle - fixes carbon dioxide\nglycolysis - splits glucose';
+  assert.deepEqual(cards(terms)[1], ['light dependent reactions', '']);
+});
+test('comma lists under headings stay cards; points with some commas stay points', () => {
+  const verbs = cards('Verbs\n- go, went, gone\n- see, saw, seen\n- eat, ate, eaten\nMore\n- be, was, been\n- do, did, done');
+  assert.equal(verbs.filter(c => c[1]).length, 5);
+  assert.equal(cards('Arm\n- humerus, the bone of the upper arm\n- ulna, the inner bone of the forearm\nLeg\n- femur, the bone of the thigh\n- tibia, the shin bone\n- fibula, the thin outer bone').filter(c => c[1]).length, 5);
+  assert.equal(parseText('Working memory\n- limited capacity, about 4 chunks\n- lasts seconds\nLong-term memory\n- no known limit\n- can last a lifetime').format.id, 'outline');
+});
+test('tabs: a line of words in a list with tabs is its own row', () => {
+  assert.deepEqual(cards('perro\tdog\ngato\tcat\nFood and drink words\npan\tbread\nagua\twater')[1], ['gato', 'cat']);
+});
+
+test('a lower-case question after a long bullet is a card of its own', () => {
+  assert.deepEqual(cards('well-being\n- lets ions pass through the membrane when it opens: voltage-gated or ligand-gated\nmitosis\n- house\nx-axis\n- the energy currency of the cell').map(c => c[0]), ['well-being', 'mitosis', 'x-axis']);
 });

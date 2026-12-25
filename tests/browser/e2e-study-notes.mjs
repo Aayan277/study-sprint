@@ -91,9 +91,9 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
   // A second test of the deck, without that question: it is still missed. (What the app keeps after a test: mock-exam-store.js keepMissed.)
   const left = await p.evaluate(async () => {
     const { keepMissed } = await import('./js/mock-exam-store.js'), at = Date.now(), read = () => JSON.parse(localStorage.getItem('study-sprint-test-missed'));
-    const first = Object.keys(read().missed);
-    keepMissed({ deckId: 'ex', questions: [{ cardId: 'ex28' }, { cardId: 'ex29' }] }, { finished: at }, ['ex29']); const more = Object.keys(read().missed);
-    keepMissed({ deckId: 'ex', questions: [{ cardId: 'ex29' }] }, { finished: at }, []); const back = Object.keys(read().missed);
+    const first = Object.keys(read().missed), [x, y] = ['ex27', 'ex28', 'ex29'].filter(id => !first.includes(id));
+    keepMissed({ deckId: 'ex', questions: [{ cardId: x }, { cardId: y }] }, { finished: at }, [y]); const more = Object.keys(read().missed);
+    keepMissed({ deckId: 'ex', questions: [{ cardId: y }] }, { finished: at }, []); const back = Object.keys(read().missed);
     return { same: first.length === 1 && more.length === 2 && back.join() === first.join() };
   });
   ok(left.same, `${tag}: a retest only takes out the questions it asked`);
