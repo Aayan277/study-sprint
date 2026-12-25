@@ -2,10 +2,10 @@
 //
 // It lines the typed answer up with the answer letter by letter (the same costs as editDistance in match.js) and
 // marks what differs: a letter that is wrong, a letter that is extra, and a letter that is missing. Capitals,
-// accents, punctuation, spaces and a leading the/a/an are never marked, so the picture never disagrees with the
+// accents, punctuation, spaces and a leading the/a/an/to are never marked, so the picture never disagrees with the
 // verdict from checkAnswer. Text is worked on as grapheme clusters, so emoji, kana with their marks and decomposed accents are never split.
 
-import { closestChoice, foldText } from './match.js';
+import { closestChoice, foldText, LEAD_WORDS } from './match.js';
 
 const MAX_CP = 300;            // longer than this on either side: no diff, just the two texts
 const LETTER = /[\p{L}\p{N}]/u;   // what counts as a letter or digit
@@ -22,7 +22,7 @@ export const graphemes = text => {
 // marks kept), keeping only letters, digits and marks. '' means "ignored" (punctuation, a space).
 const fold = ch => { const f = foldText(ch); return LETTER.test(f) ? f.replace(/\s+/g, '') : ''; };
 
-// The clusters of a text, each with its folded key. A leading the/a/an and its space are ignored too.
+// The clusters of a text, each with its folded key. A leading the/a/an/to and its space are ignored too.
 // A text with no letters or digits at all ("+", "🧠") is compared by its symbols.
 function prepare(text) {
   const items = graphemes(text).map(ch => ({ ch, key: fold(ch) }));
@@ -32,7 +32,7 @@ function prepare(text) {
   let j = i;
   while (j < items.length && items[j].key) j++;
   const word = items.slice(i, j).map(x => x.key).join('');
-  if (['the', 'a', 'an'].includes(word) && items.slice(j).some(x => x.key) && j < items.length) {
+  if (LEAD_WORDS.includes(word) && items.slice(j).some(x => x.key) && j < items.length) {
     for (let k = i; k < j; k++) { items[k].key = ''; items[k].article = word; }      // (remembered: an extra article is shown when the answer is wrong anyway)
   }
   return items;

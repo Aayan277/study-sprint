@@ -9,7 +9,7 @@ import { dayStart, dayEnd } from './days.js';
 import { buildQueue, shuffleQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { RATINGS, Rating, previewIntervals, rate, examGain, prepare7, recallNow, useOwnPlan } from './srs.js';
-import { checkTyped } from './match.js';
+import { judgeTyped, buildAnswerIndex } from './match.js';
 import { typeFacts, answerMode } from './type-in.js';
 import { withAccepted, canAccept, addAccepted } from './accept.js';
 import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
@@ -161,6 +161,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
     queue, waiting, learnOrder: custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder),
     ...timed,
     current: null, flipped: false, typed: null, suggest: null,
+    pool: cards, mixIndex: null,                // the decks' cards, and the index of their answers once a typed answer needs it (mixIndexOf)
     gloss: hasTerms(data.settings),             // does the glossary have terms to underline? (glossary-view.js is only loaded then)
     shownAt: 0, answerMs: 0, busy: false,
     stats: { reviewed: 0, again: 0, spent: 0, started: now },
@@ -689,7 +690,7 @@ async function acceptTyped(el) {
   if (saved === fresh) { toast('That answer is already accepted.'); return; }
   await db.saveCards([saved]);
   R.current.card = { ...R.current.card, acceptAnswers: saved.acceptAnswers };
-  R.typed = { ...R.typed, result: { ...R.typed.result, correct: true, exact: true } };
+  R.typed = { ...R.typed, mixedWith: undefined, result: { ...R.typed.result, correct: true, exact: true } };
   R.suggest = Rating.Good;
   $('flash').querySelector('.rv-typed').innerHTML = typedResultHTML();
   $('ratebar').innerHTML = backBarHTML();
@@ -844,12 +845,20 @@ function togglePeek(button) {
   button.closest('.rv-back')?.querySelector('.occ')?.classList.toggle('peek', on);
 }
 
+// Every answer of the decks being studied, for telling a mix-up (another card's answer) from a typo. Built at the first typed answer that
+// is not exactly right, then kept for the session. In a very big library the current card's own deck is looked at first.
+function mixIndexOf(card) {
+  const own = c => (c.deckId === card.deckId ? 0 : 1);
+  return R.mixIndex ??= buildAnswerIndex([...R.pool].sort((a, b) => own(a) - own(b)), c => (hasMasks(c) ? [] : answerTargets(c.back)), 5000);
+}
+
 function submitTyped(el) {
   const value = $('typeIn').value;
   if (!value.trim()) { $('typeIn').focus(); return; }
   // Either the answer as words or the text as written is right (typing the LaTeX works, and so does the literal text).
-  const { target, ...result } = checkTyped(value, withAccepted(answerTargets(R.current.card.back), R.current.card));
-  R.typed = { value, result, target };
+  const { target, mixedWith, ...result } = judgeTyped(value, withAccepted(answerTargets(R.current.card.back), R.current.card),
+    { card: R.current.card, index: () => mixIndexOf(R.current.card) });
+  R.typed = { value, result, target, mixedWith };
   R.suggest = result.correct ? Rating.Good : Rating.Again;
   $('typeIn').blur();
   flip(el);
@@ -875,6 +884,7 @@ async function answer(el, rating) {
     rating,
     state: prev ? prev.state : NEW          // the card's state before this review (useful for stats and FSRS tuning later)
   };
+  if (R.typed?.mixedWith && rating === Rating.Again) log.mixedWith = R.typed.mixedWith;      // the card whose answer was typed instead (confusion.js)
   const arm = trustArmOf(item.card);          // the trust test's arm and the card's due time are kept for its results table
   if (arm) { log.arm = arm; if (prev && Number.isFinite(prev.due)) log.due = prev.due; }
   try {

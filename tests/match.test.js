@@ -249,3 +249,43 @@ test('a / between digits does not split the answer (1/2 is not "1" or "2")', asy
   assert.equal(checkAnswer('b', 'a/b').correct, true);
   assert.equal(checkAnswer('7', '24 / 7').correct, true);
 });
+
+// ---------- v4.85: a near miss that is a different answer is not a typo ----------
+import { judgeTyped, buildAnswerIndex } from '../js/match.js';
+test('a slip that makes a different word is wrong, an ordinary typo is still forgiven', () => {
+  for (const [back, wrong] of [['hypertension', 'hypotension'], ['afferent', 'efferent'], ['abduction', 'adduction'], ['encryption', 'decryption'],
+    ['intracellular', 'intercellular'], ['symmetric', 'asymmetric'], ['lactose', 'lactase'], ['nitrite', 'nitrate'], ['hermano', 'hermana'], ['compro', 'compra'],
+    ['der Hund', 'den Hund'], ['does not move', 'does now move'], ['without oxygen', 'with oxygen'],
+    ['1939 to 1945', '1939 to 1946'], ['port 443', 'port 445'], ['おばあさん', 'おばさん'], ['びょういん', 'びよういん'], ['대학교에서', '대학교에게']]) {
+    assert.equal(ok(wrong, back), false, `${wrong} for ${back}`);
+  }
+  for (const [back, typo] of [['hypertension', 'hypertenson'], ['abdomen', 'adbomen'], ['necessary', 'neccessary'], ['planet', 'plnaet'], ['chromosome 21', 'chromosme 21'],
+    ['the cell membrane', 'cell membrame'], ['self-esteem', 'selfesteam'], ['restaurante', 'restarante']]) {
+    assert.deepEqual(checkAnswer(typo, back), { correct: true, exact: false }, `${typo} for ${back}`);
+  }
+});
+
+test('a sign or a comparison that changes the value is not just punctuation', () => {
+  for (const [back, wrong] of [['-5', '5'], ['5', '-5'], ['≥ 5', '> 5'], ['x = -2', 'x = 2'], ['10⁻³', '10^3']]) assert.equal(ok(wrong, back), false, `${wrong} for ${back}`);
+  for (const [back, right] of [['−5', '-5'], ['≥ 5', '>= 5'], ['5-10', '5 – 10'], ['well-known', 'well known'], ['10⁻³', '10^-3']]) assert.equal(checkAnswer(right, back).exact, true, `${right} for ${back}`);
+});
+
+test('the same word written another way is exactly right', () => {
+  for (const [back, typed] of [['to eat', 'eat'], ['eat', 'to eat'], ['grey', 'gray'], ['behaviour', 'behavior'], ["don't", 'do not'], ['Straße', 'Strasse'],
+    ['テレビ', 'てれび'], ['ねこ', 'ネコ'], ['食べる(たべる)', 'たべる'], ['食べる【たべる】', '食べる'], ['食べる【たべる】', 'たべる']]) {
+    assert.equal(checkAnswer(typed, back).exact, true, `${typed} for ${back}`);
+  }
+  assert.equal(ok('あ', 'ア'), false);                    // a card that teaches one kana: the script is the answer
+  assert.equal(ok('つ', 'ひと(つ)'), false);
+});
+
+test("another card's answer is a mix-up, never a typo", () => {
+  const cards = [{ id: 'a', back: 'ileum' }, { id: 'b', back: 'ilium' }, { id: 'c', noteId: 'n', back: 'coloured' }, { id: 'd', noteId: 'n', back: 'colored' }];
+  let built = 0;
+  const index = () => { built++; return buildAnswerIndex(cards, c => [c.back]); };
+  assert.equal(judgeTyped('ileum', ['ileum'], { index, card: cards[0] }).exact, true);
+  assert.equal(built, 0);                                   // an exact answer never needs the index
+  assert.deepEqual(judgeTyped('ilium', ['ileum'], { index, card: cards[0] }), { correct: false, exact: false, target: 'ileum', mixedWith: 'b' });
+  assert.equal(judgeTyped('ilium', ['ileum']).correct, true);      // (nothing to compare with: one letter off)
+  assert.equal(judgeTyped('jejunum', ['ileum'], { index, card: cards[0] }).mixedWith, undefined);
+});

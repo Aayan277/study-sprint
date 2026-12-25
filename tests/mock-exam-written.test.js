@@ -82,3 +82,9 @@ test('regional spellings count as equivalent while exponents keep their sign and
   assert.equal(gradeAnswer(typed('10⁻³'), '10^3'), false);
   assert.equal(gradeAnswer(typed('x/y'), 'y'), false);
 });
+
+test('thousands commas and small digits are typography, not a different value', () => {
+  for (const [answer, right] of [['1,000', '1000'], ['1234567', '1,234,567'], ['H₂O', 'H2O']]) assert.ok(gradeAnswer(typed(answer), right), right);
+  assert.equal(gradeAnswer(typed('1,5'), '15'), false);
+  assert.equal(gradeAnswer(typed('x²'), 'x2'), false);
+});

@@ -25,7 +25,7 @@ import { giveBackNewFor } from './queue.js';
 import { chainMap, deckChoices, deckPath, effectiveDeck } from './deck-tree.js';
 import { isTypingCard } from './type-in.js';
 import { openCardPanel } from './browse.js';
-import { checkTyped, buildAnswerIndex, indexedMixup } from './match.js';
+import { judgeTyped, buildAnswerIndex } from './match.js';
 import { withAccepted, canAccept, addAccepted } from './accept.js';
 import { plainText, mathHTML, answerText, answerTargets, shownOption } from './format.js';
 import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
@@ -307,7 +307,8 @@ function start(el, opts) {
     answered: false, raf: 0, autoTimer: 0, flashTimer: 0,
     saving: Promise.resolve()          // answers are saved one after another in the background
   };
-  G.mixIndex = buildAnswerIndex(all, c => { const q = questionFor(c, 'typing'); return q?.answer ? typingTargets(q, c) : []; }, MIX_SCAN_MAX);
+  // (a wrong typed answer that is another card's answer is a mix-up: judgeTyped in match.js; the look-through is capped)
+  G.mixIndex = buildAnswerIndex(all, c => { const q = questionFor(c, 'typing'); return q?.answer ? typingTargets(q, c) : []; }, 2000);
   setFocusMode(true);
   holdBack('session', backPressed);        // Back (an edge swipe) does what Quit does: asks before leaving a round that has answers
   el.innerHTML = `
@@ -486,7 +487,11 @@ function answer(choice) {
     $('pInput').disabled = true;
     // Answers the person asked to accept ("Accept this answer from now on") count too, when the question asks for the card's back.
     const targets = typingTargets(G.q, G.card);
-    if (choice !== null) { given = choice; const res = checkTyped(choice, G.q.answer === G.card.back ? withAccepted(targets, G.card) : targets, { forgiving: !G.hard }); ok = res.correct; exact = res.exact; target = res.target; if (!ok) mixedWith = typedMixup(choice); }
+    if (choice !== null) {
+      given = choice;
+      ({ correct: ok, exact, target, mixedWith } = judgeTyped(choice, G.q.answer === G.card.back ? withAccepted(targets, G.card) : targets,
+        { forgiving: !G.hard, card: G.card, index: () => G.mixIndex }));
+    }
   } else {
     if (choice !== null) {
       given = G.opts[choice]; ok = given === G.q.answer;
@@ -562,15 +567,6 @@ function answer(choice) {
     // Long answers can push the Next button below the screen, so bring it into view.
     $('nextBtn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-}
-
-// A wrong typed answer that is exactly (no typo forgiveness) the answer of another card of this round's pool: that card's
-// id. Siblings of the same note don't count (their answers are on this card's front). The look-through is capped.
-// The index is built once when the round starts (G.mixIndex), so a wrong answer is one lookup.
-const MIX_SCAN_MAX = 2000;
-function typedMixup(typed) {
-  if (!String(typed).trim()) return undefined;          // a skip
-  return indexedMixup(G.mixIndex, typed, G.card);
 }
 
 // Does Play count as reviews? (Settings, synced; off by default: Play is practice only.)
