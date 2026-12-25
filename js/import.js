@@ -16,6 +16,7 @@ import { clozeCard, clozeNumbers, hasClozeLines } from './cloze.js';
 // because fronts are usually short terms (so "Term: def - more" splits at ': ', not ' - ').
 const STRONG = ['\t', ' | '];                        // almost never appear by accident: take them if they fit
 const NORMAL = [' - ', ' – ', ' — ', ': ', ' = '];
+const ARROWS = [' → ', ' -> ', ' => ', ' ⇒ '];       // only when no ordinary separator fits: "Glucose → pyruvate: glycolysis" is about the reaction
 const WEAK = [','];                                  // prose is full of commas, so only use commas as a last resort
 const MASK_RUN = new RegExp(MASK_CHAR, 'g');
 const MIN_SCORE = 0.7;                               // at least 70% of lines must split cleanly
@@ -38,19 +39,27 @@ export function normalize(text) {
     .trim();
 }
 
-// Remove "1." "1)" "-" "*" "•" from the start of a line. Needs a space after it,
+// The marks Word, Google Docs, slides and web pages put in front of a list line.
+const MARKS = '-*•–●○◦▪■□‣➢➤';
+const NUMBER = String.raw`\d{1,3}[.)]\s+`;
+const LIST_BULLET = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}][ \\t]+|o\\t+)`);
+const LIST_MARK = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}] +(?![|\\t]))`);
+const MD_HEADING = /^\s*#{1,6} +(?=[\p{L}\p{N}*])/u;             // "## Photosynthesis" (Markdown, Notion). "# - number sign" is a front
+
+// Remove "1." "1)" "-" "*" "•" (and "## " of a heading) from the start of a line. Needs a space after it,
 // so "**bold**" and "-5 degrees" are left alone.
 // A bullet followed by a tab or a "|" is a front that is just that mark ("-<tab>dash"), so it stays,
 // unless `bullets` says the whole paste is a bullet list ("•<tab>Term - def", from Word).
 export function stripMarker(line, bullets = false) {
-  return line.replace(bullets ? /^\s*(?:\d{1,3}[.)]\s+|[-*•–][ \t]+)/ : /^\s*(?:\d{1,3}[.)]\s+|[-*•–] +(?![|\t]))/, '').trim();
+  return line.replace(bullets ? LIST_BULLET : LIST_MARK, '').replace(MD_HEADING, '').trim();
 }
 
-// At least 70% of the lines start with the same bullet and a tab: that bullet is list formatting, not a front.
+// At least 70% of the lines start with a bullet and a tab, and each of those bullets is used more than once: they are list formatting (Word),
+// not fronts. Word's inner bullets are often the letter "o".
 function isBulletList(lines) {
-  const used = lines.filter(l => l.trim());
-  if (!used.length) return false;
-  return ['-', '*', '•', '–'].some(m => used.filter(l => l.trim().startsWith(m + '\t')).length / used.length >= MIN_SCORE);
+  const used = lines.filter(l => l.trim()), marks = used.map(l => new RegExp(`^([${MARKS}o])\\t`).exec(l.trim())?.[1]);
+  if (!marks.some(m => m && m !== 'o')) return false;
+  return marks.filter((m, i) => m && marks.some((x, j) => x === m && j !== i)).length / used.length >= MIN_SCORE;
 }
 const cleanLines = text => {
   const raw = text.split('\n'), bullets = isBulletList(raw);
@@ -122,6 +131,15 @@ export function isHeaderRow(row) {
   return row.length >= 2 && FRONT_WORDS.has(headerWord(row[0])) && BACK_WORDS.has(headerWord(row[1]));
 }
 
+// A table with 3 or more columns has other names over them ("Drug, Mechanism, Side effects"). Its first row is a header when every cell is
+// a short name and at least one of them is a word that is only ever a column's name.
+const COLUMN_WORDS = new Set([...FRONT_WORDS, ...BACK_WORDS, 'function', 'functions', 'mechanism', 'mechanism of action', 'side effects', 'example', 'examples', 'example sentence', 'notes',
+  'reading', 'kanji', 'kana', 'romaji', 'pinyin', 'hanzi', 'characters', 'pronunciation', 'part of speech', 'gender', 'plural', 'symptoms', 'treatment', 'significance', 'symbol', 'formula', 'units', 'extra', 'category', 'english']);
+COLUMN_WORDS.delete('q'); COLUMN_WORDS.delete('a');
+const isTableHeader = rows => rows.length >= 3 && rows[0].length >= 3 && rows.every(r => r.length === rows[0].length)
+  && rows[0].every(c => /\p{L}/u.test(c) && !/[.?!;,:]/.test(c) && c.split(/\s+/).length <= 4) && new Set(rows[0].map(headerWord)).size === rows[0].length
+  && rows[0].some(c => COLUMN_WORDS.has(headerWord(c)));
+
 // Turn rows into a result, skipping a header row if there is one.
 // Export writes a ' in front of cells that start with = + - @ (so Excel doesn't run them as formulas): take it off again.
 const FORMULA_GUARD = /^'(?='*[=+\-@\t\r])/;
@@ -136,7 +154,7 @@ const splitTags = cell => {
 
 function finish(rows, format, names = null) {
   let headerSkipped = false;
-  if (!names && rows.length && isHeaderRow(rows[0])) { names = rows[0]; rows = rows.slice(1); headerSkipped = true; }
+  if (!names && rows.length && (isHeaderRow(rows[0]) || isTableHeader(rows))) { names = rows[0]; rows = rows.slice(1); headerSkipped = true; }
   const own = isExportHeader(names);        // the export's own header: Front, Back, Tags…
   if (own) rows = rows.map(r => r.map(c => (typeof c === 'string' ? c.replace(FORMULA_GUARD, '') : c)));
   // A "Tags" column (what Export writes) holds the cards' tags; it is not a side of the card.
@@ -312,12 +330,90 @@ function bestSeparator(lines, { blocks = false } = {}) {
   }
   // No single separator fits, but together they do. Blocks between blank lines are a pattern of their own, so there every line has to split.
   const mixed = tryMixed(lines);
+  const arrow = ARROWS.map(sep => trySeparator(lines, sep)).find(t => t.score >= MIN_SCORE);
+  if (arrow && !(mixed?.score >= MIN_SCORE)) return arrow;
   const mixedFits = !!mixed && mixed.score >= (blocks ? 1 : MIN_SCORE);
   for (const sep of WEAK) {
     const t = trySeparator(lines, sep);
     if (t.score >= MIN_SCORE && !(mixedFits && mixed.avgFront < t.avgFront && !isCommaTable(lines))) return t;      // (the commas may all be inside the definitions)
   }
   return mixedFits ? mixed : null;
+}
+
+// ---------- definitions over more than one line ----------
+
+// Text copied from a PDF or slides breaks its lines at the page width: "Osmosis - movement of water towards the higher solute" and then
+// "concentration" on a line of its own. A line goes back onto a "term - definition" line above it when that line is long and stops
+// mid-sentence, and this one starts in lower case with no separator or bullet of its own.
+const WRAP_MIN = 40;
+function joinWrapped(text) {
+  const out = [];
+  let last = '';                       // the line above, as it was in the text
+  for (const line of text.split('\n')) {
+    const t = line.trim(), prev = out[out.length - 1];
+    if (last.length >= WRAP_MIN && /^[\p{Ll}(]/u.test(t) && !/[.!?:;]$/.test(last) && !splitMixed(t) && !t.includes('\t') && splitMixed(stripMarker(prev))) out[out.length - 1] = `${prev.trimEnd()} ${t}`;
+    else out.push(line);
+    last = t;
+  }
+  return out.join('\n');
+}
+
+// A Quizlet export has one tab per card, and a definition can have several lines. A line without a tab belongs to the card above it,
+// unless it is a title ("Unit 2") or the text has other tabs in it (then it is some other kind of table). Returns null when no card has such a line.
+function tryTabCards(text) {
+  const lines = text.split('\n').filter(l => l.trim());
+  const tabs = lines.map(l => l.split('\t').length - 1);
+  if (tabs[0] !== 1 || tabs.some(n => n > 1) || tabs.every(n => n === 1)) return null;
+  const rows = [];
+  lines.forEach((line, i) => {
+    if (tabs[i]) rows.push(stripMarker(line).split('\t').map(c => c.trim()));
+    else if (HEADING.test(line.trim())) rows.push([line.trim(), '']);
+    else { const last = rows[rows.length - 1]; last[1] = last[1] ? `${last[1]}\n${line.trim()}` : line.trim(); }
+  });
+  return rows.filter(r => r[0] && r[1]).length >= 2 ? rows : null;
+}
+
+// ---------- notes as an outline ----------
+
+// Lecture notes and slides: a topic with its points under it. The topic is the front and the points are the back:
+//   • Working memory              Glycolysis
+//     o Limited capacity          - Happens in the cytoplasm
+//     o About 4 chunks            - Net gain of 2 ATP
+// On the left the bullets are at two levels (by their indent, or by their mark), so the outer bullets are the topics. On the right the topics are the plain
+// lines above the bullets. A title over the topics is not a card. Returns rows, or null when the text is not such an outline.
+const OUTLINE_MARK = new RegExp(`^(\\s*)([${MARKS}]|o(?=[ \\t])|\\d{1,3}[.)])[ \\t]+(\\S.*)$`);
+function tryOutline(text) {
+  const items = [];
+  for (const raw of text.split('\n')) {
+    if (!raw.trim()) continue;
+    const m = OUTLINE_MARK.exec(raw), prev = items[items.length - 1];
+    if (m) items.push({ indent: m[1].replace(/\t/g, '    ').length, mark: /\d/.test(m[2]) ? '1' : m[2], n: parseInt(m[2], 10), text: m[3].trim() });
+    else if (prev?.mark && prev.text.length >= WRAP_MIN && /^[\p{Ll}(]/u.test(raw.trim()) && !/[.!?:;]$/.test(prev.text)) prev.text += ' ' + raw.trim();      // a wrapped line
+    else items.push({ mark: '', text: stripMarker(raw) });
+  }
+  const bullets = items.filter(x => x.mark);
+  if (bullets.length < 3 || bullets.length < items.length * 0.5) return null;
+  const top = bullets[0], topIndent = Math.min(...bullets.map(x => x.indent));
+  const byIndent = top.indent === topIndent && bullets.some(x => x.indent > topIndent);
+  const isTop = x => (byIndent ? x.indent === topIndent : x.mark === top.mark);
+  const nested = top.mark !== 'o' && top.indent === topIndent && bullets.some(x => !isTop(x));
+  // (a numbered list under each topic starts at 1 again; "1. question" with its answer on the next line does not)
+  if (!nested && (items[0].mark || bullets.some((x, i) => x.mark === '1' && items[items.indexOf(x) - 1]?.mark === '' && x.n !== 1))) return null;
+  const isTopic = x => (nested ? x.mark && isTop(x) : !x.mark);
+  const point = x => (x.mark === '1' ? `${x.n}. ${x.text}` : `- ${x.text}`);
+  const rows = [];
+  let topics = 0;
+  items.forEach((x, i) => {
+    const next = items[i + 1];
+    if (isTopic(x)) {
+      const has = next && next.mark && !isTopic(next);
+      if (has) { rows.push([x.text.replace(/:$/, ''), []]); topics++; }
+      else if (nested) rows.push(splitMixed(x.text)?.row || [x.text, '']);        // an outer bullet with nothing under it
+      else if (!next || i >= LEADING_MAX && isTopic(next) && !next.mark && isTopic(items[i - 1])) rows.push([x.text, '']);      // (otherwise a title over the next topic)
+    } else if (x.mark && rows.length && Array.isArray(rows[rows.length - 1][1])) rows[rows.length - 1][1].push(point(x));
+    else if (!x.mark && !(next?.mark) && i >= LEADING_MAX) rows.push([x.text, '']);
+  });
+  return topics >= 2 ? rows.map(([front, back]) => [front, Array.isArray(back) ? back.join('\n') : back]) : null;
 }
 
 // ---------- rule 7: blocks and alternating lines ----------
@@ -378,6 +474,9 @@ export function parseText(text) {
   if (labelled) return finish(labelled, { id: 'labelled', label: 'as Q: / A: pairs' });
   // Lines the way a spreadsheet reads them (a quoted cell can hold line breaks); plain lines otherwise.
   const records = quoteAwareLines(text);
+  const tabCards = records || isBulletList(text.split('\n')) ? null : tryTabCards(text);
+  if (tabCards) return finish(tabCards, { id: 'separator', sep: '\t', label: `separated by ${sepLabel('\t')}` });
+  if (!records) text = joinWrapped(text);
   const rawLines = (records || text.split('\n')).filter(l => l.trim());
   const lines = records ? records.map(r => (r.includes('\n') ? r : stripMarker(r))).filter(r => r.trim()) : cleanLines(text);
 
@@ -402,6 +501,9 @@ export function parseText(text) {
   // Rules 3, 4 and 9 (Quizlet exports are tab-separated).
   const blocks = tryBlocks(text);
   const best = bestSeparator(lines, { blocks: !!blocks });
+  // Topics with points under them (commas inside the points are only punctuation).
+  const outline = best && best.sep !== ',' ? null : tryOutline(text);
+  if (outline) return finish(outline, { id: 'outline', label: 'as topics with their points' });
   if (best) return finish(best.rows, { id: 'separator', sep: best.sep, ...(best.mixed ? { mixed: true } : {}), label: `separated by ${(best.seps || [best.sep]).map(sepLabel).join(' or ')}` });
 
   // Rule 7: blocks separated by blank lines, then alternating lines.
@@ -484,7 +586,8 @@ function extrasOf(result, i, frontCol, backCol, keep) {
 }
 // The fields a basic note keeps, cleaned to the limits (note-fields.js), so what is saved always passes a backup check.
 function rawFields(result, i, frontCol, backCol) {
-  const names = result.fieldNames?.[i];
+  // (Anki notes have their own field names. In a spreadsheet or a pasted table the other columns keep the name in the header row.)
+  const names = result.fieldNames?.[i] || (result.columns?.length > 2 && ['separator', 'table', 'spreadsheet'].includes(result.format?.id) ? result.columns : null);
   const fields = [];
   if (result.templated?.[i]) fields.push(...(result.spareFields?.[i] || []));         // the fields its template doesn't show (the others are on the card)
   else if (names) result.rows[i].forEach((text, c) => {
