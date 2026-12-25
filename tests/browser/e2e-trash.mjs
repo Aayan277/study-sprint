@@ -434,7 +434,7 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   await page.click('#signOutBtn'); await page.waitForSelector('#soRemove');
   // Opening Sign out starts a sync. Removing before it finishes can require
   // a second confirmation for losing the new test deck.
-  await page.waitForFunction(async () => (await import('./js/sync.js')).pendingChanges().then(n => n === 0));
+  await page.waitForFunction(() => document.getElementById('soNote')?.textContent === 'Everything here is synced.');
   await page.click('#soRemove');
   // (the button goes as soon as the account is signed out; the message comes once everything is removed)
   await page.waitForFunction(() => !document.querySelector('#signOutBtn') && /Signed out and removed from this device/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 20000 });
