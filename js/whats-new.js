@@ -11,7 +11,7 @@ export const NOTES = [
   { version: '4.85', items: [
     'Pasted notes with nested bullets, wrapped lines or table columns now make the right cards, and so do Quizlet sets with longer definitions.',
     'Typed answers are fairer: “hypotension” no longer passes for “hypertension”, while “eat” passes for “to eat”. Review now notices when you mix up two cards.',
-    'Missed test questions wait on Today until you drill them. Search finds your words in any order, and Undo now works for changes to several cards at once.',
+    'Missed test questions wait on Today until you drill them. Search finds your words in any order. A half-typed card comes back if the app closes, and Undo now works for changes to several cards at once.',
   ] },
   { version: '4.84', items: [
     'Pasted notes that mix dashes, colons and equals signs now make the right cards.',
