@@ -110,19 +110,18 @@ export async function renderPlay(el, requestedDeck) {
   stopRound();
   // Same data as Today and Review, so the exam's final pass (examCaps) and the new-card limits match theirs.
   // (loadAll gives every card too, as allCards, and with `history` the log rows since a moment: no second read of either.)
-  const { settings, decks, cards: visible, allCards: everyCard, logs, statesById, exam, newLeft, history: speedLogs } = await loadAll({ history: true, fullHistory: true });
+  const { settings, decks, cards, allCards: everyCard, logs, statesById, exam, newLeft, history: speedLogs } = await loadAll({ history: true, fullHistory: true });
   // Your usual answer times per question type (speed relative to you, not the timer): the last 60 days of Play.
   // (Read before the check below: every wait comes first, so nothing can change the screen between the check and the drawing.)
   const speed = speedProfiles(speedLogs);
   // You already moved to another screen: don't draw (or start a round) there. Quit and Esc call this directly, so no router
   // catches it; drawing into a box that left the page would wire $('customBtn') & co. to elements that are not there.
   if (!el.isConnected) return;
-  // Play works on plain-text copies (no bold or list marks), so options and typed answers compare cleanly.
+  // Play works on plain-text copies (no bold or list marks), so options and typed answers compare cleanly. They are made for the chosen deck only (inspectDeck).
   // Anything saved back (leeches, Card ⋯) uses the real card from the database instead.
   // (loadAll leaves out suspended cards, and cards buried until tomorrow.)
   // A card with a pair's noteId but no partner plays as an ordinary card (reverse.js loneIds; suspended partners still count).
   const lone = loneIds(everyCard);
-  const cards = visible.map(c => playCopy(lone.has(c.id) ? unpaired(c) : c));
   data = {
     settings, decks, cards, statesById,
     // Cards that an exam's final pass brings forward count as due today (see exam.js).
@@ -164,7 +163,7 @@ export async function renderPlay(el, requestedDeck) {
   // Keep one pool for this visit. Only a deck change requires checking the cards again.
   let selection;
   function inspectDeck(id) {
-    const pool = cards.filter(c => chains.get(c.deckId)?.includes(id));
+    const pool = cards.filter(c => chains.get(c.deckId)?.includes(id)).map(c => playCopy(lone.has(c.id) ? unpaired(c) : c));
     const hasCloze = pool.some(isFrontOnly);
     const mcFront = canMultipleChoice(pool, 'front'), mcBack = canMultipleChoice(pool, 'back');
     const typeCount = playableCards(pool, 'typing').length;

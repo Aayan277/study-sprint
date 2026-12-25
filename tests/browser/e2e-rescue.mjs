@@ -5,7 +5,7 @@
 //   - dismissing the banner lasts for the day; exam decks are never capped; "Show everything now" cancels the plan
 //   - a warning when the review limit is lower than the plan needs; a backup carries the plan
 //   - screenshots at 375 and 1440, dark and light
-import { chromium } from './pw.mjs';
+import { chromium, sheetSettled } from './pw.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -80,7 +80,7 @@ await go(p, '#/today', '.rescue-banner');
 await p.click('#rescueGo'); await p.waitForSelector('#rsStart');
 ok(await p.isVisible('#rsWarn') && /review limits in .* allow 60 reviews a day in all, which is lower than the 70/.test(await p.textContent('#rsWarn')), 'a review limit of 60 < 50 + 20 warns: ' + (await p.textContent('#rsWarn')).trim().slice(0, 60));
 await p.screenshot({ path: SP + '/rescue-sheet-warn-1440-dark.png' });
-await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#sheet')?.open);
+await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#sheet')?.open); await sheetSettled(p);
 await p.evaluate(async () => (await import('./js/db.js')).setSetting('reviewLimit', null));
 await go(p, '#/today', '.rescue-banner');
 await p.click('#rescueGo'); await p.waitForSelector('#rsStart');
@@ -110,7 +110,7 @@ await p.uncheck('#rsPause'); await p.waitForFunction(() => document.querySelecto
 ok((await plan(p)).pauseNew === false && await startCount(p) === 80, 'pause off: 20 new cards join, Start = 80');
 await p.check('#rsPause'); await p.waitForFunction(() => document.querySelector('#startBtn')?.getAttribute('aria-label').includes('60'));
 ok((await plan(p)).pauseNew === true, 'pause on again: back to 60');
-await p.keyboard.press('Escape');
+await p.keyboard.press('Escape'); await sheetSettled(p);
 
 // ======================= the next day, a skipped day, the end =======================
 await studyOverdue(p, 50);                                  // day 1: 50 of the most overdue were done

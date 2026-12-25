@@ -24,7 +24,7 @@ import { $, esc, plural, toast, openSheet, closeSheet, icon, showFieldError, gua
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { go as navGo } from './nav.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
-import { unleeched } from './leech-logic.js';
+import { unleeched, canSplit } from './leech-logic.js';
 
 const factsMemo = new WeakMap();      // typeFacts per card object (a changed card is a new object)
 const factsOf = card => factsMemo.get(card) || (factsMemo.set(card, typeFacts(card)), factsMemo.get(card));
@@ -329,6 +329,12 @@ export async function openCardPanel(card, ctx) {
     </form>
     ${partner ? `<p class="note rev-line">${card.reverse ? 'Reverse card' : 'Has a reverse card'} · <button class="link" type="button" id="revOpen">Open the other direction</button></p>` : ''}
 
+    ${isLeech(card) && !ctx.onAction ? `<div class="pa-group" role="group" aria-labelledby="paFix"><span class="pa-lbl" id="paFix">Fix</span>
+      <div class="pa-list">
+        ${canSplit(card) ? `<button class="act-row" type="button" data-fix="split">${icon('sub')}<span>Split</span></button>` : ''}
+        <button class="act-row" type="button" data-fix="compare">${icon('swap')}<span>Comparison</span></button>
+      </div>
+    </div>` : ''}
     <div class="pa-group" role="group" aria-labelledby="paSched"><span class="pa-lbl" id="paSched">Schedule</span>
       <div class="pa-list">
         <button class="act-row" type="button" data-act="suspend">${icon('pause')}<span>${isSuspended(card) ? 'Unsuspend' : 'Suspend'}</span></button>
@@ -387,6 +393,14 @@ export async function openCardPanel(card, ctx) {
     if (act === 'delete' && partner) askDeletePair(card, partner, again, ctx);
     else if (act === 'delete') confirmIn('ceConfirm', (isClozeCard(card) ? 'Delete this card and its history? The note’s other cards stay (edit the note to take the blank out of its text).'
       : hasMasks(card) ? 'Delete this card and its history? The picture’s other cards stay (take the box out when you edit the picture).' : 'Delete this card and its history?') + UNDO_NOTE, 'Delete card', () => guardedGo(() => db.deleteCards([card.id]).then(snap => deleted(snap, 'Card deleted', ctx, again))));
+  }));
+  // The same tools as at the end of a session (leech-coach.js): they save the card and close their sheet themselves. (The memory hook has its own box above.)
+  document.querySelectorAll('#sheet [data-fix]').forEach(b => b.addEventListener('click', async () => {
+    const { FIXES } = await import('./leech-coach.js');
+    guardedGo(async () => {
+      const fresh = await db.get('cards', card.id);
+      if (fresh) FIXES[b.dataset.fix](fresh, (msg, opts) => { toast(msg, opts); ctx.refresh?.(); });
+    });
   }));
   wireFlags(f => guardedGo(() => save({ flag: f }, f ? `${FLAGS.find(x => x.id === f).name} flag` : 'Flag removed', 'flag')));
   wireMove(deckId => guardedGo(() => save({ deckId }, `Moved to ${deckPath(decks, deckId)}`, 'move')));
@@ -493,7 +507,7 @@ function cardOps(card, ctx) {
     if (!fresh || closeAfter.includes(act)) { closeSheet(); return; }
     await openCardPanel(fresh, { ...ctx, mode: 'full', showInfo: false });
     // A card you kept forgetting was suspended. Once you fix it, it would still stay out of your reviews, so ask.
-    if (act === 'edit' && isSuspended(fresh) && (fresh.tags || []).includes('leech')) confirmIn('ceConfirm', 'Put this card back in your reviews?', 'Put it back', () => guardedGo(async () => {
+    if (act === 'edit' && isSuspended(fresh) && isLeech(fresh)) confirmIn('ceConfirm', 'Put this card back in your reviews?', 'Put it back', () => guardedGo(async () => {
       const now = await db.get('cards', card.id);
       if (now) { await db.saveCards([unleeched(now)]); await again('Back in your reviews', 'unsuspend'); }
     }), { neutral: true });
@@ -515,6 +529,8 @@ function cardOps(card, ctx) {
   };
   return { again, save };
 }
+// A card you keep forgetting (review.js tags it).
+const isLeech = card => (card.tags || []).includes('leech');
 // Is this a cloze card (one of the cards made from a cloze note)?
 const isClozeCard = card => !!card.noteId && typeof card.noteText === 'string';
 // A badge for the list: which part of its picture an image-occlusion card hides ("2/5").
