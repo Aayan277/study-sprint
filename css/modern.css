@@ -415,7 +415,7 @@ html[data-ui="modern"] .md-addcards:focus-visible{outline:2px solid var(--m-focu
 /* ---- Today: queue and decks on the left, progress, forecast and exams on the right ---- */
 html[data-ui="modern"] .mt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
 html[data-ui="modern"] .mt-main,html[data-ui="modern"] .mt-side{display:grid;gap:22px;min-width:0;align-content:start}
-html[data-ui="modern"] .mt-main > *,html[data-ui="modern"] .mt-side > *{margin:0}
+html[data-ui="modern"] :is(.mt-main,.mt-side) > *,html[data-ui="modern"] .mt-grid > :is(.rescue-banner,.rescue-line){margin:0}
 html[data-ui="modern"] .mt-main > :is(#whatsNewSlot,#ownNoticeSlot,#installSlot,#remindSlot):empty{display:none}
 html[data-ui="modern"] .mt-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
 html[data-ui="modern"] .mt-card-head h2{margin:0;font-size:var(--m-fs-h2)}
@@ -587,6 +587,9 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] .t-nav{top:calc(var(--top-h) + var(--s-4))}
   /* Today: two columns, about 2 : 1 */
   html[data-ui="modern"] .mt-grid{grid-template-columns:minmax(0,1.97fr) minmax(0,1fr)}
+  /* the catch-up card: straight under the queue on a phone; here a row of its own under the queue and progress */
+  html[data-ui="modern"] .mt-grid > :is(.rescue-banner,.rescue-line){grid-column:1 / -1;order:1}
+  html[data-ui="modern"] .mt-grid > :is(.mt-main,.mt-side){order:2}
   html[data-ui="modern"] .mt-forecast .mf-chart{height:240px}
 }
 /* a narrower desktop: the sections lose their icons, sync and streak lose their words (they keep their names for screen readers) */

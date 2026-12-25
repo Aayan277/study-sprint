@@ -403,7 +403,8 @@ export function cleanHistory(raw) {
 }
 export function addResult(history, deckId, result) {
   const h = cleanHistory(history);
-  if (result.run && (h[deckId] || []).some(r => r.run === result.run)) return h;       // this test is already in (a reload between saving and noting it)
+  // This test is already in: a reload between saving and noting it, or a corrected answer changed its score.
+  if (result.run && (h[deckId] || []).some(r => r.run === result.run)) { h[deckId] = h[deckId].map(r => (r.run === result.run ? { ...result, at: r.at } : r)); return h; }
   h[deckId] = [...(h[deckId] || []), result].slice(-HISTORY_MAX);
   return h;
 }

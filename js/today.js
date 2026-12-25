@@ -76,6 +76,19 @@ export async function renderToday(el) {
       <span><b>${esc(deckPath(data.decks, testId))}</b> · ${esc(store.progressLabel(test))}</span>
       <a class="btn small ghost" id="resumeTest" href="#/test/${encodeURIComponent(testId)}">${test.state.marking ? 'Resume marking' : 'Resume test'}</a>
     </div>` : '';
+  // The questions missed in the last finished test, until they are drilled, reviewed, or 3 days old (kept by mock-exam-store.js keepMissed).
+  let missedTest = null;
+  try { missedTest = JSON.parse(localStorage.getItem('study-sprint-test-missed')); } catch { /* storage unavailable, or not readable */ }
+  let missedIds = [];
+  if (!testHTML && Array.isArray(missedTest?.ids) && dayStart() - dayStart(missedTest.at) < 3 * 864e5 && data.decks.some(d => d.id === missedTest.deckId)) {
+    const since = new Set(data.history.filter(l => l.timestamp > missedTest.at && l.source !== 'test').map(l => l.cardId)), here = new Set(data.cards.map(c => c.id));
+    missedIds = missedTest.ids.filter(id => here.has(id) && !since.has(id));
+  }
+  const missedHTML = missedIds.length ? `
+    <div class="resume">
+      <span><b>${esc(deckPath(data.decks, missedTest.deckId))}</b> · ${plural(missedIds.length, 'question')} missed in your test</span>
+      <button class="btn small ghost" type="button" id="missedBtn">Drill missed</button>
+    </div>` : '';
   // Learning steps a new card in this queue goes through (only the ones under a day count: a "1d" step is another day's
   // review, not more time today). Each new card counts with the options of the deck it is in (a subdeck may have its own).
   const learnSteps = cards => {
@@ -178,12 +191,12 @@ export async function renderToday(el) {
           ${top.map(mDeckRow).join('')}
         </section>`;
       return `
-      ${resumeHTML}${testHTML}
+      ${resumeHTML}${testHTML}${missedHTML}
       <div class="mt-grid">
         <section class="today-hero mt-hero" aria-label="Today's work">${hero}${overHTML}</section>
+        ${rescueHTML()}
         ${progress}
         <div class="mt-main">
-          ${rescueHTML()}
           <div id="whatsNewSlot"></div>
           <div id="ownNoticeSlot"></div>
           <div id="installSlot"></div>
@@ -204,7 +217,7 @@ export async function renderToday(el) {
       </div>
       ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: firstDeckId, manual: ownDecks.length ? 'card' : 'deck' })
       : modern ? modernBody() : `
-      ${resumeHTML}${testHTML}
+      ${resumeHTML}${testHTML}${missedHTML}
       <section class="today-hero" aria-label="Today's work">
         <div class="th-main">
           ${ring(tr.frac, 84, 8, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
@@ -319,12 +332,14 @@ export async function renderToday(el) {
     const { unstarted, n, now, blocked, parents } = newPlan(deck, info);
     const inside = subtreeIds(data.decks, deck.id);
     const total = data.cards.filter(c => inside.has(c.deckId)).length, started = total - unstarted;
-    const ok = !!unstarted && info.daysLeft >= 1 && now >= n && !parents.length;
+    // (not with reviews left over from earlier days: a deck that is behind is not on track, however many cards were started)
+    const today = dayStart(), behind = data.cards.some(c => inside.has(c.deckId) && data.statesById.get(c.id)?.state > NEW && data.statesById.get(c.id).due < today);
+    const paceOk = !!unstarted && info.daysLeft >= 1 && now >= n && !parents.length, ok = paceOk && !behind;
     const by = new Date(info.start).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     // A button only when setting this deck's limit is enough; otherwise say which limit holds it back.
     const plan = !unstarted || info.daysLeft < 1 ? '' : `<p class="exam-new" data-newplan="${esc(deck.id)}">
       <span><b>${n} new a day</b> · by ${esc(by)}</span>
-      ${ok ? '' : blocked ? `<span class="small" data-blocked>${esc(blocked)}</span>`
+      ${paceOk ? '' : blocked ? `<span class="small" data-blocked>${esc(blocked)}</span>`
         : `<button class="btn ghost small" type="button" data-setnew="${esc(deck.id)}">Set to ${n} a day</button>`}</p>`;
     // One bar per exam: the cards started out of all the cards in the deck and its subdecks, with "On track" beside it.
     const bar = !total ? '' : `<div class="exam-prog"><span class="exam-bar" role="progressbar" aria-label="Cards started" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${started}" aria-valuetext="${started} of ${total} cards started"><i style="width:${Math.round(started / total * 100)}%"></i></span>${ok ? `<span class="on-track small">${icon('check')} On track</span>` : ''}</div>`;
@@ -488,6 +503,10 @@ export async function renderToday(el) {
       $('rbPre').textContent = `~${Math.ceil(rescue.offer.backlog / rescueDays)} overdue + ${rescue.offer.typical} usual a day`;
     }));
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
+    $('missedBtn')?.addEventListener('click', () => {
+      try { localStorage.removeItem('study-sprint-test-missed'); } catch { /* storage unavailable */ }
+      launch({ deckIds: [missedTest.deckId], kind: 'ids', cardIds: missedIds, label: 'Drill missed' });
+    });
     // "Review N more": lift the review limit of the decks being studied for the rest of today.
     $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : allIds); renderToday(el); });
     $('optBtn')?.addEventListener('click', () => openOptions());

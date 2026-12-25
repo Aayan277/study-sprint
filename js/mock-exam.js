@@ -11,10 +11,11 @@ import { dayStart } from './days.js';
 import {
   elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
 } from './mock-exam-logic.js';
-import { rememberTest, checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
+import { rememberTest, keepMissed, checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
 import { loadAll, launchStudy } from './study-data.js';
 import { questionFor, questionAnnouncement, spokenPrompt } from './game.js';
+import { canAccept, addAccepted } from './accept.js';
 import { singleKeysOn, keyHint } from './shortcuts.js';
 import { deckPath } from './deck-tree.js';
 import { plainText, mathHTML, answerText, shownOption } from './format.js';
@@ -654,6 +655,7 @@ async function drawResults({ fresh = false } = {}) {
   const avgTime = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
   const flagged = state.flags.filter(Boolean).length;
   const missed = missedIds(qs, score.per);
+  if (savedRunId() === run.id) keepMissed(run, state, missed);
   const repeats = reviewIndices(qs, score.per, state.flags, null, 'repeat');
   const focus = tags.find(g => g.key !== UNTAGGED && g.total - g.correct >= 2);
   const limitMs = run.cfg.limit * 60000;
@@ -797,9 +799,22 @@ async function drawResults({ fresh = false } = {}) {
     saveRun(retry, newState(retry));
     renderTest(el, retry.deckId);
   };
+  $('tReview').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-accept]');
+    if (!btn || !currentResult()) return;
+    btn.disabled = true;
+    if (await acceptAnswer(+btn.dataset.accept) && T?.run === run) {
+      const which = current, y = scrollY;
+      await drawResults();
+      $({ all: 'tAll', wrong: 'tWrong', repeat: 'tRepeat', blank: 'tBlank', flagged: 'tFlagged' }[which])?.click();        // the list as it was
+      scrollTo(0, y);
+      $('tReview').children[+btn.dataset.accept]?.querySelector('.t-badge')?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) $('tReviewTitle').focus({ preventScroll: true });
+    } else btn.disabled = false;
+  });
   $('tFocusTopic')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, { type: 'tag', key: focus.key }, 'wrong')));
   $('tRetrySet').addEventListener('click', () => retrySet(visible));
-  $('tDrill')?.addEventListener('click', () => { launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
+  $('tDrill')?.addEventListener('click', () => { state.drilled = true; keepState(run, state); keepMissed(run, state, []); launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
   $('tRepeatMissed')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, null, 'wrong')));
   $('tRetake').addEventListener('click', () => retrySet(qs.map((_, i) => i), false));
   $('tNewSet').addEventListener('click', async e => {
@@ -826,6 +841,28 @@ async function drawResults({ fresh = false } = {}) {
   }
   ensureHistory(run, state, score);
   if (run.cfg.counts) { if (pendingAnswers(run, state).length) await saveAnswers(run, state); else $('tSched').innerHTML = '<p class="sched-note">Saved to your schedule.</p>'; }
+}
+
+// "Accept my answer from now on", as in Review and Play: only for an answer typed to the card's back. Not while the test's answers count
+// as reviews: they are already saved to the schedule as wrong.
+const canAcceptHere = (x, res) => {
+  const card = T.cards.get(x.cardId);
+  return x.kind === 'typing' && res.answered && !res.ok && !T.run.cfg.counts && !!card && x.answer === plainText(card.back) && canAccept(card, res.given);
+};
+// The card keeps the answer, and it counts as right in this test: its score, and the result in the list of recent tests.
+async function acceptAnswer(i) {
+  const { run, state } = T, x = run.questions[i], given = String(state.answers[i]).trim();
+  const fresh = await db.get('cards', x.cardId);
+  if (!fresh || plainText(fresh.back) !== x.answer) { toast('That card changed; nothing to fix.'); return false; }
+  const saved = addAccepted(fresh, given);
+  if (saved !== fresh) await db.saveCards([saved]);
+  if (T?.run !== run) return false;
+  T.cards.set(saved.id, saved);
+  for (const q of run.questions) if (q.cardId === x.cardId && q.kind === 'typing' && q.answer === x.answer) q.accept = [...(q.accept || []), given];
+  state.hist = false;                       // the saved result is written again with the new score
+  if (savedRunId() === run.id) saveRun(run, state);
+  toast('Accepted for this card');
+  return true;
 }
 
 // Show the source prompt only if the card still matches the answer seen in
@@ -861,6 +898,7 @@ function reviewRow(x, k, res, flag) {
     ${x.kind === 'tf' ? `<div class="t-line"><span>Statement</span> <span>${mathHTML(x.shown)}</span></div>` : ''}
     ${hasMarks(typo) ? diffHTML(typo, { small: true }) : res.answered ? `<div class="t-line ${res.ok ? 'ok' : 'no'}"><span>Your answer</span> <span>${x.kind !== 'mc' ? esc(res.given) : mathHTML(res.given, { inline: true })}</span></div>` : ''}
     ${res.ok && (!res.typo || hasMarks(typo)) ? '' : `<div class="t-line r"><span>Correct answer</span> <span>${mathHTML(correctText(x))}</span></div>`}
+    ${canAcceptHere(x, res) ? `<button type="button" class="btn ghost small t-accept" data-accept="${k}">Accept my answer from now on</button>` : ''}
     ${comparison(x, k, res)}
     ${x.kind === 'tf' && x.answer !== x.shown ? `<div class="t-line"><span>Card answer</span> <span>${mathHTML(x.answer)}</span></div>` : ''}
   </li>`;
