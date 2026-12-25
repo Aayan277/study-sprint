@@ -317,7 +317,8 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   // --- after 30 days: purged, and its picture is cleaned only then ---
   await page.evaluate(async () => {
     const db = await import('./js/db.js'); const t = await import('./js/trash-lazy.js');
-    await db.putMedia({ id: 'pic-trash', type: 'image/png', data: new Uint8Array(40).buffer, size: 40, created: 1, uploaded: false });
+    // (made now, like a real picture: the app's own daily tidy at start-up removes an old picture that no card uses yet)
+    await db.putMedia({ id: 'pic-trash', type: 'image/png', data: new Uint8Array(40).buffer, size: 40, created: Date.now(), uploaded: false });
     await db.addDeckWithCards({ id: 'pd', name: 'Pics', color: '#46A758', created: Date.now() }, [{ id: 'pc', deckId: 'pd', front: 'with picture', back: 'b', tags: [], created: 1, frontImage: 'pic-trash' }]);
     await t.keepDeleted(await db.deleteCards(['pc']));
   });
@@ -435,7 +436,8 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   // a second confirmation for losing the new test deck.
   await page.waitForFunction(async () => (await import('./js/sync.js')).pendingChanges().then(n => n === 0));
   await page.click('#soRemove');
-  await page.waitForFunction(() => !document.querySelector('#signOutBtn'), null, { timeout: 20000 });
+  // (the button goes as soon as the account is signed out; the message comes once everything is removed)
+  await page.waitForFunction(() => !document.querySelector('#signOutBtn') && /Signed out and removed from this device/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 20000 });
   ok((await allEntries(page)).length === 0, 'sign out with "Sign out and remove it from this device" (the real button) empties the list');
   await page.context().close();
 }
