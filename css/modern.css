@@ -2378,3 +2378,15 @@ html[data-ui="modern"] main[data-route="stats"] .stats-hardest .quick-hard li{pa
   html[data-ui="modern"] main[data-route="stats"] .period-btn{font-size:.75rem}
 }
 /* === end STATS-POLISH 4.79 === */
+
+/* Phones and tablets: these buttons are at least 44px high to tap */
+@media (max-width:1023px){
+  html[data-ui="modern"] main[data-route="decks"] .deck-sort button,
+  html[data-ui="modern"] main:is([data-route="today"],[data-route="decks"]) .head-actions .btn.small,
+  html[data-ui="modern"] main[data-route="deck"] .dw-head .head-actions .btn,
+  html[data-ui="modern"] main[data-route="deck"] .subdecks-page .subdeck{min-height:44px}
+}
+/* Zoomed to 400%: the selection bar scrolls with the page, so it never covers the focused card (Classic does the same) */
+@media (max-height:260px) and (max-width:1023px){
+  html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .bulkbar{position:static}
+}

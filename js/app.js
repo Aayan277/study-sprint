@@ -10,7 +10,7 @@ import { addSampleDeck } from './sample.js';
 import { initInstall, isInstalled } from './install.js';
 import { initPanelResize } from './panel-resize.js';
 import { takeDraft } from './import-draft.js';
-import { $, esc, toast, openSheet, closeSheet, stashDraft, initSheet, initTapGuard, setFocusMode, sheetDirty, initHints } from './ui.js';
+import { $, esc, toast, openSheet, closeSheet, stashDraft, initSheet, initTapGuard, setFocusMode, sheetDirty, initHints, focusIfLost } from './ui.js';
 import { account } from './sync-state.js';
 import { initWhatsNew } from './whats-new.js';
 import { takeLaunch } from './study-data.js';
@@ -449,7 +449,9 @@ async function start() {
     if (r) r.checked = true;
     const u = document.querySelector(`input[name="ui"][value="${e.detail.ui}"]`);
     if (u) u.checked = true;
-    const s = $('skins'); if (s) s.innerHTML = skinButtonsHTML(e.detail.skin);      // Settings' previews follow the new style and light/dark
+    const s = $('skins'), had = s?.contains(document.activeElement);
+    if (s) s.innerHTML = skinButtonsHTML(e.detail.skin);      // Settings' previews follow the new style and light/dark
+    if (had) focusIfLost('#skins [aria-pressed="true"]');
   });
   try {
     settings = await db.getSettings();

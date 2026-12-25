@@ -20,7 +20,7 @@ import { learningStats, deckComparison, rankedDecks, readyEstimateText, streakFr
 import { formatInterval } from './queue.js';
 import { plainText, mathHTML } from './format.js';
 import { libraryLayout, normaliseLayout, visibleOrder, pairRows, widths, cardInfo } from './stats-layout.js';
-import { esc, plural, icon, foldOpen, saveFold, ring, weekDotsHTML } from './ui.js';
+import { esc, plural, icon, foldOpen, saveFold, ring, weekDotsHTML, focusIfLost } from './ui.js';
 
 // Where an answer came from, for tooltips.
 const SOURCE_NAMES = { review: 'Review', play: 'Play', test: 'Test', anki: 'Anki' };
@@ -806,11 +806,11 @@ export async function renderStats(el) {
   q('sDeck')?.addEventListener('change', e => { deckFilter = e.target.value; selected = null; renderStats(el); });
   q('sDeckBtn')?.addEventListener('click', () => openDeckPicker({
     decks, selected: deckFilter === 'all' ? '' : deckFilter, title: 'Show stats for',
-    onPick: async id => { deckFilter = id || 'all'; selected = null; await renderStats(el); if (edit?.el === el) el.querySelector('#sDeckBtn')?.focus({ preventScroll: true }); }
+    onPick: async id => { deckFilter = id || 'all'; selected = null; await renderStats(el); focusIfLost('#sDeckBtn'); }
   }));
   q('readyPrep')?.addEventListener('click', () => startStudy({ deckIds: [course.id], deckId: course.id, kind: 'prep' }));
   q('readyTest')?.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(course.id));
-  q('readyExam')?.addEventListener('click', () => openExamSheet(course.id, () => renderStats(el)));
+  q('readyExam')?.addEventListener('click', () => openExamSheet(course.id, async () => { await renderStats(el); focusIfLost('#readyExam', '#screen'); }));
   el.querySelectorAll('.chart').forEach(wireChart);
   // Retention vs target: read after the page is drawn (the split needs a longer stretch of the log).
   const split = q('retSplit');

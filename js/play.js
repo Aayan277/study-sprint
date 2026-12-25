@@ -37,7 +37,7 @@ import { refreshBadge } from './badge.js';
 import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { holdBack, releaseBack } from './nav.js';
 import { mathPending, mathReady } from './math.js';
-import { $, esc, plural, toast, onControl, setFocusMode, openSheet, closeSheet, icon, foldOpen, saveFold } from './ui.js';
+import { $, esc, plural, toast, onControl, setFocusMode, openSheet, closeSheet, icon, foldOpen, saveFold, focusIfLost } from './ui.js';
 import * as fx from './fx.js';
 
 const FORMATS = { classic: 'Classic', survival: 'Survival', lightning: 'Lightning' };
@@ -775,8 +775,9 @@ async function drawResults(el, round, ctx, { again = false } = {}) {
   const SHOWN = 3;
   const open = ctx.all ? Infinity : SHOWN;
   el.innerHTML = `
+    <h1 class="sr-only" id="resTitle">Round over. Grade ${letter}, ${correct} of ${total} right</h1>
     <div class="res-head">
-      <div class="stamp${again ? '' : ' press'}${strong ? '' : ' quiet'}" aria-label="Grade ${letter}"><span>${letter}</span></div>
+      <div class="stamp${again ? '' : ' press'}${strong ? '' : ' quiet'}" role="img" aria-label="Grade ${letter}"><span>${letter}</span></div>
       <div style="min-width:0">
         <p class="res-grade">${gradeText} · ${round.drill ? 'Drill' : FORMATS[round.fmt]}${round.hard ? ' (Hard)' : ''}${round.flash ? ` · Flash ${round.flash / 1000}s` : ''} · ${esc(deckName)}</p>
         <p class="res-score mono"><span class="res-n">${round.score.toLocaleString()}</span> <small>pts</small></p>
@@ -791,7 +792,7 @@ async function drawResults(el, round, ctx, { again = false } = {}) {
       <div><div class="v">${correct}/${total}</div><div class="l">Correct</div></div>
     </div>
     <div class="res-actions">
-      <button class="btn primary" id="againBtn" type="button">Play again</button>
+      <button class="btn primary" id="againBtn" aria-describedby="resTitle" type="button">Play again</button>
       ${missed.length ? '<button class="btn ghost" id="drillBtn" type="button">Drill missed</button>' : ''}
     </div>
     <button class="fold-toggle res-more-toggle" type="button" id="playMoreBtn" aria-expanded="false" aria-controls="playMore"><span>More</span>${icon('chevron')}</button>
@@ -808,8 +809,10 @@ async function drawResults(el, round, ctx, { again = false } = {}) {
     </section>`;
   $('showAllMiss')?.addEventListener('click', e => {
     ctx.all = true;
-    el.querySelectorAll('.miss-extra').forEach(x => { x.hidden = false; });
+    const more = [...el.querySelectorAll('.miss-extra')];
+    more.forEach(x => { x.hidden = false; });
     e.currentTarget.remove();
+    if (more[0]) { more[0].tabIndex = -1; focusIfLost(more[0]); }
   });
   // Corrections: draw the screen again with the new numbers, staying where the page was.
   const redraw = async focusSel => {

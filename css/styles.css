@@ -1531,6 +1531,7 @@ main[data-route="stats"] .card.section > .note:last-child{margin-top:auto;paddin
 .steps-explain b{color:var(--text)}
 .file-btn{position:relative;overflow:hidden}
 .file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.file-btn:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 
 /* Password boxes (Settings → Sync): a Show button inside the box, and the rules as a checklist */
 .field > .pw-wrap{position:relative;display:block;font-size:inherit;font-weight:400;letter-spacing:normal;color:inherit}
@@ -3584,3 +3585,10 @@ main h2[tabindex="-1"]{outline:none}
 .over-limit b{font:600 var(--fs-sm) var(--f-num);color:var(--text)}
 .td-counts .over-limit{display:inline;margin:0}
 .held-note .btn{margin-left:var(--s-2);vertical-align:middle}
+
+/* ---------- Windows high contrast (forced colours) ----------
+   The browser replaces every colour, so what is chosen needs an outline of its own, and bars and calendar squares keep theirs. */
+@media (forced-colors:active){
+  :is([aria-pressed="true"],[aria-selected="true"]),label:is(.chip,.mode):has(input:checked){outline:3px solid Highlight;outline-offset:1px}
+  :is(.exam-bar,.goal-bar,.mbar,.md-bar,.dc-track,.cal-grid,.bar){forced-color-adjust:none}
+}

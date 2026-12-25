@@ -435,6 +435,25 @@ export function keepFocusOnPress(root, selector = 'button') {
   root.addEventListener('mousedown', stop);
 }
 
+// A part of the page was drawn again and the button that had the focus is gone: focus the first of these that is there (selectors or elements).
+// Without this, a keyboard starts over at the top of the page and a screen reader falls silent. Does nothing when something still has the focus.
+export function focusIfLost(...targets) {
+  const now = document.activeElement;
+  if (now && now !== document.body && now.getClientRects().length) return;          // (a button in a sheet that just closed still counts as focused for a moment)
+  for (const t of targets) {
+    const el = typeof t === 'string' ? document.querySelector(t) : t;
+    if (el?.isConnected && el.getClientRects().length) { el.focus({ preventScroll: true }); if (document.activeElement === el) return; }
+  }
+}
+// How to find the focused button again after its part of the page is drawn again.
+export function focusedSelector() {
+  const el = document.activeElement;
+  if (!el || el === document.body) return '';
+  if (el.id) return '#' + CSS.escape(el.id);
+  for (const k of ['act', 'flag']) if (el.dataset?.[k] !== undefined) return `[data-${k}="${CSS.escape(el.dataset[k])}"]`;
+  return '';
+}
+
 // ---------- form errors (WCAG 3.3.1 Error Identification, 4.1.3 Status Messages) ----------
 let errSeq = 0;
 // Show a problem with a form field. errEl is the error paragraph (role="alert" is set here if the markup forgot, but give it in the markup:

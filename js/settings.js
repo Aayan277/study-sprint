@@ -351,8 +351,7 @@ export async function renderSettings(el) {
   measure();
   $('skins').addEventListener('click', e => {
     const b = e.target.closest('.skin'); if (!b) return;
-    saveTheme({ ...app.settings.theme, skin: b.dataset.skin });
-    el.querySelectorAll('.skin').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    saveTheme({ ...app.settings.theme, skin: b.dataset.skin });          // (the 'themechange' listener in start-up draws the buttons again, with this one marked)
   });
   // The previews are redrawn after a light/dark or OLED change, so they show the new look
   const redrawSkins = () => { $('skins').innerHTML = skinButtonsHTML(app.settings.theme.skin); };

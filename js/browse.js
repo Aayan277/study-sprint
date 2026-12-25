@@ -20,7 +20,7 @@ import { planOcclusionSave, occRemovalText, hasMasks, groupIndex } from './occlu
 import { plainText, mathHTML, spokenRow } from './format.js';
 import { soundsHTML } from './audio.js';
 import { ancestors, subtreeIds, deckPath, deckChoices, effectiveDeck } from './deck-tree.js';
-import { $, esc, plural, toast, openSheet, closeSheet, icon, showFieldError, guardSheet, formSnapshot, askClose, guardedGo, sheetDirty, setDraftStasher, undoOpts } from './ui.js';
+import { $, esc, plural, toast, openSheet, closeSheet, icon, showFieldError, guardSheet, formSnapshot, askClose, guardedGo, sheetDirty, setDraftStasher, undoOpts, focusIfLost, focusedSelector } from './ui.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { go as navGo } from './nav.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
@@ -191,7 +191,7 @@ export async function mountBrowser(box, { deckId, onChange = () => {}, filter, d
   $('brQuery').addEventListener('input', e => { clearTimeout(typing); typing = setTimeout(() => { if (!box.isConnected) return; B.query = e.target.value; B.shown = PAGE; B.anchor = null; remember(); draw(); }, 150); });
   $('brFilter').addEventListener('change', e => { B.filter = e.target.value; B.shown = PAGE; B.anchor = null; remember(); draw(); });
   $('brSort').addEventListener('change', e => { B.sort = e.target.value; remember(); draw(); });
-  $('brMore').addEventListener('click', () => { B.shown += PAGE; draw(); });
+  $('brMore').addEventListener('click', () => { const first = B.shown; B.shown += PAGE; draw(); focusIfLost($('brList').querySelectorAll('.crow-btn')[first]); });
   $('brSelect').addEventListener('click', () => { B.selecting = !B.selecting; B.selected.clear(); B.anchor = null; draw(); });
   $('brAll').addEventListener('click', () => {
     const all = B.visible.map(x => x.card.id);
@@ -499,13 +499,20 @@ function cardOps(card, ctx) {
   const { statesById, refresh = async () => {}, onAction, closeAfter = [] } = ctx;
   const again = async (msg, act, opts) => {
     if (msg) toast(msg, opts);
+    const focused = focusedSelector(), row = [...document.querySelectorAll('.crow')].findIndex(r => r.dataset.id === card.id);
     await refresh();
     const fresh = (await db.get('cards', card.id));
     const st = await db.get('cardStates', card.id);
     if (st) statesById.set(card.id, st); else statesById.delete(card.id);
     if (onAction) await onAction(act, fresh, st);
-    if (!fresh || closeAfter.includes(act)) { closeSheet(); return; }
+    if (!fresh || closeAfter.includes(act)) {
+      closeSheet();
+      const rows = document.querySelectorAll('.crow-btn');
+      if (row >= 0) focusIfLost(rows[Math.min(row, rows.length - 1)], '#brQuery');          // (deleted: on to the card that took its place)
+      return;
+    }
     await openCardPanel(fresh, { ...ctx, mode: 'full', showInfo: false });
+    focusIfLost(focused && `#sheet ${focused}`, '#sheet');
     // A card you kept forgetting was suspended. Once you fix it, it would still stay out of your reviews, so ask.
     if (act === 'edit' && isSuspended(fresh) && isLeech(fresh)) confirmIn('ceConfirm', 'Put this card back in your reviews?', 'Put it back', () => guardedGo(async () => {
       const now = await db.get('cards', card.id);
@@ -718,14 +725,14 @@ async function saveWithReverse(card, pair, both, sides, shared, ops, msg) {
 function deleted(snap, msg, ctx, again, before) {
   db.holdMedia();
   const kept = keepDeleted(snap, { before });          // (not waited for: the toast and its Undo come at once)
-  return again(msg, 'delete', undoOpts(async () => { await db.restoreSnapshot(snap); forgetLater(kept); toast(snap.cards.length === 1 ? 'Card restored' : 'Cards restored'); await (ctx.refresh || (async () => {}))(); }));
+  return again(msg, 'delete', undoOpts(async () => { await db.restoreSnapshot(snap); forgetLater(kept); toast(snap.cards.length === 1 ? 'Card restored' : 'Cards restored'); await (ctx.refresh || (async () => {}))(); focusIfLost(`.crow[data-id="${CSS.escape(snap.cards[0]?.id || '')}"] .crow-btn`, '#brQuery'); }));
 }
 // Deleting one card of a pair: both, or just this one (the other turns into an ordinary card).
 function askDeletePair(card, partner, again, ctx) {
-  $('ceConfirm').innerHTML = `<div class="confirm"><p>This card has a reverse card.${UNDO_NOTE}</p><div class="sheet-actions">
+  $('ceConfirm').innerHTML = `<div class="confirm" role="alertdialog" aria-labelledby="cfText"><p id="cfText">This card has a reverse card.${UNDO_NOTE}</p><div class="sheet-actions">
     <button class="btn ghost" type="button" id="cfNo">Cancel</button><button class="btn ghost" type="button" id="cfOnly">Only this one</button>
     <button class="btn danger solid" type="button" id="cfBoth">Delete both</button></div></div>`;
-  $('cfNo').addEventListener('click', () => { $('ceConfirm').innerHTML = ''; });
+  focusQuestion('ceConfirm');
   $('cfBoth').addEventListener('click', () => guardedGo(() => db.deleteCards([card.id, partner.id]).then(snap => deleted(snap, 'Both cards deleted', ctx, again))));
   $('cfOnly').addEventListener('click', () => guardedGo(async () => { const snap = await db.deleteCards([card.id]); const { before } = await db.changeCards([partner.id], unpaired); snap.cards.push(...before); return deleted(snap, 'Card deleted', ctx, again, { cards: before }); }));
   $('cfBoth').scrollIntoView({ block: 'nearest' });
@@ -855,6 +862,7 @@ async function undoChange({ cards, states, added }, refresh) {
   if (added) await db.deleteCards(added);
   toast('Undone');
   await refresh();
+  focusIfLost('#brActions', '#brSelect');
 }
 function openBulkActions(selected, { decks, statesById, refresh, clear }) {
   const n = selected.length;
@@ -943,8 +951,10 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
       const kept = keepDeleted(snap, { before: { cards: left } });
       clear();
       closeSheet();
-      toast(`Deleted ${plural(n, 'card')}`, undoOpts(async () => { await db.restoreSnapshot(snap); forgetLater(kept); toast(`Restored ${plural(n, 'card')}`); await refresh(); }));
-      return refresh();
+      toast(`Deleted ${plural(n, 'card')}`, undoOpts(async () => { await db.restoreSnapshot(snap); forgetLater(kept); toast(`Restored ${plural(n, 'card')}`); await refresh(); focusIfLost('#brActions', '#brSelect'); }));
+      await refresh();
+      focusIfLost('#brActions', '#brSelect');
+      return;
     });
   }));
   // Find and replace: shows how many cards would change as you type.
@@ -979,12 +989,12 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
 // "Answer by…" for the selected cards: typing, flipping, or the deck's way. The cards are read again first (a sync may have changed
 // them); a cloze or picture note changes all its cards, a reverse partner is left alone (type-in.js setTypeIn).
 function bulkTyping(selected, done) {
-  $('ceConfirm').innerHTML = `<div class="confirm neutral"><p>How should Review ask these ${plural(selected.length, 'card')}?</p><div class="sheet-actions">
+  $('ceConfirm').innerHTML = `<div class="confirm neutral" role="alertdialog" aria-labelledby="cfText"><p id="cfText">How should Review ask these ${plural(selected.length, 'card')}?</p><div class="sheet-actions">
     <button class="btn ghost" type="button" id="cfNo">Cancel</button>
     <button class="btn ghost" type="button" data-type-in="">Same as the deck</button>
     <button class="btn ghost" type="button" data-type-in="0">Flipping the card</button>
     <button class="btn primary" type="button" data-type-in="1">Typing the answer</button></div></div>`;
-  $('cfNo').addEventListener('click', () => { $('ceConfirm').innerHTML = ''; });
+  focusQuestion('ceConfirm');
   $('ceConfirm').querySelectorAll('[data-type-in]').forEach(b => b.addEventListener('click', async () => {
     const value = b.dataset.typeIn === '1' ? true : b.dataset.typeIn === '0' ? false : null;
     const all = await db.getAll('cards'), ids = new Set(selected.map(c => c.id));
@@ -1304,9 +1314,15 @@ function dueIn(state, days, now = Date.now()) {
 // Ask "are you sure?" inside the panel instead of a browser pop-up.
 const UNDO_NOTE = ' You can undo this for a few seconds.';
 function confirmIn(boxId, text, yes, onYes, { neutral = false } = {}) {      // neutral: nothing is lost, so not in red
-  $(boxId).innerHTML = `<div class="confirm${neutral ? ' neutral' : ''}"><p>${esc(text)}</p><div class="sheet-actions">
+  $(boxId).innerHTML = `<div class="confirm${neutral ? ' neutral' : ''}" role="alertdialog" aria-labelledby="cfText"><p id="cfText">${esc(text)}</p><div class="sheet-actions">
     <button class="btn ghost" type="button" id="cfNo">Cancel</button><button class="btn ${neutral ? 'primary' : 'danger solid'}" type="button" id="cfYes">${esc(yes)}</button></div></div>`;
-  $('cfNo').addEventListener('click', () => { $(boxId).innerHTML = ''; });
   $('cfYes').addEventListener('click', onYes);
   $('cfYes').scrollIntoView({ block: 'nearest' });
+  focusQuestion(boxId);
+}
+// A question that appears in the page: the focus goes to its Cancel button, so it is read out, and back to the button that asked it on Cancel.
+function focusQuestion(boxId) {
+  const from = document.activeElement;
+  $('cfNo').addEventListener('click', () => { $(boxId).innerHTML = ''; if (from?.isConnected) from.focus({ preventScroll: true }); });
+  $('cfNo').focus({ preventScroll: true });
 }

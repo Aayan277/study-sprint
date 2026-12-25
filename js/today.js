@@ -14,7 +14,7 @@ import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
 import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
-import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
+import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML, focusIfLost } from './ui.js';
 import { dueForecast } from './stats-calc.js';
 import { emptyStartHTML, wireEmptyStart, createFirstDeck } from './empty-state.js';
 import { drawCard as drawInstallCard } from './install.js';
@@ -517,7 +517,7 @@ export async function renderToday(el) {
     drawForecastDetail();
     $('mfDetail')?.setAttribute('aria-live', 'polite');      // announce only the day a person picks, not the first line
     el.querySelectorAll('[data-setnew]').forEach(b => b.addEventListener('click', () => askSetNew(b.dataset.setnew)));
-    $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], () => renderToday(el), { choices: ids }); });
+    $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], async () => { await renderToday(el); focusIfLost('#addExamBtn', '#screen'); }, { choices: ids }); });
     el.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.prep], deckId: b.dataset.prep, kind: 'prep' })));
     // Exam week: a mock exam on the deck (js/mock-exam-sheet.js loads when first needed).
     el.querySelectorAll('[data-mock]').forEach(b => b.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(b.dataset.mock, { mock: true })));

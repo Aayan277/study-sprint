@@ -34,7 +34,7 @@ import { openCardPanel } from './browse.js';
 import { deckPath, effectiveDeck } from './deck-tree.js';
 import { drawSidebar } from './sidebar.js';
 import { refreshBadge } from './badge.js';
-import { $, esc, plural, toast, onControl, keepFocusOnPress, setFocusMode, openSheet, closeSheet, hideHint, icon, SPEAKER_ICON, streakHTML, foldOpen, saveFold } from './ui.js';
+import { $, esc, plural, toast, onControl, keepFocusOnPress, setFocusMode, openSheet, closeSheet, hideHint, icon, SPEAKER_ICON, streakHTML, foldOpen, saveFold, focusIfLost } from './ui.js';
 import * as fx from './fx.js';
 import { go as navGo, replace as navReplace, holdBack, releaseBack } from './nav.js';
 
@@ -426,7 +426,7 @@ function renderSession(el, enter = false) {
     </article>
     ${typeThis && !R.flipped ? `
       <form class="typeform" id="typeForm" autocomplete="off">
-        <input id="typeIn" type="text" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the answer" aria-label="Your answer">
+        <input id="typeIn" type="text" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the answer" aria-label="Your answer" aria-describedby="rvQ">
         <button class="btn primary" type="submit">Check</button>
       </form>` : ''}
     <div class="ratebar" id="ratebar">${R.flipped ? backBarHTML() : showButtonHTML(typeThis)}</div>`;
@@ -1234,6 +1234,9 @@ async function finish(el) {
   const slot = $('finishMore'), cardIds = [...R.answered], leechIds = [...R.leeches];
   slot.dataset.answered = cardIds.length; slot.dataset.leeches = leechIds.length;
   import('./finish-extras.js').then(m => m.drawFinishExtras(slot, { source: 'review', cardIds, leechIds })).catch(err => console.error(err));
+  // The card that had the focus is gone: go to the heading, so a screen reader says the session is over.
+  const h1 = el.querySelector('h1');
+  if (h1) { h1.tabIndex = -1; focusIfLost(h1); }
   fx.finished(el, { complete: !R.current, reviewed });
 }
 
