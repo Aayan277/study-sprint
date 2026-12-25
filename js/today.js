@@ -332,8 +332,8 @@ export async function renderToday(el) {
     const { unstarted, n, now, blocked, parents } = newPlan(deck, info);
     const inside = subtreeIds(data.decks, deck.id);
     const total = data.cards.filter(c => inside.has(c.deckId)).length, started = total - unstarted;
-    // (not with reviews left over from earlier days: a deck that is behind is not on track, however many cards were started)
-    const today = dayStart(), behind = data.cards.some(c => inside.has(c.deckId) && data.statesById.get(c.id)?.state > NEW && data.statesById.get(c.id).due < today);
+    // (not with 10 or more reviews left over from earlier days: a deck that is behind is not on track, however many cards were started)
+    const today = dayStart(), behind = data.cards.filter(c => inside.has(c.deckId) && data.statesById.get(c.id)?.state > NEW && data.statesById.get(c.id).due < today).length >= 10;
     const paceOk = !!unstarted && info.daysLeft >= 1 && now >= n && !parents.length, ok = paceOk && !behind;
     const by = new Date(info.start).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     // A button only when setting this deck's limit is enough; otherwise say which limit holds it back.

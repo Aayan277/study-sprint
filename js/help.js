@@ -112,8 +112,8 @@ export const SECTIONS = [
       <p>For fill-in-the-blank cards, select the words to hide in the card editor and tap <b>New blank</b>. Each blank becomes its own card, and <b>Same blank as the last one</b> hides another word on the same card. Add a hint after two colons inside the blank.</p>
       <p>For maths, put it between $ signs, like ${code('$x^2$')}. It works on both sides and inside blanks.</p>` },
     { id: 'tags', q: 'How do tags and search work?', a: `
-      <p>Separate tags with spaces or commas. Search on the Decks screen looks at deck names and at the front, back and tags of every card.</p>
-      <p>In Browse, <b>Tools</b> renames or removes a tag across the cards in the list and can suggest tags for them. Nothing changes until you tap Add, and Undo reverses it.</p>` },
+      <p>Separate tags with spaces or commas. Search on the Decks screen looks at deck names and at the front, back and tags of every card. It finds your words in any order; put them in quotes to find that exact phrase.</p>
+      <p>In Browse, <b>Tools</b> renames or removes a tag across the cards in the list and can suggest tags for them. Nothing changes until you tap Add, and Undo reverses it. To tag cards yourself, tap <b>Select</b>, pick the cards, then <b>Actions</b>.</p>` },
     { id: 'reverse', q: 'What is a reverse card?', a: `
       <p>Turn on <b>Both directions</b> under <b>More options</b> when you add or edit a card. The card is then also asked the other way round, with its own schedule, so you can learn a term and its definition separately. Review shows one of the two each day. Cloze, image-occlusion, step-by-step and elements cards cannot have one.</p>` },
     { id: 'subdecks', q: 'How do subdecks and deck options work?', a: `

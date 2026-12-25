@@ -4,7 +4,7 @@
 // Statuses, search and sorting live in browse-logic.js.
 
 import * as db from './db.js';
-import { browseCards, prefoldIdle, pruneFoldCache, rangeIds, cardStatus, isSuspended, isBuried, buryUntil, parseTags, duplicateCards, FLAGS, FILTERS, FILTER_GROUPS, SORTS, replaceInCards, tagCounts, renameTag, renameTagExact, renameTagPrefix } from './browse-logic.js';
+import { browseCards, prefoldIdle, pruneFoldCache, rangeIds, cardStatus, isSuspended, isBuried, buryUntil, parseTags, duplicateCards, FLAGS, FILTERS, FILTER_GROUPS, SORTS, replaceInCards, undoCardEdits, addTags, tagCounts, renameTag, renameTagExact, renameTagPrefix } from './browse-logic.js';
 import { hasFolders, tagTree, tagTreeHTML, wireTagTree } from './tag-tree.js';
 import { acceptedOf, parseAccepted } from './accept.js';
 import { daysAgoStart } from './stats-calc.js';
@@ -24,6 +24,7 @@ import { $, esc, plural, toast, openSheet, closeSheet, icon, showFieldError, gua
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { go as navGo } from './nav.js';
 import { keepDeleted, forgetLater } from './trash-lazy.js';
+import { unleeched } from './leech-logic.js';
 
 const factsMemo = new WeakMap();      // typeFacts per card object (a changed card is a new object)
 const factsOf = card => factsMemo.get(card) || (factsMemo.set(card, typeFacts(card)), factsMemo.get(card));
@@ -489,7 +490,13 @@ function cardOps(card, ctx) {
     const st = await db.get('cardStates', card.id);
     if (st) statesById.set(card.id, st); else statesById.delete(card.id);
     if (onAction) await onAction(act, fresh, st);
-    if (fresh && !closeAfter.includes(act)) openCardPanel(fresh, { ...ctx, mode: 'full', showInfo: false }); else closeSheet();
+    if (!fresh || closeAfter.includes(act)) { closeSheet(); return; }
+    await openCardPanel(fresh, { ...ctx, mode: 'full', showInfo: false });
+    // A card you kept forgetting was suspended. Once you fix it, it would still stay out of your reviews, so ask.
+    if (act === 'edit' && isSuspended(fresh) && (fresh.tags || []).includes('leech')) confirmIn('ceConfirm', 'Put this card back in your reviews?', 'Put it back', () => guardedGo(async () => {
+      const now = await db.get('cards', card.id);
+      if (now) { await db.saveCards([unleeched(now)]); await again('Back in your reviews', 'unsuspend'); }
+    }), { neutral: true });
   };
   // A cloze card's deck and tags belong to its whole note, so they change on every sibling; flags, suspend and bury
   // are the card's own.
@@ -780,6 +787,22 @@ async function duplicateAndEdit(card, ctx) {
 }
 
 // ---------- acting on several cards ----------
+// The Undo of a change to several cards or their schedules. What was changed again since stays as it is now.
+//   cards  { before, after }: the cards as they were and as they were saved
+//   states { before, after }: their schedules (after: [] when they were reset)
+const undoBulk = ({ cards, states }, refresh) => undoOpts(async () => {
+  if (cards) {
+    const back = undoCardEdits(cards.before, cards.after, await db.getAll('cards'));
+    if (back.length) await db.saveCards(back);
+  }
+  if (states) {
+    const now = new Map((await db.getAll('cardStates')).map(s => [s.cardId, s])), set = new Map(states.after.map(s => [s.cardId, s]));
+    const back = states.before.filter(s => { const cur = now.get(s.cardId), a = set.get(s.cardId); return a ? cur && cur.due === a.due && cur.lastReview === a.lastReview : !cur; });
+    if (back.length) await db.restoreSnapshot({ decks: [], cards: [], cardStates: back, reviewLog: [] });
+  }
+  toast('Undone');
+  await refresh();
+});
 function openBulkActions(selected, { decks, statesById, refresh, clear }) {
   const n = selected.length;
   const studied = selected.filter(c => statesById.get(c.id)?.state > 0);
@@ -809,6 +832,7 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
     <div id="ceConfirm"></div>
     <div class="field"><span id="flagLbl">Flag</span>${flagButtons(-1)}</div>
     <div class="field"><span>Move to deck</span>${moveRow(decks, null)}</div>
+    <form class="field" id="btForm"><label for="btTags">Add tags</label><div class="row-form"><input id="btTags" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn ghost small" type="submit">Add</button></div></form>
     <details class="card-info" id="frBox">
       <summary>Find and replace</summary>
       <form id="frForm" class="fr-form">
@@ -824,8 +848,18 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
     </details>
     <div class="field"><span>Set due date</span>${studied.length ? dueRow() + (studied.length < n ? `<p class="note">Applies to the ${studied.length} you've studied. New cards are skipped.</p>` : '') : '<p class="note" style="margin:0">None of these have been reviewed yet.</p>'}</div>
     `, { side: true });
-  const done = async msg => { toast(msg); closeSheet(); await refresh(); };
-  const update = (changes, msg) => db.saveCards(selected.map(c => ({ ...c, ...changes }))).then(() => done(msg));
+  const done = async (msg, undo) => { toast(msg, undo && undoBulk(undo, refresh)); closeSheet(); await refresh(); };
+  const saveEdits = (after, msg) => { const ids = new Set(after.map(c => c.id)); return db.saveCards(after).then(() => done(msg, { cards: { before: everyCard.filter(c => ids.has(c.id)), after } })); };
+  const update = (changes, msg) => saveEdits(selected.map(c => ({ ...c, ...changes })), msg);
+  const oldStates = studied.map(c => statesById.get(c.id));
+  $('btForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const tags = parseTags($('btTags').value);
+    if (!tags.length) { $('btTags').focus(); return; }
+    const all = addTags(selected, tags), big = splitTooBig(all).big, after = all.filter(c => !big.includes(c));
+    if (!after.length) { toast(big.length ? tooLargeNote(big.length) : `${n === 1 ? 'This card has' : 'These cards have'} ${tags.length === 1 ? 'that tag' : 'those tags'} already`); return; }
+    saveEdits(after, `Tagged ${plural(after.length, 'card')}${big.length ? `. ${tooLargeNote(big.length)}` : ''}`);
+  });
   document.querySelectorAll('#sheet [data-act]').forEach(b => b.addEventListener('click', () => {
     const act = b.dataset.act;
     if (act === 'suspend') update({ suspended: true }, `Suspended ${plural(n, 'card')}`);
@@ -839,7 +873,7 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
       toast(`Duplicated ${plural(copies.length, 'card')}`, undoDuplicate(copies, refresh));
       await refresh();
     })();
-    if (act === 'reset') confirmIn('ceConfirm', `Reset ${plural(studied.length, 'card')} to new? Their schedules start over (history is kept).`, 'Reset', () => db.clearStates(studied.map(c => c.id)).then(() => done(`Reset ${plural(studied.length, 'card')}`)));
+    if (act === 'reset') confirmIn('ceConfirm', `Reset ${plural(studied.length, 'card')} to new? Their schedules start over (history is kept).`, 'Reset', () => db.clearStates(studied.map(c => c.id)).then(() => done(`Reset ${plural(studied.length, 'card')}`, { states: { before: oldStates, after: [] } })));
     if (act === 'reverse') bulkReverse(selected, done);
     if (act === 'typing') bulkTyping(selected, done);
     if (act === 'delete') confirmIn('ceConfirm', `Delete ${plural(n, 'card')} and their history?${UNDO_NOTE}`, `Delete ${plural(n, 'card')}`, async () => {
@@ -879,12 +913,11 @@ function openBulkActions(selected, { decks, statesById, refresh, clear }) {
     const dropped = all.length - changed.length;
     const left = dropped > big.length ? `${plural(dropped, 'card')} ${dropped === 1 ? 'was' : 'were'} left unchanged, because a card or its reverse card was too large` : tooLargeNote(dropped);
     if (!changed.length) { $('frCount').textContent = `${left}.`; return; }
-    await db.saveCards(changed);
-    done(`Replaced in ${plural(changed.length, 'card')}${left ? `. ${left}` : ''}`);
+    saveEdits(changed, `Replaced in ${plural(changed.length, 'card')}${left ? `. ${left}` : ''}`);
   });
   wireFlags(f => update({ flag: f }, f ? `Flagged ${plural(n, 'card')} ${FLAGS.find(x => x.id === f).name.toLowerCase()}` : `Removed flags from ${plural(n, 'card')}`));
   wireMove(deckId => update({ deckId }, `Moved ${plural(n, 'card')} to ${deckPath(decks, deckId)}`));
-  if (studied.length) wireDue(days => db.putStates(studied.map(c => dueIn(statesById.get(c.id), days))).then(() => done(`${plural(studied.length, 'card')} due ${days ? `in ${plural(days, 'day')}` : 'today'}`)));
+  if (studied.length) wireDue(days => { const after = oldStates.map(s => dueIn(s, days)); return db.putStates(after).then(() => done(`${plural(studied.length, 'card')} due ${days ? `in ${plural(days, 'day')}` : 'today'}`, { states: { before: oldStates, after } })); });
 }
 
 // "Answer by…" for the selected cards: typing, flipping, or the deck's way. The cards are read again first (a sync may have changed
@@ -903,7 +936,8 @@ function bulkTyping(selected, done) {
     const note = skipped ? `. ${plural(skipped, 'step-by-step or elements card')} ${skipped === 1 ? 'is' : 'are'} always flipped` : '';
     if (!changed.length) { $('ceConfirm').innerHTML = ''; toast(`Nothing to change${note}`); return; }
     await db.saveCards(changed);
-    done(`${plural(changed.length, 'card')} ${value === true ? 'set to typing' : value === false ? 'set to flipping' : 'now follow their deck'}${note}`);
+    const were = new Set(changed.map(c => c.id));
+    done(`${plural(changed.length, 'card')} ${value === true ? 'set to typing' : value === false ? 'set to flipping' : 'now follow their deck'}${note}`, { cards: { before: all.filter(c => were.has(c.id)), after: changed } });
   }));
   $('ceConfirm').querySelector('[data-type-in="1"]').scrollIntoView({ block: 'nearest' });
 }
@@ -965,7 +999,8 @@ function openTools(cards, { scope, refresh }) {
     const changed = folder ? renameTagPrefix(cards, from, to) : exact ? renameTagExact(cards, from, to) : renameTag(cards, from, to);
     await db.saveCards(changed);
     const what = folder ? `the folder “${name}”` : `“${from}”`;
-    toast(to ? `Renamed ${what} on ${plural(changed.length, 'card')}` : `Removed ${what} from ${plural(changed.length, 'card')}`);
+    const were = new Set(changed.map(c => c.id));
+    toast(to ? `Renamed ${what} on ${plural(changed.length, 'card')}` : `Removed ${what} from ${plural(changed.length, 'card')}`, undoBulk({ cards: { before: cards.filter(c => were.has(c.id)), after: changed } }, refresh));
     await refresh();
     closeSheet();
   };
@@ -1202,9 +1237,9 @@ function dueIn(state, days, now = Date.now()) {
 }
 // Ask "are you sure?" inside the panel instead of a browser pop-up.
 const UNDO_NOTE = ' You can undo this for a few seconds.';
-function confirmIn(boxId, text, yes, onYes) {
-  $(boxId).innerHTML = `<div class="confirm"><p>${esc(text)}</p><div class="sheet-actions">
-    <button class="btn ghost" type="button" id="cfNo">Cancel</button><button class="btn danger solid" type="button" id="cfYes">${esc(yes)}</button></div></div>`;
+function confirmIn(boxId, text, yes, onYes, { neutral = false } = {}) {      // neutral: nothing is lost, so not in red
+  $(boxId).innerHTML = `<div class="confirm${neutral ? ' neutral' : ''}"><p>${esc(text)}</p><div class="sheet-actions">
+    <button class="btn ghost" type="button" id="cfNo">Cancel</button><button class="btn ${neutral ? 'primary' : 'danger solid'}" type="button" id="cfYes">${esc(yes)}</button></div></div>`;
   $('cfNo').addEventListener('click', () => { $(boxId).innerHTML = ''; });
   $('cfYes').addEventListener('click', onYes);
   $('cfYes').scrollIntoView({ block: 'nearest' });

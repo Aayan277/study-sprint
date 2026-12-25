@@ -232,6 +232,8 @@ export async function renderLibrary(el) {
       <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
     </div>` : '';
 
+  // "Show 12 matching cards", right under the search box, above the decks
+  const hitsHTML = '<p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p>';
   el.innerHTML = `
     <div class="screen-head">
       <div><h1>Decks</h1>${modern && list.length ? `<span class="sh-sub">${plural(list.length, 'deck')} · ${plural(sum('total'), 'card')}</span>` : ''}</div>
@@ -247,7 +249,7 @@ export async function renderLibrary(el) {
       <span><b class="mono">${sum('total').toLocaleString('en')}</b> cards</span>
       <a class="link" href="#/today">Today ${icon('chevron')}</a>
     </div>`}
-    ${list.length ? (modern ? `<div class="mdecks-panel">${toolsHTML}<div class="mdecks" id="deckGrid"></div></div>` : `<div class="${'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div>`) + `<p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
+    ${list.length ? (modern ? `<div class="mdecks-panel">${toolsHTML}${hitsHTML}<div class="mdecks" id="deckGrid"></div></div>` : `${hitsHTML}<div class="${'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div>`) + `<p class="note" id="deckNone" hidden></p>`
     : emptyStartHTML()}
     ${list.length && !modern ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
   `;

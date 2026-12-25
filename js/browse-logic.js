@@ -90,9 +90,20 @@ export const searchFold = s => {
   return ASCII.test(t) ? t.toLowerCase().replace(/[^a-z0-9$+<=>^`|~#%&@*]+/g, ' ').trim() : searchFoldSlow(t);
 };
 const rawFold = s => String(s ?? '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
+// The test for folded text: the query as it stands, or all of its words in any order ("kidney vancomycin"). A word of 1 or 2 letters or
+// digits must then be a word of its own, or the "c" of "vitamin c" would be found in nearly every card.
+// A query in quotes ("left atrium") is looked for only as it stands.
+const isQuoted = query => /^\s*["“”].*["“”]\s*$/.test(query);
+function wordTest(q, exact) {
+  const words = [...new Set(q.split(' '))];
+  if (exact || words.length < 2) return text => text.includes(q);
+  const small = words.filter(w => /^[a-z0-9]{1,2}$/.test(w)).map(w => ` ${w} `), others = words.filter(w => !/^[a-z0-9]{1,2}$/.test(w));
+  if (!others.length) return text => text.includes(q);
+  return text => text.includes(q) || (others.every(w => text.includes(w)) && small.every(w => ` ${text} `.includes(w)));
+}
 export function searchMatcher(query) {
   const q = searchFold(query);
-  if (/[\p{L}\p{N}\p{S}#%&@*]/u.test(q)) return text => searchFold(text).includes(q);
+  if (/[\p{L}\p{N}\p{S}#%&@*]/u.test(q)) { const test = wordTest(q, isQuoted(query)); return text => test(searchFold(text)); }
   const raw = rawFold(query);
   return raw ? text => rawFold(text).includes(raw) : null;
 }
@@ -136,7 +147,7 @@ export function prefoldIdle(cards, alive = () => true, env = globalThis) {
 // searchMatcher(query)(`${front} ${back} ${tags.join(' ')}`).
 export function cardMatcher(query) {
   const q = searchFold(query);
-  if (/[\p{L}\p{N}\p{S}#%&@*]/u.test(q)) return card => foldedCard(card, 'fold', searchFold).includes(q);
+  if (/[\p{L}\p{N}\p{S}#%&@*]/u.test(q)) { const test = wordTest(q, isQuoted(query)); return card => test(foldedCard(card, 'fold', searchFold)); }
   const raw = rawFold(query);
   return raw ? card => foldedCard(card, 'raw', rawFold).includes(raw) : null;
 }
@@ -259,6 +270,33 @@ export function markLeech(card, action = LEECH_DEFAULTS.leechAction) {
 }
 
 // ---------- card list tools ----------
+// Taking back a change to several cards: `before` and `after` are the cards as they were and as they were saved, `now` the cards as they are.
+// Only what that change changed goes back, and only where nothing changed it again since. Returns the cards to save.
+export function undoCardEdits(before, after, now) {
+  const old = new Map(before.map(c => [c.id, c])), done = new Map(after.map(c => [c.id, c]));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const out = [];
+  for (const cur of now) {
+    const a = old.get(cur.id), b = done.get(cur.id);
+    if (!a || !b) continue;
+    const back = { ...cur };
+    let hit = false;
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (k === 'updatedAt' || k === 'syncedAt' || same(a[k], b[k]) || !same(cur[k], b[k])) continue;
+      hit = true;
+      if (a[k] === undefined) delete back[k]; else back[k] = a[k];
+    }
+    if (hit) out.push(back);
+  }
+  return out;
+}
+
+// Add these tags to every card. Returns only the cards that changed.
+export function addTags(cards, tags) {
+  const has = c => new Set((c.tags || []).map(normTag));
+  return cards.map(c => { const own = has(c), add = tags.filter(t => !own.has(normTag(t))); return add.length ? { ...c, tags: [...(c.tags || []), ...add] } : null; }).filter(Boolean);
+}
+
 // Find and replace in cards' text. field: 'front', 'back' or 'both'. Returns only the cards that changed.
 export function replaceInCards(cards, { find, replace = '', field = 'both', matchCase = false }) {
   if (!find) return [];

@@ -303,6 +303,7 @@ html[data-ui="modern"] .md-cell{display:grid;place-items:center}
 /* ---- Decks: one panel, a table of rows, subdecks folded under their deck ---- */
 html[data-ui="modern"] .mdecks-panel{border:1px solid var(--m-edge);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--e-1);
   background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%)}
+html[data-ui="modern"] .mdecks-panel > #cardHits{padding:0 20px}
 html[data-ui="modern"] .mdecks-panel > .mdecks{border:0;border-radius:0;box-shadow:none;background:none}
 html[data-ui="modern"] .md-head,html[data-ui="modern"] .md-row{display:grid;align-items:center;column-gap:10px;
   grid-template-columns:28px minmax(0,1fr) 82px 82px minmax(0,178px) 132px}
@@ -356,7 +357,7 @@ html[data-ui="modern"] .mdecks .md-tw::after{inset:-8px}
 html[data-ui="modern"] .mdecks .md-acts{gap:8px}
 html[data-ui="modern"] .mdecks .md-ib{color:var(--text-2)}
 html[data-ui="modern"] .mdecks .md-kids .md-row::before{content:"";position:absolute;left:calc(23px + (var(--depth,1) - 1) * 32px + 14px);top:0;width:14px;height:50%;border-left:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);border-bottom-left-radius:7px;pointer-events:none}
-@media (max-width:900px){html[data-ui="modern"] .mdecks .md-kids .md-row::before{display:none}html[data-ui="modern"] .mdecks-panel .deck-tools{padding:10px 16px}}
+@media (max-width:900px){html[data-ui="modern"] .mdecks .md-kids .md-row::before{display:none}html[data-ui="modern"] .mdecks-panel .deck-tools{padding:10px 16px}html[data-ui="modern"] .mdecks-panel > #cardHits{padding:0 16px}}
 
 /* #117 Decks: Browse and search together on the left, the sort on the right; the header and the rows share one grid; a deck without subdecks has no empty indent;
    rows are 60 to 68px with 44px targets and quiet, neutral actions; an empty deck shows its Add cards action where the numbers would be */
