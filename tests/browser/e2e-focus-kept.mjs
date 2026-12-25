@@ -65,6 +65,13 @@ for (const [ui, width, height] of [['modern', 390, 844], ['original', 1280, 900]
   await focusOn(`.crow[data-id="${next}"] .crow-btn`, 'after deleting, the next card has the focus');
   await press('#toast .toast-link');
   await focusOn(`.crow[data-id="${id}"] .crow-btn`, 'after Undo, the card that came back');
+  // A suspended card you kept forgetting: after Save changes the app still asks whether to put it back.
+  await p.evaluate(async id => { const db = await import('./js/db.js'); await db.changeCards([id], c => ({ ...c, tags: ['leech'], suspended: true })); }, id);
+  await go('#/decks', '#deckSearch'); await go('#/deck/d', '.crow-btn');
+  await p.locator(`.crow[data-id="${id}"] .crow-btn`).click(); await p.waitForSelector('#ceForm'); await p.fill('#ceTags', 'leech, fixed'); await press('#sheet button[type="submit"]');
+  await focusOn('[role="alertdialog"] #cfNo', 'saving a suspended card you kept forgetting asks to put it back');
+  say(/Put this card back/.test(await p.textContent('#ceConfirm')), 'with that question');
+  await p.click('#cfNo'); await p.click('.sheet-x');
 
   // ---------- other screens ----------
   if (ui === 'modern') {

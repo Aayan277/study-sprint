@@ -110,6 +110,28 @@ const NO_ROOM = /Couldn't save\. Your device may be out of space\./;
   ok(!(await card(p, 'c' + id)).suspended, 'the same from the card menu');
   await p.keyboard.press('z'); await p.waitForFunction(id => document.querySelector('.rv-front').textContent.includes('Front ' + id), first);
   ok(await count(p, 'reviewLog') === 0, 'one more Undo takes back the rating');
+  // Two quick presses are one Bury: the card that comes next is not taken out by the second.
+  const buried = () => p.evaluate(async () => (await (await import('./js/db.js')).getAll('cards')).filter(c => c.buriedUntil).length);
+  const left = () => p.evaluate(() => +document.querySelector('.c-new').textContent.match(/\d+/)[0]);
+  const n0 = await left();
+  await p.evaluate(() => { for (let i = 0; i < 2; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true })); });
+  await other(first); await p.waitForTimeout(300);
+  ok(await buried() === 1 && n0 - await left() === 1, `two quick presses of - bury one card and take one out (${n0} to ${await left()})`);
+  await p.context().close();
+}
+// Beside an open card panel the review can move on: Suspend in the panel is about the panel's card, not the one now on screen.
+{
+  const p = await open(1400);
+  const now = () => p.evaluate(() => document.querySelector('.rv-front').textContent.match(/Front (\d+)/)[1]);
+  await p.goto(URL0 + '#/review/d'); await p.waitForSelector('#flash');
+  const first = await now(); await p.keyboard.press('i'); await p.waitForSelector('#sheet.side [data-act=suspend]', { state: 'attached' });
+  await p.evaluate(() => document.querySelector('#showBtn').click()); await p.waitForSelector('.rate'); await p.evaluate(() => document.querySelectorAll('.rate')[0].click());
+  await p.waitForFunction(id => !document.querySelector('.rv-front').textContent.includes('Front ' + id), first);
+  const second = await now();
+  await p.evaluate(() => document.querySelector('#sheet [data-act=suspend]').click()); await p.waitForFunction(() => !document.getElementById('sheet').open);
+  ok((await card(p, 'c' + first)).suspended && !(await card(p, 'c' + second)).suspended && await now() === second, 'Suspend in the panel beside takes out its own card, and the one on screen stays');
+  await p.click('#undoBtn');
+  ok(await says(p, new RegExp('^Unsuspended: Front ' + first)) && !(await card(p, 'c' + first)).suspended, 'and Undo brings back that card');
   await p.context().close();
 }
 

@@ -441,7 +441,7 @@ export function focusIfLost(...targets) {
   const now = document.activeElement;
   if (now && now !== document.body && now.getClientRects().length) return;          // (a button in a sheet that just closed still counts as focused for a moment)
   for (const t of targets) {
-    const el = typeof t === 'string' ? document.querySelector(t) : t;
+    const el = typeof t === 'string' ? t && document.querySelector(t) : t;          // ('' = nothing to look for)
     if (el?.isConnected && el.getClientRects().length) { el.focus({ preventScroll: true }); if (document.activeElement === el) return; }
   }
 }

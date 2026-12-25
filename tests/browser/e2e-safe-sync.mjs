@@ -72,6 +72,7 @@ const [file] = await Promise.all([A.waitForEvent('download'), (async () => { awa
 const path = await file.path();
 await wait(20);
 await edit(A, 'c0', { front: 'Written after the backup' });
+await A.evaluate(async () => (await import('./js/db.js')).deleteCards(['c5']));          // deleted after the backup: restoring is how you get it back
 await A.evaluate(async () => { const db = await import('./js/db.js'); await db.addDeckWithCards({ id: 'd2', name: 'After', color: '#46A758', created: Date.now() }, [{ id: 'z', deckId: 'd2', front: 'New', back: 'card', tags: [], created: Date.now() }]); });
 await sync(A);
 // (A sync also looks a few minutes back: move the bookmark on to where it stands after more time than that.)
@@ -80,8 +81,11 @@ await A.evaluate(async () => (await import('./js/sync.js')).signOut());
 const back = await A.evaluate(async text => { const db = await import('./js/db.js'); const data = JSON.parse(text); if (db.checkBackup(data)) throw new Error(db.checkBackup(data)); await db.importAll(data); return (await db.getSettings()).syncState; }, (await import('node:fs')).readFileSync(path, 'utf8'));
 ok(back.userId && back.lastSeq === 0 && back.pushedUntil === 0, 'restoring while signed out starts the sync bookmarks again, for the same account');
 ok((await card(A, 'c0')).front === 'Front 0' && !(await card(A, 'z')), 'the backup is on the device');
+ok((await card(A, 'c5'))?.front === 'Front 5', 'with the card that was deleted since');
 await A.goto(URL0 + '#/today'); await signIn(A); await sync(A);
 ok((await card(A, 'c0')).front === 'Written after the backup' && (await card(A, 'z'))?.front === 'New', 'signing in again brings back what was newer in the account');
+ok((await card(A, 'c5'))?.front === 'Front 5', 'and does not delete the restored card again');
+await sync(B); ok((await card(B, 'c5'))?.front === 'Front 5', 'the other device gets it back too');
 
 // "Delete everywhere" with the connection lost at the wrong moment says so.
 await A.context().route('https://*.supabase.co/**', r => (A.cut && r.request().method() === 'POST' && /rest\/v1/.test(r.request().url()) ? r.abort() : r.fallback()));

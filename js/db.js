@@ -1303,6 +1303,8 @@ export async function importAll(data, { everywhere = false } = {}) {
       const st = await done(tx.objectStore('settings').get('syncState'));
       if (st?.userId) tx.objectStore('settings').put({ userId: st.userId, lastSeq: 0, pushedUntil: 0, lastSync: st.lastSync || 0 }, 'syncState');
     }
+    // Signed out: something you deleted and now bring back with the backup is newer than its delete, so signing in doesn't delete it again.
+    const deletedAt = everywhere ? new Map() : new Map((await done(tx.objectStore('deleted').getAll())).map(t => [t.key, t.deletedAt]));
     // Backups from before sync existed are filled in the same way as the version 2 upgrade.
     const kept = {};
     for (const name of Object.keys(SYNC_ID)) {
@@ -1311,9 +1313,10 @@ export async function importAll(data, { everywhere = false } = {}) {
         let rec = upgradeRecord(name, x, now);
         if (name === 'reviewLog') rec = cleanMixedWith(rec);
         if (name === 'cards') rec = cleanTypeIn(cleanAccept(rec));
-        if (everywhere) { rec = { ...rec, updatedAt: now }; delete rec.syncedAt; }
+        const key = tombstoneKey(name, rec[SYNC_ID[name]]);
+        if (everywhere || deletedAt.has(key)) { rec = { ...rec, updatedAt: Math.max(now, (deletedAt.get(key) || 0) + 1) }; delete rec.syncedAt; }
         tx.objectStore(name).put(rec);
-        tx.objectStore('deleted').delete(tombstoneKey(name, rec[SYNC_ID[name]]));   // an old delete marker would delete it again when syncing
+        tx.objectStore('deleted').delete(key);   // an old delete marker would delete it again when syncing
         kept[name].add(String(rec[SYNC_ID[name]]));
       }
     }

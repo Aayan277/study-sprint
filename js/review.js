@@ -1035,13 +1035,8 @@ async function openCardMenu(mode = 'actions') {
       // Editing a cloze note changes all its cards (and may delete some): bring the session in line first.
       if (act === 'edit' && card.noteId) await refreshNoteInSession(card.noteId);
       if (!R?.current) return;
-      if (LEAVES.includes(act) || !fresh) { leaveSession(fresh && act); }
-      else {
-        // Redrawing the card must not wipe an answer half typed in the box.
-        const typed = $('typeIn')?.value;
-        replaceInSession(fresh); renderSession(R.el);
-        if (typed && $('typeIn')) $('typeIn').value = typed;
-      }
+      if (LEAVES.includes(act) || !fresh) { leaveSession(fresh && act, id); }
+      else { replaceInSession(fresh); redrawCard(); }
     }
   });
 }
@@ -1056,18 +1051,35 @@ document.getElementById('sheet')?.addEventListener('close', () => {
 // Quick keys: bury (-) or suspend (@) the card on screen without opening the panel.
 async function quick(act) {
   if (!R?.current || R.busy) return;
-  const inStep = R.version === db.scheduleVersion();
-  await db.changeCards([R.current.card.id], c => (act === 'bury' ? { ...c, buriedUntil: buryUntil() } : { ...c, suspended: true }));
+  const session = R, id = R.current.card.id;
+  session.busy = true;               // (a second press, or a rating, waits until this one is saved)
+  try { await quickSave(act, id); } finally { session.busy = false; }
+}
+async function quickSave(act, id) {
+  const session = R, inStep = R.version === db.scheduleVersion();
+  await db.changeCards([id], c => (act === 'bury' ? { ...c, buriedUntil: buryUntil() } : { ...c, suspended: true }));
+  if (R !== session) return;         // the session was left while that saved
   if (inStep) R.version = db.scheduleVersion();
   toast(act === 'bury' ? 'Buried until tomorrow' : 'Suspended');
-  leaveSession(act);
+  leaveSession(act, id);
 }
-// The card on screen leaves the session, and the next one comes. After Suspend or Bury, Undo brings it back.
-function leaveSession(act) {
-  const item = R.current, { suspended, buriedUntil } = item.card;
-  dropFromSession(item.card.id);
-  if (act === 'suspend' || act === 'bury') R.undo.push({ left: act, item, was: act === 'bury' ? { buriedUntil } : { suspended }, sprintBefore: R.sprint });
-  nextCard(R.el);
+// This card leaves the session. After Suspend or Bury, Undo brings it back. Usually it is the card on screen, and the next one comes;
+// beside an open card panel (wide screens) you may have moved on already, and then the card on screen stays.
+function leaveSession(act, id) {
+  const onScreen = R.current.card.id === id;
+  const item = onScreen ? R.current : [...R.queue, ...R.waiting].find(q => q.card.id === id);
+  dropFromSession(id);
+  if (item && (act === 'suspend' || act === 'bury')) {
+    const { suspended, buriedUntil } = item.card;
+    R.undo.push({ left: act, item, was: act === 'bury' ? { buriedUntil } : { suspended }, sprintBefore: R.sprint });
+  }
+  if (onScreen) nextCard(R.el); else redrawCard();
+}
+// Draws the card on screen again without wiping an answer half typed in the box.
+function redrawCard() {
+  const typed = $('typeIn')?.value;
+  renderSession(R.el);
+  if (typed && $('typeIn')) $('typeIn').value = typed;
 }
 
 // ---------- 3. finish ----------
