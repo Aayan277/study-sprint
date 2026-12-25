@@ -25,7 +25,7 @@ const targets = q => [...answerTargets(q.answer), ...(Array.isArray(q.accept)
 const superscripts = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const notation = s => s.normalize('NFC').replace(/[０-９]/g, c => String(c.charCodeAt(0) - 65296))
   .replace(/[₀-₉]/g, c => String(c.charCodeAt(0) - 0x2080)).replace(/(\d),(?=\d{3}(?!\d))/g, '$1')      // H₂O is H2O, 1,000 is 1000
-  .replace(/[−－]/g, '-').replace(/＋/g, '+').replace(/．/g, '.').replace(/[／⁄]/g, '/')
+  .replace(/[−－]|^\s*[–—](?=\s?\.?\d)/g, '-').replace(/＋/g, '+').replace(/．/g, '.').replace(/[／⁄]/g, '/')
   .replace(/([a-zA-Z0-9)])([⁻⁺]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, base, sign, digits) =>
     base + '^' + (sign === '⁻' ? '-' : sign ? '+' : '') + [...digits].map(d => superscripts.indexOf(d)).join(''))
   .replace(/％/g, '%').trim().replace(/^([+-]?)\.(?=\d)/, (_, sign) => sign + '0.');
@@ -34,6 +34,7 @@ const unitOnly = /^(?:Pa|Hz|mol|[munpµμkMG](?:W|V|Pa|A|Hz|J|L|g|mol|m|s|B|b))$
 const symbolic = s => unitOnly.test(s) || /^[a-zA-Z]\s*\/\s*[a-zA-Z]$/.test(s) || /[\d%°=<>≥≤±×÷^²³+₀-₉≠≈∞√∑*]|-$|^[a-zA-Z]\s*-\s*[a-zA-Z]$/.test(s) || unitRatio.test(s);
 // Keep ordinary numbered phrases case-insensitive without folding mW into MW.
 const numericKey = s => (/^\p{L}{3,}[\p{L} ]*\s+[a-z]?\d+$/iu.test(s) ? s.toLowerCase() : s)
+  .replace(/⁻/g, '-').replace(/⁺/g, '+')               // a charge typed with the ordinary keys: Cl- for Cl⁻
   .replace(/\s+/g, ' ').replace(/(?<!\d) | (?!\d)/g, '').replace(/^\+(?=\d)/, '')
   .replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, (_, pre, whole, decimals) => {
     const f = decimals.replace(/0+$/, '');

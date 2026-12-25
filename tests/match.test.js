@@ -289,3 +289,20 @@ test("another card's answer is a mix-up, never a typo", () => {
   assert.equal(judgeTyped('ilium', ['ileum']).correct, true);      // (nothing to compare with: one letter off)
   assert.equal(judgeTyped('jejunum', ['ileum'], { index, card: cards[0] }).mixedWith, undefined);
 });
+
+// ---------- answers as a phone keyboard types them (found in review) ----------
+test('charges, dashes and powers can be typed with an ordinary hyphen', () => {
+  for (const [typed, back] of [['Cl-', 'Cl⁻'], ['Cl', 'Cl⁻'], ['OH-', 'OH⁻'], ['HCO3-', 'HCO₃⁻'], ['Na+', 'Na⁺'], ['-70 mV', '–70 mV'], ['–70 mV', '-70 mV'], ['-70 mV', '≈ -70 mV'], ['-5', '- 5'], ['10-3', '10⁻³'], ['10^-3', '10⁻³'], ['s-1', 's⁻¹']])
+    assert.equal(checkAnswer(typed, back).exact, true, `${typed} for ${back}`);
+  for (const [typed, back] of [['70 mV', '–70 mV'], ['103', '10⁻³'], ['10³', '10⁻³'], ['5', '- 5'], ['s1', 's⁻¹']]) assert.equal(checkAnswer(typed, back).correct, false, `${typed} for ${back}`);
+});
+test('contractions without the apostrophe', () => {
+  for (const [typed, back] of [['cant', "can't"], ['dont know', "don't know"], ['isnt', "isn't"], ['wont', "won't"], ['doesnt', "doesn't"], ['do not know', "don't know"], ["don't know", 'dont know']]) assert.equal(checkAnswer(typed, back).exact, true, `${typed} for ${back}`);
+  assert.equal(checkAnswer('do', "don't").correct, false);
+});
+test('a missing plural ending is a slip, not a mix-up with the singular on another card', () => {
+  const cs = [{ id: 'a', back: 'neurons' }, { id: 'b', back: 'neuron' }, { id: 'c', back: 'ilium' }], index = buildAnswerIndex(cs, c => [c.back]);
+  const res = judgeTyped('neuron', ['neurons'], { index: () => index, card: cs[0] });
+  assert.ok(res.correct && !res.mixedWith);
+  assert.equal(judgeTyped('ilium', ['ileum'], { index: () => index, card: { id: 'x' } }).mixedWith, 'c');
+});

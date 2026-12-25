@@ -76,13 +76,14 @@ export async function renderToday(el) {
       <span><b>${esc(deckPath(data.decks, testId))}</b> · ${esc(store.progressLabel(test))}</span>
       <a class="btn small ghost" id="resumeTest" href="#/test/${encodeURIComponent(testId)}">${test.state.marking ? 'Resume marking' : 'Resume test'}</a>
     </div>` : '';
-  // The questions missed in the last finished test, until they are drilled, reviewed, or 3 days old (kept by mock-exam-store.js keepMissed).
+  // The questions missed in a finished test, until they are reviewed or 3 days old (kept by mock-exam-store.js keepMissed).
   let missedTest = null;
   try { missedTest = JSON.parse(localStorage.getItem('study-sprint-test-missed')); } catch { /* storage unavailable, or not readable */ }
   let missedIds = [];
-  if (!testHTML && Array.isArray(missedTest?.ids) && dayStart() - dayStart(missedTest.at) < 3 * 864e5 && data.decks.some(d => d.id === missedTest.deckId)) {
-    const since = new Set(data.history.filter(l => l.timestamp > missedTest.at && l.source !== 'test').map(l => l.cardId)), here = new Set(data.cards.map(c => c.id));
-    missedIds = missedTest.ids.filter(id => here.has(id) && !since.has(id));
+  if (!testHTML && missedTest?.missed && data.decks.some(d => d.id === missedTest.deckId)) {
+    const missed = missedTest.missed, here = new Set(data.cards.map(c => c.id));
+    const since = new Set(data.history.filter(l => l.timestamp > missed[l.cardId] && l.source !== 'test').map(l => l.cardId));
+    missedIds = Object.keys(missed).filter(id => here.has(id) && !since.has(id) && dayStart() - dayStart(missed[id]) < 3 * 864e5);
   }
   const missedHTML = missedIds.length ? `
     <div class="resume">
@@ -503,10 +504,7 @@ export async function renderToday(el) {
       $('rbPre').textContent = `~${Math.ceil(rescue.offer.backlog / rescueDays)} overdue + ${rescue.offer.typical} usual a day`;
     }));
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
-    $('missedBtn')?.addEventListener('click', () => {
-      try { localStorage.removeItem('study-sprint-test-missed'); } catch { /* storage unavailable */ }
-      launch({ deckIds: [missedTest.deckId], kind: 'ids', cardIds: missedIds, label: 'Drill missed' });
-    });
+    $('missedBtn')?.addEventListener('click', () => launch({ deckIds: [missedTest.deckId], kind: 'ids', cardIds: missedIds, label: 'Drill missed' }));
     // "Review N more": lift the review limit of the decks being studied for the rest of today.
     $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : allIds); renderToday(el); });
     $('optBtn')?.addEventListener('click', () => openOptions());

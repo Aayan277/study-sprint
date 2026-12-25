@@ -645,7 +645,8 @@ async function saveAnswers(run, state) {
 }
 
 // ---------- results ----------
-async function drawResults({ fresh = false } = {}) {
+// view: what was picked in the list before it is drawn again: { group, which, search } (after an accepted answer)
+async function drawResults({ fresh = false, view = null } = {}) {
   const { el, run, state, decks } = T;
   const qs = run.questions, score = scoreRun(qs, state.answers, state.marks);
   rememberTest(run, state, score);
@@ -774,6 +775,12 @@ async function drawResults({ fresh = false } = {}) {
   for (const [id, which] of filters) $(id)?.addEventListener('click', () => filter(which));
   find?.addEventListener('input', () => filter(current));
   const breakdownEl = el.querySelector('.t-breakdown');
+  if (view) {
+    group = view.group;
+    if (find) find.value = view.search;
+    if (group) [...breakdownEl.querySelectorAll('[data-group]')].find(b => b.dataset.group === group.type && b.dataset.key === group.key)?.setAttribute('aria-pressed', 'true');
+    filter(filters.some(([id, name]) => name === view.which && $(id)) ? view.which : 'all');
+  }
   const selectGroup = btn => {
     group = btn ? { type: btn.dataset.group, key: btn.dataset.key } : null;
     if (find) find.value = '';
@@ -804,17 +811,18 @@ async function drawResults({ fresh = false } = {}) {
     if (!btn || !currentResult()) return;
     btn.disabled = true;
     if (await acceptAnswer(+btn.dataset.accept) && T?.run === run) {
-      const which = current, y = scrollY;
-      await drawResults();
-      $({ all: 'tAll', wrong: 'tWrong', repeat: 'tRepeat', blank: 'tBlank', flagged: 'tFlagged' }[which])?.click();        // the list as it was
+      const y = scrollY, k = +btn.dataset.accept;
+      await drawResults({ view: { group, which: current, search: find?.value || '' } });        // the list as it was
       scrollTo(0, y);
-      $('tReview').children[+btn.dataset.accept]?.querySelector('.t-badge')?.focus({ preventScroll: true });
-      if (document.activeElement === document.body) $('tReviewTitle').focus({ preventScroll: true });
+      // The keyboard goes on from this question, or from the next one that still shows.
+      const rows = [...$('tReview').children], row = rows.slice(k).find(r => !r.hidden) || rows.slice(0, k).reverse().find(r => !r.hidden);
+      row?.setAttribute('tabindex', '-1');
+      (row || $('tReviewTitle')).focus({ preventScroll: true });
     } else btn.disabled = false;
   });
   $('tFocusTopic')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, { type: 'tag', key: focus.key }, 'wrong')));
   $('tRetrySet').addEventListener('click', () => retrySet(visible));
-  $('tDrill')?.addEventListener('click', () => { state.drilled = true; keepState(run, state); keepMissed(run, state, []); launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }); });
+  $('tDrill')?.addEventListener('click', () => launchStudy({ deckIds: [run.deckId], kind: 'ids', cardIds: missed, label: 'Drill missed' }));
   $('tRepeatMissed')?.addEventListener('click', () => retrySet(reviewIndices(qs, score.per, state.flags, null, 'wrong')));
   $('tRetake').addEventListener('click', () => retrySet(qs.map((_, i) => i), false));
   $('tNewSet').addEventListener('click', async e => {

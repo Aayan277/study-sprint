@@ -67,8 +67,11 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
   ok(await p.locator('[data-accept]').count() === 2, `${tag}: both wrong typed answers can be accepted`);
   if (phone) ok((await p.locator('[data-accept]').first().boundingBox()).height >= 44, `${tag}: Accept is a full-size touch target`);
   await p.screenshot({ path: `${SP}/notes-results-${ui}-${w}.png`, fullPage: true });
+  await p.click('#tWrong');
   await p.locator('[data-accept="0"]').click();
   await p.waitForFunction(() => document.querySelector('.res-n')?.textContent === '2');
+  ok(await p.getAttribute('#tWrong', 'aria-pressed') === 'true' && await p.locator('#tReview > li:visible').count() === 1, `${tag}: after Accept the list still shows only the missed ones`);
+  ok(await p.evaluate(() => document.activeElement.closest('#tReview > li') === document.querySelector('#tReview > li:not([hidden])')), `${tag}: and the keyboard goes on from the next question`);
   const kept = await p.evaluate(async () => {
     const db = await import('./js/db.js'), h = (await db.getSettings()).testHistory.ex;
     return { cards: (await db.getAll('cards')).filter(c => c.acceptAnswers?.length).map(c => c.acceptAnswers[0]), pct: h.map(r => r.pct) };
@@ -83,8 +86,21 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: no sideways scroll`);
   await p.click('#missedBtn'); await p.waitForSelector('#flash');
   ok(p.url().includes('#/review'), `${tag}: Drill missed starts a session with it`);
+  await p.goto(base + 'today'); await p.waitForSelector('#missedBtn');
+  ok(true, `${tag}: leaving without answering keeps the offer`);
+  // A second test of the deck, without that question: it is still missed. (What the app keeps after a test: mock-exam-store.js keepMissed.)
+  const left = await p.evaluate(async () => {
+    const { keepMissed } = await import('./js/mock-exam-store.js'), at = Date.now(), read = () => JSON.parse(localStorage.getItem('study-sprint-test-missed'));
+    const first = Object.keys(read().missed);
+    keepMissed({ deckId: 'ex', questions: [{ cardId: 'ex28' }, { cardId: 'ex29' }] }, { finished: at }, ['ex29']); const more = Object.keys(read().missed);
+    keepMissed({ deckId: 'ex', questions: [{ cardId: 'ex29' }] }, { finished: at }, []); const back = Object.keys(read().missed);
+    return { same: first.length === 1 && more.length === 2 && back.join() === first.join() };
+  });
+  ok(left.same, `${tag}: a retest only takes out the questions it asked`);
+  await p.click('#missedBtn'); await p.waitForSelector('#flash');
+  await p.click('#flash'); await p.locator('.rate button, [data-rate]').nth(2).click(); await p.waitForTimeout(300);
   await p.goto(base + 'today'); await p.waitForSelector('.today-hero');
-  ok(await p.locator('#missedBtn').count() === 0, `${tag}: and the offer is gone`);
+  ok(await p.locator('#missedBtn').count() === 0, `${tag}: once it is answered the offer is gone`);
 
   // ----- on track, then behind -----
   const track = () => p.locator('.on-track').count();

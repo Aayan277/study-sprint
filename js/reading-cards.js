@@ -14,7 +14,7 @@
 //   suggestion: { kind, type: 'basic' | 'cloze', front, back, cloze?, source, where, score, strong, both, key, anchor }
 
 import { words, keyOf, stem, STOPWORDS, FILLER, newCounts, addPhrases, termWeights, groupNear, candidatePhrases, isJunkTerm } from './keywords.js';
-import { normalize, stripMarker, dupKey } from './import.js';
+import { normalize, stripMarker, dupKey, isOwnSentence } from './import.js';
 import { clozeCard, clozeBlanks } from './cloze.js';
 import { joinElements } from './steps.js';
 
@@ -501,7 +501,7 @@ export function* suggestSteps({ text = '', known = [], debug = null } = {}) {
     if (++tick % 2000 === 0) yield { phase: 'Reading', progress: 0.04 };
     const prev = joined[joined.length - 1];
     if (prev && !prev.marker && !prev.h && !prev.bullet && !it.marker && !it.h && !it.bullet && !it.gap && wc(prev.t) >= 7 && prev.t.length >= wrapAt && !prev.t.includes('\t') && !/[.!?:;]$/.test(prev.t) &&
-      /^\p{Ll}/u.test(it.t) && prev.t.length < 3000 && !SEPS.some(x => it.t.includes(x)) && !pairSplit(it.t)) {
+      /^\p{Ll}/u.test(it.t) && prev.t.length < 3000 && !SEPS.some(x => it.t.includes(x)) && !pairSplit(it.t) && !(pairSplit(prev.t) && isOwnSentence(it.t))) {
       prev.t += ' ' + it.t;
       continue;
     }

@@ -43,8 +43,9 @@ export function normalize(text) {
 const MARKS = '-*•–●○◦▪■□‣➢➤';
 const NUMBER = String.raw`\d{1,3}[.)]\s+`;
 const LIST_BULLET = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}][ \\t]+|o\\t+)`);
-const LIST_MARK = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}] +(?![|\\t]))`);
-const MD_HEADING = /^\s*#{1,6} +(?=[\p{L}\p{N}*])/u;             // "## Photosynthesis" (Markdown, Notion). "# - number sign" is a front
+const LIST_MARK = new RegExp(`^\\s*(?:${NUMBER}|[${MARKS}] +(?![|\\t]|(?:[-–—:=→⇒]|->|=>) ))`);       // ("○ - circle": the mark is the front)
+// "## Photosynthesis" (Markdown, Notion). With one "#" only before a capital: in "# of protons" it means "number", and in "# - number sign" it is the front.
+const MD_HEADING = /^\s*(?:#{2,6} +(?=[\p{L}\p{N}*])|# +(?=[\p{Lu}\p{Lo}*]))/u;
 
 // Remove "1." "1)" "-" "*" "•" (and "## " of a heading) from the start of a line. Needs a space after it,
 // so "**bold**" and "-5 degrees" are left alone.
@@ -132,13 +133,13 @@ export function isHeaderRow(row) {
 }
 
 // A table with 3 or more columns has other names over them ("Drug, Mechanism, Side effects"). Its first row is a header when every cell is
-// a short name and at least one of them is a word that is only ever a column's name.
+// a short name and at least two of them are words used as a column's name. (With one, it could be a card: "answer, Antwort, die".)
 const COLUMN_WORDS = new Set([...FRONT_WORDS, ...BACK_WORDS, 'function', 'functions', 'mechanism', 'mechanism of action', 'side effects', 'example', 'examples', 'example sentence', 'notes',
-  'reading', 'kanji', 'kana', 'romaji', 'pinyin', 'hanzi', 'characters', 'pronunciation', 'part of speech', 'gender', 'plural', 'symptoms', 'treatment', 'significance', 'symbol', 'formula', 'units', 'extra', 'category', 'english']);
+  'reading', 'kanji', 'kana', 'romaji', 'pinyin', 'hanzi', 'characters', 'pronunciation', 'part of speech', 'gender', 'symptoms', 'treatment', 'significance', 'symbol', 'formula', 'units', 'extra', 'category', 'english']);
 COLUMN_WORDS.delete('q'); COLUMN_WORDS.delete('a');
 const isTableHeader = rows => rows.length >= 3 && rows[0].length >= 3 && rows.every(r => r.length === rows[0].length)
   && rows[0].every(c => /\p{L}/u.test(c) && !/[.?!;,:]/.test(c) && c.split(/\s+/).length <= 4) && new Set(rows[0].map(headerWord)).size === rows[0].length
-  && rows[0].some(c => COLUMN_WORDS.has(headerWord(c)));
+  && rows[0].filter(c => COLUMN_WORDS.has(headerWord(c))).length >= 2;
 
 // Turn rows into a result, skipping a header row if there is one.
 // Export writes a ' in front of cells that start with = + - @ (so Excel doesn't run them as formulas): take it off again.
@@ -343,34 +344,56 @@ function bestSeparator(lines, { blocks = false } = {}) {
 // ---------- definitions over more than one line ----------
 
 // Text copied from a PDF or slides breaks its lines at the page width: "Osmosis - movement of water towards the higher solute" and then
-// "concentration" on a line of its own. A line goes back onto a "term - definition" line above it when that line is long and stops
-// mid-sentence, and this one starts in lower case with no separator or bullet of its own.
-const WRAP_MIN = 40;
+// "concentration of the cell" on a line of its own. wrapTest(lines) says whether `next` goes on with the line `last` above it: `last` fills
+// the page (the next word had no room in it, compared with the longest line) and stops mid-sentence, and `next` starts in lower case.
+const WRAP_MIN = 60, WRAP_LINES = 8;
+function wrapTest(lines) {
+  const width = lines.reduce((w, l) => Math.max(w, l.trim().length), 0);
+  return (last, next) => last.length >= WRAP_MIN && /^[\p{Ll}(]/u.test(next) && !/[.!?:;]$/.test(last)
+    && last.length + 1 + next.split(' ', 1)[0].length >= 0.8 * width;
+}
+// A sentence of its own ("the chloroplast is the part of the cell where…"), not the rest of the line above.
+export const isOwnSentence = t => /^(?:the|a|an|this|these|it|they)\s.*\b(?:is|are|was|were|has|have|means)\b/.test(t);
+const ASKS = /^(?:what|which|who|whom|whose|when|where|why|how|name|list|define|describe|explain|is|are|does|do)\b/i;
+const words = s => s.split(/\s+/).length;
+// Could this line be a card, or half of one, by itself? One or two words may be a term whose definition is missing.
+const standsAlone = t => /[\t|:=–—→⇒]|\s-|-\s|->/.test(t) || isOwnSentence(t) || (words(t) <= 6 && /^\S+(?: \S+)?,/.test(t));
+// Puts wrapped lines back onto the "term - definition" line above them. Returns the text, or null when nothing was joined.
 function joinWrapped(text) {
-  const out = [];
-  let last = '';                       // the line above, as it was in the text
-  for (const line of text.split('\n')) {
-    const t = line.trim(), prev = out[out.length - 1];
-    if (last.length >= WRAP_MIN && /^[\p{Ll}(]/u.test(t) && !/[.!?:;]$/.test(last) && !splitMixed(t) && !t.includes('\t') && splitMixed(stripMarker(prev))) out[out.length - 1] = `${prev.trimEnd()} ${t}`;
-    else out.push(line);
+  const raw = text.split('\n'), wraps = wrapTest(raw), out = [];
+  let last = '', card = false, joined = 0, any = false;       // last: the line above; card: a "term - definition" line started it; joined: the lines added to it
+  for (const line of raw) {
+    const t = line.trim();
+    if (card && joined < WRAP_LINES && wraps(last, t) && !standsAlone(t) && (joined || words(t) >= 3)) { out[out.length - 1].push(t); joined++; any = true; }
+    else {
+      const front = splitMixed(stripMarker(line))?.row[0];
+      card = !!front && !ASKS.test(front);
+      joined = 0;
+      out.push([line.trimEnd()]);
+    }
     last = t;
   }
-  return out.join('\n');
+  return any ? out.map(parts => parts.join(' ')).join('\n') : null;
 }
 
-// A Quizlet export has one tab per card, and a definition can have several lines. A line without a tab belongs to the card above it,
-// unless it is a title ("Unit 2") or the text has other tabs in it (then it is some other kind of table). Returns null when no card has such a line.
+// A Quizlet export has one tab per card, and a definition can have several lines. A line without a tab belongs to the card above it, unless it is
+// a title ("Unit 2") or could be a term with nothing beside it (one word, or a few in a list where nearly every line has its tab). Returns null
+// when no card has such a line, or when the text has other tabs in it (then it is some other kind of table).
 function tryTabCards(text) {
   const lines = text.split('\n').filter(l => l.trim());
-  const tabs = lines.map(l => l.split('\t').length - 1);
-  if (tabs[0] !== 1 || tabs.some(n => n > 1) || tabs.every(n => n === 1)) return null;
+  const tabs = lines.map(l => l.split('\t').length - 1), withTab = tabs.filter(Boolean).length;
+  if (tabs[0] !== 1 || tabs.some(n => n > 1) || withTab === lines.length) return null;
+  const mostly = withTab / lines.length >= MIN_SCORE;
   const rows = [];
+  let added = 0;
   lines.forEach((line, i) => {
-    if (tabs[i]) rows.push(stripMarker(line).split('\t').map(c => c.trim()));
-    else if (HEADING.test(line.trim())) rows.push([line.trim(), '']);
-    else { const last = rows[rows.length - 1]; last[1] = last[1] ? `${last[1]}\n${line.trim()}` : line.trim(); }
+    const t = line.trim();
+    if (tabs[i]) rows.push(parseDelimited(stripMarker(line), '\t')[0] || ['', '']);
+    else if (HEADING.test(t) || (/^[\p{L}\p{N}]/u.test(t) && words(t) < (mostly ? 4 : 2))) rows.push([t, '']);
+    else { const last = rows[rows.length - 1]; last[1] = last[1] ? `${last[1]}\n${t}` : t; added++; }
   });
-  return rows.filter(r => r[0] && r[1]).length >= 2 ? rows : null;
+  if ((!added && mostly) || rows.some(r => new RegExp(`^[${MARKS}o]$`).test(r[0]))) return null;
+  return rows.filter(r => r[0] && r[1]).length >= (added ? 3 : 2) ? rows : null;
 }
 
 // ---------- notes as an outline ----------
@@ -383,16 +406,18 @@ function tryTabCards(text) {
 // lines above the bullets. A title over the topics is not a card. Returns rows, or null when the text is not such an outline.
 const OUTLINE_MARK = new RegExp(`^(\\s*)([${MARKS}]|o(?=[ \\t])|\\d{1,3}[.)])[ \\t]+(\\S.*)$`);
 function tryOutline(text) {
-  const items = [];
-  for (const raw of text.split('\n')) {
+  const items = [], source = text.split('\n'), wraps = wrapTest(source);
+  for (const raw of source) {
     if (!raw.trim()) continue;
     const m = OUTLINE_MARK.exec(raw), prev = items[items.length - 1];
-    if (m) items.push({ indent: m[1].replace(/\t/g, '    ').length, mark: /\d/.test(m[2]) ? '1' : m[2], n: parseInt(m[2], 10), text: m[3].trim() });
-    else if (prev?.mark && prev.text.length >= WRAP_MIN && /^[\p{Ll}(]/u.test(raw.trim()) && !/[.!?:;]$/.test(prev.text)) prev.text += ' ' + raw.trim();      // a wrapped line
+    if (m) items.push({ indent: m[1].replace(/\t/g, '    ').length, mark: /\d/.test(m[2]) ? '1' : m[2], n: parseInt(m[2], 10), text: m[3].trim(), last: m[3].trim() });
+    else if (prev?.mark && wraps(prev.last, raw.trim())) { prev.text += ' ' + raw.trim(); prev.last = raw.trim(); }
     else items.push({ mark: '', text: stripMarker(raw) });
   }
   const bullets = items.filter(x => x.mark);
   if (bullets.length < 3 || bullets.length < items.length * 0.5) return null;
+  // "- dog, perro" under "Animals": the bullets are word pairs, each a card of its own.
+  if (bullets.filter(x => { const p = x.text.split(','); return p.length === 2 && p.every(s => s.trim() && words(s.trim()) <= 3); }).length >= bullets.length * 0.8) return null;
   const top = bullets[0], topIndent = Math.min(...bullets.map(x => x.indent));
   const byIndent = top.indent === topIndent && bullets.some(x => x.indent > topIndent);
   const isTop = x => (byIndent ? x.indent === topIndent : x.mark === top.mark);
@@ -404,14 +429,12 @@ function tryOutline(text) {
   const rows = [];
   let topics = 0;
   items.forEach((x, i) => {
-    const next = items[i + 1];
-    if (isTopic(x)) {
-      const has = next && next.mark && !isTopic(next);
-      if (has) { rows.push([x.text.replace(/:$/, ''), []]); topics++; }
-      else if (nested) rows.push(splitMixed(x.text)?.row || [x.text, '']);        // an outer bullet with nothing under it
-      else if (!next || i >= LEADING_MAX && isTopic(next) && !next.mark && isTopic(items[i - 1])) rows.push([x.text, '']);      // (otherwise a title over the next topic)
-    } else if (x.mark && rows.length && Array.isArray(rows[rows.length - 1][1])) rows[rows.length - 1][1].push(point(x));
-    else if (!x.mark && !(next?.mark) && i >= LEADING_MAX) rows.push([x.text, '']);
+    const next = items[i + 1], last = rows[rows.length - 1];
+    if (x.mark && !isTopic(x)) {                                                     // a point under the topic above
+      if (Array.isArray(last?.[1])) last[1].push(point(x)); else rows.push([x.text, '']);
+    } else if (next?.mark && !isTopic(next)) { rows.push([x.text.replace(/:$/, ''), []]); topics++; }
+    else if (x.mark) rows.push(splitMixed(x.text)?.row || [x.text, '']);             // an outer bullet with nothing under it
+    else if (topics || i >= LEADING_MAX) rows.push([x.text, '']);                    // (before the first topic it is a title over them)
   });
   return topics >= 2 ? rows.map(([front, back]) => [front, Array.isArray(back) ? back.join('\n') : back]) : null;
 }
@@ -476,9 +499,8 @@ export function parseText(text) {
   const records = quoteAwareLines(text);
   const tabCards = records || isBulletList(text.split('\n')) ? null : tryTabCards(text);
   if (tabCards) return finish(tabCards, { id: 'separator', sep: '\t', label: `separated by ${sepLabel('\t')}` });
-  if (!records) text = joinWrapped(text);
   const rawLines = (records || text.split('\n')).filter(l => l.trim());
-  const lines = records ? records.map(r => (r.includes('\n') ? r : stripMarker(r))).filter(r => r.trim()) : cleanLines(text);
+  let lines = records ? records.map(r => (r.includes('\n') ? r : stripMarker(r))).filter(r => r.trim()) : cleanLines(text);
 
   // Rule 6: a markdown or Notion table.
   if (rawLines.filter(isTableLine).length / rawLines.length >= MIN_SCORE) return parseMarkdownTable(rawLines);
@@ -499,8 +521,15 @@ export function parseText(text) {
   }
 
   // Rules 3, 4 and 9 (Quizlet exports are tab-separated).
-  const blocks = tryBlocks(text);
-  const best = bestSeparator(lines, { blocks: !!blocks });
+  let blocks = tryBlocks(text);
+  let best = bestSeparator(lines, { blocks: !!blocks });
+  // Definitions broken over several lines: only when the lines don't already fit as tabs, bars, arrows or commas, and only if they fit as "term - definition" once joined.
+  const isPlain = b => !!b && (b.mixed || NORMAL.includes(b.sep));
+  const whole = !records && (!best || isPlain(best)) ? joinWrapped(text) : null;
+  if (whole) {
+    const wholeLines = cleanLines(whole), wholeBlocks = tryBlocks(whole), b = bestSeparator(wholeLines, { blocks: !!wholeBlocks });
+    if (isPlain(b)) { text = whole; lines = wholeLines; blocks = wholeBlocks; best = b; }
+  }
   // Topics with points under them (commas inside the points are only punctuation).
   const outline = best && best.sep !== ',' ? null : tryOutline(text);
   if (outline) return finish(outline, { id: 'outline', label: 'as topics with their points' });

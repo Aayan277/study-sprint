@@ -467,3 +467,47 @@ test('a table with more than two columns keeps the others by name, and its heade
   assert.equal(v.headerSkipped, false);
   assert.deepEqual(buildCards(v)[0], { front: '食べる', back: 'たべる', noteFields: [{ name: 'Column 3', text: 'to eat' }] });
 });
+
+// ---------- pastes the new reading must leave alone (found in review) ----------
+test('wrapped: lines that are cards or terms of their own are never glued to the card above', () => {
+  const fronts = t => parseText(t).rows.map(r => r[0]);
+  assert.deepEqual(fronts('osmosis | water moves: from low solute to high solute regions in every one of the cells\ndiffusion | particles spread out from high to low'), ['osmosis', 'diffusion']);
+  assert.equal(parseText('mitosis,cell division: one cell makes two identical cells\nmeiosis,cell division that makes four different cells\ncytokinesis,the cytoplasm splits in two\nprophase,the first phase: chromosomes condense and show\nanaphase,the chromatids are pulled apart').rows.length, 5);
+  assert.deepEqual(fronts('well-being, a state of health - physical and mental\nstress, a response to demand'), ['well-being', 'stress']);
+  assert.deepEqual(cards('what is the main job of the heart: name one\npump blood\nwhat is the main job of the lungs: name one\nswap gases'), [['what is the main job of the heart: name one', 'pump blood'], ['what is the main job of the lungs: name one', 'swap gases']]);
+  assert.deepEqual(cards('abate - to become less intense or widespread over a long period of time\naberrant\nabhor - to hate\nabide - to accept')[1], ['aberrant', '']);
+  assert.ok(fronts('laufen: to run, to go, to walk quickly somewhere, or to be working as it should\ngehen, to go\nkommen: to come\nsehen: to see').some(f => /^gehen/.test(f)));
+  assert.equal(parseText('photosynthesis - the process plants use to make food from the light of the sun\nthe chloroplast is the part of the plant cell where photosynthesis takes place each day\nfermentation - making energy without oxygen\nglycolysis - splitting glucose').rows.length, 4);
+});
+test('a long paste with no pattern is read quickly', () => {
+  const lines = ['today we talk about cells: the basic unit of life and how they work together']; for (let i = 0; i < 20000; i++) lines.push('and then we go on to talk about the next thing in the line ' + i);
+  const t0 = Date.now(); const r = parseText(lines.join('\n'));
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+  assert.ok(r.rows.length > 10000);
+});
+test('a first row with one word that could name a column is a card', () => {
+  for (const t of ['answer\tAntwort\tdie\nbook\tBuch\tdas\ntree\tBaum\tder', 'notes,Notizen,plural\nbook,Buch,neuter\ntree,Baum,masculine', 'example\tejemplo\tnoun\nrun\tcorrer\tverb\nbig\tgrande\tadjective']) {
+    const r = parseText(t);
+    assert.equal(r.headerSkipped, false); assert.equal(r.rows.length, 3);
+  }
+  for (const t of ['kanji,reading,meaning\n猫,ねこ,cat\n犬,いぬ,dog', 'Drug,Mechanism,Side effects\nAspirin,COX inhibitor,GI bleeding\nMetformin,AMPK,Lactic acidosis']) assert.equal(parseText(t).headerSkipped, true);
+});
+test('tabs: a line without one does not spoil the others', () => {
+  assert.deepEqual(cards('greet\t"He said ""hi"""\nbye\t"She said ""bye"""\nExtra words\nyes\tsí\nno\tno')[0], ['greet', 'He said "hi"']);
+  assert.deepEqual(cards('ant\thormiga\nbee\nzebra\tcebra\nlion\tleón\ncat\tgato'), [['ant', 'hormiga'], ['bee', ''], ['zebra', 'cebra'], ['lion', 'león'], ['cat', 'gato']]);
+  const prose = 'Name\tvalue\n' + 'This is a paragraph of ordinary text that says something about the course.\n'.repeat(3) + 'last\tthing';
+  assert.ok(!cards(prose).some(c => /ordinary text/.test(c[1]) && c[0] === 'Name'));
+  assert.ok(!cards('•\tWorking memory\nLimited capacity\nAbout 4 chunks\n•\tLong-term memory\nUnlimited capacity').some(c => c[0] === '•'));
+});
+test('outline: word pairs under headings stay cards, and no line is dropped', () => {
+  const list = 'Animals\n- dog, perro\n- cat, gato\n- bird, pájaro\n- fish, pez\nFood\n- apple, manzana\n- bread, pan\n- milk, leche\n- egg, huevo';
+  assert.equal(cards(list).filter(c => c[1]).length, 8);
+  const plain = 'Mitosis\n- one division\n- two cells\nCytokinesis\n- splits the cell\nMeiosis\nMost likely on the exam\n- two divisions\n- four cells';
+  assert.ok(cards(plain).some(c => c[0] === 'Meiosis' && c[1] === ''));
+  assert.ok(cards('• Working memory\n  • Limited capacity\nAsk about this in class\n• Long-term memory\n  • Episodic').some(c => /Ask about/.test(c[0]) && c[1] === ''));
+});
+test('a "#" or a bullet that is the front itself stays', () => {
+  assert.deepEqual(cards('# of protons: atomic number\n# of nucleons: mass number'), [['# of protons', 'atomic number'], ['# of nucleons', 'mass number']]);
+  assert.deepEqual(cards('○ - circle\n● - filled circle\n■ - square'), [['○', 'circle'], ['●', 'filled circle'], ['■', 'square']]);
+  assert.deepEqual(cards('# Osmosis - water\n# Diffusion - particles').map(c => c[0]), ['Osmosis', 'Diffusion']);
+});

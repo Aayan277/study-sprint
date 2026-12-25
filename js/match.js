@@ -49,11 +49,11 @@ const SPELLINGS = new Map([
   ['organisation', 'organization'], ['organise', 'organize'], ['defence', 'defense'],
   ['grey', 'gray'], ['theatre', 'theater']
 ]);
-const CONTRACTIONS = new Map([["can't", 'can not'], ['cannot', 'can not'], ["won't", 'will not'], ["shan't", 'shall not']]);
+const CONTRACTIONS = new Map([['cant', 'can not'], ['cannot', 'can not'], ['wont', 'will not'], ['shant', 'shall not']]);      // (with or without the apostrophe)
 const oneSpelling = s => s.replace(/’/g, "'")
   .replace(/\b[a-z]+\b/gi, word => SPELLINGS.get(word.toLowerCase()) || word)
-  .replace(/\b(?:cannot|can't|won't|shan't)\b/gi, m => CONTRACTIONS.get(m.toLowerCase()))
-  .replace(/\b(is|are|was|were|do|does|did|could|would|should|must|has|have|had|need)n't\b/gi, '$1 not');
+  .replace(/\b(?:cannot|can'?t|won'?t|shan'?t)\b/gi, m => CONTRACTIONS.get(m.toLowerCase().replace("'", '')))
+  .replace(/\b(is|are|was|were|do|does|did|could|would|should|must|has|have|had|need)n'?t\b/gi, '$1 not');
 // Katakana and hiragana spell the same sounds, so てれび is テレビ. A single kana keeps its script: on a card that teaches ア, あ is wrong.
 const KANA = /[ぁ-ゖァ-ヶ]/g;
 const oneKana = s => ((s.match(KANA) || []).length < 2 ? s : s.replace(/[ァ-ヶヽヾ]/g, c => String.fromCodePoint(c.codePointAt(0) - 96)));
@@ -148,9 +148,13 @@ export function isTypo(typed, target) {
 }
 
 // Punctuation is ignored, but not a sign that changes the value: 5 is not -5, and > 5 is not ≥ 5.
-const minus = s => /(?:^\s*|[=^({]\s*)[-−－]\.?\d|⁻/.test(s);
+// Any dash counts as a minus sign when a number follows it (Word writes –70), and ⁻ then means a power (10⁻³, typed 10^-3 or 10-3).
+// A ⁻ with no number after it is a charge (Cl⁻), which is ignored like the ⁺ of Na⁺.
+const signed = s => s.replace(/⁻(?=[⁰¹²³⁴-⁹])/g, '^-').replace(/[‐-―−－]/g, '-');
+const minus = s => /(?:^[\s≈~]*|[=^({<>≤≥≈~]\s*)-\s?\.?[\d⁰¹²³⁴-⁹]/.test(s);
+const sameSign = (a, b) => minus(a) === minus(b) || (/\^-/.test(a + b) && /\d-\d|\p{L}-\d/u.test(minus(a) ? b : a));
 const compares = s => all(/[<>≤≥≠]/g, s.replace(/>=/g, '≥').replace(/<=/g, '≤').replace(/!=/g, '≠'));
-const sameValue = (a, b) => minus(a) === minus(b) && (!compares(a) || !compares(b) || compares(a) === compares(b));
+const sameValue = (a, b) => sameSign(signed(a), signed(b)) && (!compares(a) || !compares(b) || compares(a) === compares(b));
 
 // Is the typed answer right? forgiving: false turns off typo forgiveness (Hard mode in Play).
 // Returns { correct, exact } where exact means no typos were needed.
@@ -176,11 +180,13 @@ export function checkTyped(typed, targets, opts) {
   return right ?? first ?? { ...checkAnswer(typed, '', opts), target: '' };
 }
 
+const samePlural = (key, answers) => answers.some(a => { const [short, long] = [key, a.replace(/ /g, '')].sort((x, y) => x.length - y.length); return long === short + 's' || long === short + 'es' || long === short.replace(/y$/, 'ies'); });
 // checkTyped, and also which other card's answer was typed instead (index() gives the index of buildAnswerIndex below, asked for only when needed). Another card's answer is a mix-up,
 // never a typo of this one. Returns { correct, exact, target, mixedWith } (mixedWith only when there is such a card).
 export function judgeTyped(typed, targets, { index = null, card = null, forgiving = true } = {}) {
   const res = checkTyped(typed, targets, { forgiving });
-  const mixedWith = res.exact || !index ? undefined : indexedMixup(index(), typed, card);
+  // (only the plural ending is off: a slip, even when the singular is on a card of its own)
+  const mixedWith = res.exact || !index || (res.correct && samePlural(answerKey(typed), acceptedSpellings(res.target))) ? undefined : indexedMixup(index(), typed, card);
   return mixedWith ? { ...res, correct: false, mixedWith } : res;
 }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTest, gradeAnswer, scoreRun, newRun, newState, parseRun } from '../js/mock-exam-logic.js';
 import { plainText } from '../js/format.js';
+import { writtenVerdict } from '../js/mock-exam-written.js';
 
 const typed = (answer, accept) => ({ kind: 'typing', answer, accept });
 
@@ -87,4 +88,10 @@ test('thousands commas and small digits are typography, not a different value', 
   for (const [answer, right] of [['1,000', '1000'], ['1234567', '1,234,567'], ['H₂O', 'H2O']]) assert.ok(gradeAnswer(typed(answer), right), right);
   assert.equal(gradeAnswer(typed('1,5'), '15'), false);
   assert.equal(gradeAnswer(typed('x²'), 'x2'), false);
+});
+
+test('charges and a minus written as a dash can be typed with an ordinary hyphen', () => {
+  const ok = (answer, typed) => writtenVerdict({ kind: 'typing', answer }, typed).correct;
+  assert.ok(ok('Cl⁻', 'Cl-') && ok('Cl⁻', 'Cl') && ok('Na⁺', 'Na+') && ok('–70 mV', '-70 mV') && ok('-70 mV', '–70 mV'));
+  assert.ok(!ok('–70 mV', '70 mV') && !ok('10⁻³', '10^3'));
 });
