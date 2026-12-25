@@ -8,6 +8,11 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.85', items: [
+    'Pasted notes with nested bullets, wrapped lines or table columns now make the right cards, and so do Quizlet sets with longer definitions.',
+    'Typed answers are fairer: “hypotension” no longer passes for “hypertension”, while “eat” passes for “to eat”. Review now notices when you mix up two cards.',
+    'Missed test questions wait on Today until you drill them, and you can accept a right answer that a test marked wrong.',
+  ] },
   { version: '4.84', items: [
     'Pasted notes that mix dashes, colons and equals signs now make the right cards.',
     'Review is at the top of a deck’s page on phones. Play no longer marks a second right answer wrong.',
