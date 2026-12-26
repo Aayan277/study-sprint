@@ -25,7 +25,7 @@ import { initUpdates, showUpdateRequired } from './update.js';
 import { fetchMinClient, rememberMinClient, cachedMinClient, isTooOld, holdSync, syncHeld, setSyncGate } from './app-config.js';
 
 // Shown in Settings → About, so you can tell whether your phone has the newest version.
-const APP_VERSION = '4.86';
+const APP_VERSION = '4.87';
 
 // A save that failed (usually no space left on the device) where the screen has no message of its own for it.
 addEventListener('unhandledrejection', e => { if (db.isFailedSave(e.reason)) toast("Couldn't save. Your device may be out of space.", { ms: 6000 }); });
