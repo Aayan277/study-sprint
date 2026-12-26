@@ -51,6 +51,12 @@ try {
       await page.press('#tInput', 'Enter');
     }
     await page.click('#tAskYes');
+    // The wrong sign and the wrong unit are the student's to mark; the mix-up (lactase for lactose) is not.
+    for (const left of [2, 1]) {
+      await page.waitForFunction(n => document.querySelector('#tMarkTitle')?.textContent.includes(n + ' left'), left);
+      assert.match(await page.innerText('.t-response-text'), /^(10|150 kg)$/);
+      await page.click('[data-mark="0"]');
+    }
     await page.waitForSelector('#tReview');
     const row = id => page.locator('#tReview > li').nth(run.questions.findIndex(q => q.cardId === id));
     for (let i = 0; i < answers.length; i++) {

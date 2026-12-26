@@ -9,7 +9,7 @@
 import * as db from './db.js';
 import { deckSchedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
-import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday, withSubdecks, liftReviewLimit } from './study-data.js';
+import { loadAll, countFor, studyDeckIds, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday, withSubdecks, liftReviewLimit } from './study-data.js';
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
 import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
@@ -105,9 +105,11 @@ export async function renderToday(el) {
     return total / fresh.length;
   };
   const allIds = data.decks.map(d => d.id);
+  const studyIds = studyDeckIds(data);                               // what "All decks" studies
   let chosen = data.settings.reviewDecks.filter(id => allIds.includes(id));
   let typing = data.settings.reviewTyping;
   const top = data.decks.filter(d => !data.depth.get(d.id));       // courses: decks not inside another deck
+  const listed = () => top.filter(d => studyIds.includes(d.id) || chosen.includes(d.id));      // the ones listed here: they add up to the cards to study
   const ownDecks = top.filter(d => d.id !== 'sample');
   const firstDeckId = ownDecks.length === 1 ? ownDecks[0].id : '';
   const modern = document.documentElement.dataset.ui === 'modern';  // Modern (Beta) lays Today out in two columns: queue and decks, then progress, forecast and exams
@@ -125,7 +127,7 @@ export async function renderToday(el) {
 
   // ----- the screen -----
   const draw = () => {
-    const ids = chosen.length ? chosen : allIds;
+    const ids = chosen.length ? chosen : studyIds;
     const c = countFor(data, ids);
     // Reviews held back by a daily review limit (only worked out when some limit exists): "N reviews left over your limit" + Review N more.
     const over = data.reviewLeft.byDeck.size ? c.heldByLimit : 0;
@@ -154,7 +156,7 @@ export async function renderToday(el) {
       <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : '';
     // ----- Modern: the queue leads, the decks table under it; progress, forecast and exams in the side column -----
     const modernBody = () => {
-      const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
+      const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top.filter(d => studyIds.includes(d.id))).filter(d => countFor(data, [d.id]).total);
       const optsBtn = `<button class="btn ghost big mt-opts" type="button" id="studyOptsBtn" aria-haspopup="dialog">${icon('sliders')} Study options</button>`;
       // Filtered: the hero says which decks it counts (Modern only; the queue and the counts are unchanged)
       const scoped = chosen.length > 0;
@@ -189,7 +191,7 @@ export async function renderToday(el) {
         <section class="card mt-decks" aria-labelledby="tdTitle">
           <div class="mt-card-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
           <div class="mt-thead" aria-hidden="true"><span>Deck</span><span>Due</span><span>New</span><span>Seen</span><span></span></div>
-          ${top.map(mDeckRow).join('')}
+          ${listed().map(mDeckRow).join('')}
         </section>`;
       return `
       ${resumeHTML}${testHTML}${missedHTML}
@@ -246,11 +248,11 @@ export async function renderToday(el) {
       ${addExamHTML}${exams.length || noExam.length ? '</div>' : ''}
       <section class="section" aria-labelledby="tdTitle">
         <div class="sec-head"><h2 id="tdTitle">Your decks</h2><a class="link" href="#/decks">All decks <span aria-hidden="true">→</span></a></div>
-        <div class="tdecks">${top.map(d => deckRow(d, new Set(exams.map(e => e.deck.id)))).join('')}</div>
+        <div class="tdecks">${listed().map(d => deckRow(d, new Set(exams.map(e => e.deck.id)))).join('')}</div>
       </section>`}`;
     wire(c);
     if (tr.state === 'nothing') el.querySelector('.today-hero .ring, .mt-progress .ring')?.classList.add('is-full');    // calm, no "you did it" pop when there was nothing to do
-    else fx.goalRing(el, tr.n, tr.of);
+    else fx.goalRing(el, modern ? Math.round(tr.frac * 100) : tr.n, tr.frac);
     // One card at a time: what's new (once after an update) goes first, the install and reminder cards wait for the next visit.
     // (Own's note about the scheduler is next in line: it is not drawn, or marked as seen, on a visit that shows what's new.)
     drawWhatsNew($('whatsNewSlot')).then(async shown => {
@@ -440,7 +442,7 @@ export async function renderToday(el) {
     const byId = new Map(data.decks.map(d => [d.id, d]));
     const rootOf = id => ancestors(data.decks, id, byId).pop()?.id;
     const statesBy = new Map();
-    for (const card of data.cards) {
+    for (const card of countFor(data, studyIds).cards) {
       const st = data.statesById.get(card.id), root = rootOf(card.deckId);
       if (st && root) (statesBy.get(root) || statesBy.set(root, []).get(root)).push(st);
     }
@@ -506,7 +508,7 @@ export async function renderToday(el) {
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
     $('missedBtn')?.addEventListener('click', () => launch({ deckIds: [missedTest.deckId], kind: 'ids', cardIds: missedIds, label: 'Drill missed' }));
     // "Review N more": lift the review limit of the decks being studied for the rest of today.
-    $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : allIds); renderToday(el); });
+    $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : studyIds); renderToday(el); });
     $('optBtn')?.addEventListener('click', () => openOptions());
     $('studyOptsBtn')?.addEventListener('click', () => openOptions());
     // The streak opens "Your streak": the freeze, the last 7 days and planned days off (loaded when first needed).
@@ -532,7 +534,7 @@ export async function renderToday(el) {
     if (!planner) { toast('Could not open study sprints. Check your connection and try again.'); return; }
     const { SPRINT_MINUTES, startSprint, sprintEstimate } = planner;
     const now = Date.now();
-    const { cards } = countFor(data, chosen.length ? chosen : allIds);
+    const { cards } = countFor(data, chosen.length ? chosen : studyIds);
     const built = buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft,
       data.exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
     const session = startSprint({ ...built, data, minutes: 20, now });
@@ -601,7 +603,7 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       openOptions(`[data-typing="${b.dataset.typing}"]`);
     }));
-    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : studyIds).total;
     $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
@@ -611,7 +613,7 @@ export async function renderToday(el) {
   // Answer mode is a two-way segmented control, and Custom study is a navigation row. It saves exactly what the chips did.
   const openModernOptions = first => {
     const dcOf = d => countFor(data, [d.id]);
-    const all = countFor(data, allIds);
+    const all = countFor(data, studyIds);
     const items = [{ id: '', name: 'All decks', due: all.due, fresh: all.fresh }, ...data.decks.map(d => { const k = dcOf(d); return { id: d.id, name: d.name, path: deckPath(data.decks, d.id), color: d.color, depth: data.depth.get(d.id), course: d.course || '', due: k.due, fresh: k.fresh }; })];
     openSheet(`
       <h2 id="sheetTitle">Study options</h2>
@@ -670,7 +672,7 @@ export async function renderToday(el) {
       const it = shown[i]; if (!it) return;
       chosen = !it.id ? [] : chosen.includes(it.id) ? chosen.filter(x => x !== it.id) : [...chosen, it.id];
       pick(); act = i;
-      $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+      $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : studyIds).total;
       list.querySelectorAll('[role=option]').forEach((li, k) => li.setAttribute('aria-selected', isOn(shown[k])));
       drawTrigger();
     };
@@ -703,7 +705,7 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       sheet.querySelectorAll('[data-typing]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     }));
-    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : studyIds).total;
     $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
@@ -713,7 +715,7 @@ export async function renderToday(el) {
 
   // ----- Custom study: extra study beyond today's cards (like Anki's Custom study) -----
   function openCustomStudy() {
-    const cards = countFor(data, chosen.length ? chosen : allIds).cards;
+    const cards = countFor(data, chosen.length ? chosen : studyIds).cards;
     const forgot = customQueue('forgot', data, cards);
     const prep = customQueue('prep', data, cards);
     const isNew = c => { const st = data.statesById.get(c.id); return !st || st.state === NEW; };
@@ -781,7 +783,7 @@ export async function renderToday(el) {
       setExtra($('csNew').value);
       // Each deck being studied (and the decks inside it) gets `extra` more today, on top of any added earlier today. A parent that
       // has a new-card limit of its own also gets it, or it would still cap the subdecks.
-      const picked = chosen.length ? chosen : allIds, ids = withSubdecks(data, picked);
+      const picked = chosen.length ? chosen : studyIds, ids = withSubdecks(data, picked);
       for (const id of picked) for (const a of ancestors(data.decks, id)) if (Number.isFinite(a.newPerDay)) ids.add(a.id);
       await db.setSetting('extraNew', addExtraNew(data.settings.extraNew, [...ids], extra));
       closeSheet();

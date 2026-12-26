@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, foldOpen, saveFold, showFieldError, clearFieldError, undoOpts, focusIfLost } from './ui.js';
-import { loadAll, countFor, liftReviewLimit, live } from './study-data.js';
+import { loadAll, countFor, studyDeckIds, liftReviewLimit, live } from './study-data.js';
 import { startStudy } from './today.js';
 import { dayEnd } from './days.js';
 import { isHidden, searchCards, prefoldIdle } from './browse-logic.js';
@@ -117,7 +117,7 @@ export async function renderLibrary(el) {
   const leeches = today.allCards.filter(c => (c.tags || []).includes('leech')).length;      // cards you keep forgetting, waiting for a fix
   const top = list.filter(x => x.depth === 0);            // counts already include subdecks
   const sum = k => top.reduce((n, x) => n + x.stats[k], 0);
-  const todayAll = countFor(today, top.map(x => x.deck.id));      // today's numbers: daily limits applied
+  const todayAll = countFor(today, studyDeckIds(today));          // today's numbers, as on Today: daily limits applied
   const fold = folded();
   // Each deck's numbers are worked out once per render (the queues are not cheap), then reused by the tiles, the sort and the search.
   const countsMemo = new Map();

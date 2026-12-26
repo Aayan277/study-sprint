@@ -3,7 +3,7 @@
 
 import * as db from './db.js';
 import { dayStart, dayEnd } from './days.js';
-import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, newPreset, reviewPreset, liftedReviewTimes, addLiftedReviews, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, RELEARNING } from './queue.js';
+import { splitCards, queueFrom, rescueToday, rescueBacklog, rescueOffer, buildQueue, limitSiblings, answeredNotes, newLimits, newRoomFor, reviewLimits, extraNewToday, newPreset, reviewPreset, liftedReviewTimes, addLiftedReviews, aheadQueue, forgottenQueue, pickedQueue, formatInterval, isPracticeSource, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { isHidden } from './card-checks.js';
 import { chainMap, subtreeIds, treeOrder, effectiveDeck } from './deck-tree.js';
 import { examInfo, examPrepQueue, examSchedule } from './exam.js';
@@ -11,6 +11,7 @@ import { personalW20 } from './sched-settings.js';
 import { lazyStreakBack, daysAgoStart, restDaySet, idleDaySet, dayKey } from './stats-calc.js';
 import { mergeIdleDays } from './sync-merge.js';
 import { go as navGo } from './nav.js';
+import { sampleLeftOut } from './sample.js';
 
 // How far back Today looks for the time estimate (and, if the last two weeks say too little, the catch-up banner).
 const HISTORY_DAYS = 60;
@@ -106,6 +107,12 @@ export async function liftReviewLimit(data, deckIds) {
   await db.setSetting('extraReviews', addLiftedReviews(data.settings.extraReviews, withSubdecks(data, deckIds)));
 }
 
+// The decks that "all decks" study covers: every deck, but not the sample deck once you have cards of your own (see sampleLeftOut).
+export function studyDeckIds(data) {
+  const ids = data.decks.map(d => d.id);
+  return sampleLeftOut(data.decks, data.allCards || data.cards || [], data.statesById) ? ids.filter(id => id !== 'sample') : ids;
+}
+
 // A set of decks and everything inside them.
 export const withSubdecks = (data, deckIds) => new Set(deckIds.flatMap(id => [...subtreeIds(data.decks, id)]));
 
@@ -178,26 +185,46 @@ export function countFor(data, deckIds) {
 //             steps for today is in `left`, so it is not also counted as done.
 //   left      cards still to go           total  done + left (0 = nothing was due today)
 //   state     'todo' (work left), 'done' (finished today's work) or 'nothing' (nothing was due at all today)
-//   frac      the ring's fill: done / total, and full (1) when there was nothing to do
+//   frac      the ring's fill: a finished card counts 1, and one still in its steps counts half once you got it right today.
+//             At most .99 while cards are left, and full (1) when there was nothing to do
 //   n, of     the numbers the ring shows (n of 1 for 'nothing', so the ring is never 0/0)
 export function todayRing(data, deckIds, counts, now = Date.now()) {
   const ids = deckIds.length ? withSubdecks(data, deckIds) : null;
+  const noSample = !ids && !studyDeckIds(data).includes('sample');      // the sample deck is out of today's work, so trying it is not part of it
   const end = dayEnd(now);
-  const finished = new Set();
+  const finished = new Set(), started = new Set();
   const all = data.allCards || data.cards;
   let cardOf = null;       // (built only if a learning card due today needs it)
   for (const l of data.logs) {
     if (!(l.source === 'review' || (isPracticeSource(l.source) && l.applied))) continue;
-    if (ids && !ids.has(data.deckOf.get(l.cardId))) continue;
+    const deckId = data.deckOf.get(l.cardId);
+    if (ids ? !ids.has(deckId) : noSample && deckId === 'sample') continue;
     const st = data.statesById.get(l.cardId);
     // Still to come back today: part of `left`. But a card suspended or buried since is out of the queue (so not in
     // `left`): it stays done, so the total does not shrink.
-    if (st && (st.state === LEARNING || st.state === RELEARNING) && st.due <= end && !isHidden((cardOf ||= new Map(all.map(c => [c.id, c]))).get(l.cardId) || {}, now)) continue;
+    if (st && (st.state === LEARNING || st.state === RELEARNING) && st.due <= end && !isHidden((cardOf ||= new Map(all.map(c => [c.id, c]))).get(l.cardId) || {}, now)) {
+      if (l.correct) started.add(l.cardId);
+      continue;
+    }
     finished.add(l.cardId);
   }
   const done = finished.size, left = counts.total, total = done + left;
   const state = left > 0 ? 'todo' : done > 0 ? 'done' : 'nothing';
-  return { done, left, total, state, frac: total ? done / total : 1, n: total ? done : 1, of: total || 1 };
+  return { done, left, total, state, frac: left ? Math.min(.99, (done + started.size / 2) / total) : 1, n: total ? done : 1, of: total || 1 };
+}
+
+// How many cards will be waiting tomorrow in these decks if you stop now: the ones scheduled for tomorrow, and every studied card still
+// due today (half-learned ones, and reviews left undone or over the daily limit), but not what a catch-up plan has put off for later days.
+//   counts  deckCounts for the same decks
+export function dueTomorrow(data, deckIds, counts, now = Date.now()) {
+  const ids = withSubdecks(data, deckIds), from = dayEnd(now), to = dayEnd(now, 1);
+  const next = data.cards.filter(c => {
+    const st = ids.has(c.deckId) && data.statesById.get(c.id);
+    if (!st || st.state === NEW) return false;
+    const due = st.state === REVIEW ? Math.min(st.due, data.exam.caps.get(c.id) ?? Infinity) : st.due;      // (an exam can bring it forward, see splitCards)
+    return due > from && due <= to;
+  }).length;
+  return counts.scheduled - counts.heldByRescue + next;
 }
 
 // "The next card is due in 3h." (or '' when there's nothing scheduled), for cards that are all done today.
@@ -385,7 +412,7 @@ export async function loadStreak(history = null, ctx = null) {
   const now = Date.now();
   const streak = await lazyStreakBack((from, to) => readStudyDays(from, to, now), now, null, 60, { rest: restDaySet(settings), idle });
   // A day noted as quiet earlier today (cards were added since, or came due) no longer says "Nothing due today".
-  if (streak.idleToday && settings && ctx.split && ctx.statesById && todayRing(ctx, [], countFor(ctx, ctx.decks.map(d => d.id))).state !== 'nothing') streak.idleToday = false;
+  if (streak.idleToday && settings && ctx.split && ctx.statesById && todayRing(ctx, [], countFor(ctx, studyDeckIds(ctx))).state !== 'nothing') streak.idleToday = false;
   return streak;
 }
 
@@ -396,9 +423,10 @@ export async function loadStreak(history = null, ctx = null) {
 // would let in, hidden or not (suspending the new cards must not fake a quiet day). A day can still be quiet for a legitimate reason
 // the cards cannot tell apart: reviews postponed to later, or the new-card limit set to 0.
 export function idleDaysToMark(data, now = Date.now()) {
-  const all = data.allCards || data.cards || [];
+  const studied = new Set(studyDeckIds(data));
+  const all = (data.allCards || data.cards || []).filter(c => studied.has(c.deckId));
   if (!all.length) return [];
-  if (todayRing(data, [], countFor(data, data.decks.map(d => d.id)), now).state !== 'nothing') return [];
+  if (todayRing(data, [], countFor(data, [...studied]), now).state !== 'nothing') return [];
   const end = dayEnd(now), inLibrary = new Set(all.map(c => c.id));
   for (const st of data.statesById.values()) {
     if (st.state === NEW || !inLibrary.has(st.cardId)) continue;

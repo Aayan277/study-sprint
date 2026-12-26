@@ -9,8 +9,7 @@ import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
 import { foldText } from './match.js';
 import { dayStart } from './days.js';
 import {
-  elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState,
-  needsMark,
+  elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState, toMark
 } from './mock-exam-logic.js';
 import { rememberTest, keepMissed, checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
@@ -38,6 +37,9 @@ let T = null;     // the test on screen: { el, run, state, decks, cards, since, 
 // ---------- the screen ----------
 export async function renderTest(el, deckId) {
   stopTest();
+  // Answers still being saved are ticked off in the saved test: read it after that (but never keep the screen waiting for long).
+  await Promise.race([saving, new Promise(done => setTimeout(done, 2000))]);
+  if (!el.isConnected) return;
   const saved = loadSaved();
   if (!saved) { await noTest(el, deckId); return; }
   const [decks, cardList] = await Promise.all([db.getDecks(), db.getAllCached('cards', { shared: true })]);
@@ -47,7 +49,7 @@ export async function renderTest(el, deckId) {
   for (const q of saved.run.questions) if (Array.isArray(q.optIds)) for (const id of q.optIds) ids.add(id);
   const cards = new Map();
   for (const c of cardList) if (ids.has(c.id)) cards.set(c.id, c);
-  T = { el, owner: Math.random().toString(36).slice(2), frozen: false, run: saved.run, state: saved.state, decks, cards, asking: null, submitting: false, lastNav: '', said: new Set() };
+  T = { el, owner: Math.random().toString(36).slice(2), frozen: false, run: saved.run, state: saved.state, decks, cards, asking: null, submitting: false, lastNav: '', said: new Set(), entries: [], quietUntil: 0 };
   if (T.state.done) { await drawResults(); return; }
   if (T.state.marking) { T.submitting = true; await markNext(); return; }
   startTaking();
@@ -507,9 +509,11 @@ async function submit({ auto = false }) {
   state.finished = Date.now(); state.auto = auto;
   releaseBack('session');
   setFocusMode(false);
-  if (run.questions.some((q, i) => needsMark(q, state.answers[i]))) {
+  startSaving(run, state);
+  if (toMark(run.questions, state.answers).length) {
     state.marking = true;
     state.marks = run.questions.map(() => null);
+    if (auto) T.quietUntil = performance.now() + 1000;
     if (!checkpoint(run, state)) {
       toast('Storage is full. Keep this page open until marking is complete.');
     }
@@ -522,12 +526,12 @@ async function submit({ auto = false }) {
 // after marking, including when resuming a partly marked submission.
 async function markNext() {
   const { run, state, el } = T;
-  const pending = [];
-  run.questions.forEach((q, i) => {
-    if (needsMark(q, state.answers[i]) && ![0, 0.5, 1].includes(state.marks[i])) pending.push(i);
-  });
+  const pending = toMark(run.questions, state.answers).filter(i => ![0, 0.5, 1].includes(state.marks[i]));
   if (!pending.length) return finishSubmission();
-  const i = pending[0], x = run.questions[i];
+  if (pendingAnswers(run, state).length) {
+    recordAnswers(run, state).then(r => { if (T?.run === run) T.entries.push(...r.entries); }, err => console.error('Could not save answers', err));      // (the results try again)
+  }
+  const i = pending[0], x = run.questions[i], back = canUnmark(state);
   el.innerHTML = `<section class="t-mark">
     <h1 tabindex="-1" id="tMarkTitle">Mark your answers · ${pending.length} left</h1>
     <div class="t-item">
@@ -535,33 +539,42 @@ async function markNext() {
       <h2>Your answer</h2><div class="t-response-text">${esc(state.answers[i])}</div>
       <h2>Card answer</h2><div class="m">${mathHTML(x.answer)}</div>
       <div class="t-marks">${['Incorrect', 'Partial · ½', 'Correct'].map((label, j) =>
-        `<button type="button" class="btn ${j === 2 ? 'primary' : 'ghost'}" data-mark="${j / 2}">${label}${keyHint(` <kbd class="key-hint" aria-hidden="true">${j + 1}</kbd>`)}</button>`).join('')}</div>
+        `<button type="button" class="btn ghost" data-mark="${j / 2}"${keysAttr(j + 1)}>${label}${keyHint(` <kbd class="key-hint" aria-hidden="true">${j + 1}</kbd>`)}</button>`).join('')}</div>
+      ${back ? `<div class="t-step"><button type="button" class="btn ghost" id="tUnmark"${keysAttr('P')}>‹ Previous${keyHint(' <kbd class="key-hint" aria-hidden="true">P</kbd>')}</button></div>` : ''}
     </div></section>`;
   $('tMarkTitle').focus();
   scrollTo(0, 0);
-  // 1, 2 and 3 mark it, as in a review.
-  el.querySelector('.t-mark').addEventListener('keydown', e => {
-    const btn = !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && singleKeysOn() && el.querySelectorAll('[data-mark]')['123'.indexOf(e.key)];
-    if (btn) { e.preventDefault(); btn.click(); }
-  });
-  for (const btn of el.querySelectorAll('[data-mark]')) btn.addEventListener('click', () => {
-    if (T?.run !== run || !btn.isConnected) return;
+  const change = (btn, fn) => btn?.addEventListener('click', () => {
+    if (T?.run !== run || !btn.isConnected || performance.now() < T.quietUntil) return;
     if (!currentCopy(state) || !canMark(run.id, i)) {
       toast('Test changed in another tab. Reload to continue.');
       return;
     }
-    state.marks[i] = +btn.dataset.mark;
+    fn();
     if (!checkpoint(run, state)) toast('Keep this tab open until marking is complete.');
     markNext();
   });
+  for (const btn of el.querySelectorAll('[data-mark]')) change(btn, () => { state.marks[i] = +btn.dataset.mark; state.lastMark = i; });
+  change($('tUnmark'), () => { state.marks[state.lastMark] = null; state.lastMark = null; });
 }
+// The last mark can still be taken back: until the next one is given, nothing has been saved from it.
+const canUnmark = state => Number.isInteger(state.lastMark) && state.marks[state.lastMark] != null;
+
+// 1, 2 and 3 mark an answer, as in a review; P goes back to the last one. When the time ran out in the middle of typing, the rest
+// of that answer must not mark anything: marking starts after a second without a key.
+addEventListener('keydown', e => {
+  if (!T?.state.marking || !document.querySelector('.t-mark') || document.getElementById('sheet')?.open) return;
+  if (performance.now() < T.quietUntil) { T.quietUntil = performance.now() + 1000; e.preventDefault(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !singleKeysOn() || e.target.matches?.('input, textarea, select')) return;
+  const btn = /^p$/i.test(e.key) ? $('tUnmark') : /^[123]$/.test(e.key) ? T.el.querySelectorAll('[data-mark]')[e.key - 1] : null;
+  if (btn) { e.preventDefault(); btn.click(); }
+});
 
 async function finishSubmission() {
   const { run, state } = T;
   state.marking = false;
   state.done = true;
-  // Counted as reviews: which answers are saved yet (0/1 each), so a reload in the middle of saving carries on where it stopped.
-  state.rec = run.cfg.counts ? run.questions.map(() => 0) : null;
+  startSaving(run, state);
   state.hist = false;
   checkpoint(run, state);
   const history = await getHistory();
@@ -589,28 +602,42 @@ async function ensureHistory(run, state, score) {
   }
 }
 // Write the state back, but only while it is still the saved test (another one may have started since).
-function keepState(run, state) { if (savedRunId() === run.id) saveState(state); }
-const pendingAnswers = (run, state) => (state.rec ? run.questions.map((x, i) => i).filter(i => state.rec[i] === 0 && isAnswered(run.questions[i], state.answers[i])) : []);
+// (While it is being marked, another tab may have marked more: its copy stays.)
+function keepState(run, state) { if (savedRunId() === run.id && (!state.marking || currentCopy(state))) saveState(state); }
+// Counted as reviews: which answers are saved yet (0/1 each), so a reload in the middle of saving carries on where it stopped.
+function startSaving(run, state) { state.rec = run.cfg.counts ? (state.rec || run.questions.map(() => 0)) : null; }
+// The answers to save now. While they are being marked: not the ones without a mark, nor the last mark (it can still be taken back).
+// The rest does not wait for them, so leaving the marking half done loses no review the app or the student already decided.
+function pendingAnswers(run, state) {
+  if (!state.rec) return [];
+  const undecided = new Set(state.marking ? toMark(run.questions, state.answers).filter(i => state.marks[i] === null || i === state.lastMark) : []);
+  return run.questions.map((x, i) => i).filter(i => state.rec[i] === 0 && !undecided.has(i) && isAnswered(run.questions[i], state.answers[i]));
+}
 
 // "Count answers as reviews" on: each answered question goes through the same path as Play's counted answers (practice-save.js).
 // Each saved answer is marked in state.rec, so doing it again after a reload only does what is left. A row the log already has (the
 // answer was written just before the reload) is marked without writing it a second time. True or false answers are logged only:
 // a coin flip says too little about memory to move a schedule.
 // Returns { entries (what this run saved), failed (how many could not be saved) }.
-// One window at a time: another one can be saving the same test.
+// One window at a time (another one can be saving the same test), and one save at a time in this one.
+let saving = Promise.resolve();
 const recordAnswers = (run, state) => {
   const go = () => recordAnswersNow(run, state);
-  return navigator.locks ? navigator.locks.request('study-sprint-test-answers', go) : go();
+  const job = saving.then(() => (navigator.locks ? navigator.locks.request('study-sprint-test-answers', go) : go()));
+  saving = job.catch(() => {});
+  return job;
 };
 // The app closed while a submitted test's answers were being saved: save the rest. Called at start (app.js) and before another test takes its
 // place (mock-exam-sheet.js); the results screen does it for itself.
-export async function finishSavedTest() {
-  const saved = loadSaved();
-  if (!saved?.state.done || !saved.run.cfg.counts || T?.run.id === saved.run.id || !pendingAnswers(saved.run, saved.state).length) return;
+// replaced: a test { run, state } whose marking was given up for another test, so its last mark is final too.
+export async function finishSavedTest(replaced = null) {
+  const saved = replaced || loadSaved();
+  if (!saved || T?.run.id === saved.run.id) return;
+  if (replaced) saved.state.lastMark = null;
+  if (!pendingAnswers(saved.run, saved.state).length) return;
   await recordAnswers(saved.run, saved.state);
 }
 async function recordAnswersNow(run, state) {
-  const score = scoreRun(run.questions, state.answers, state.marks);
   const data = await loadAll();
   const env = { settings: data.settings, decks: data.decks, statesById: data.statesById, examCaps: data.exam.caps, playedToday: practicedToday(data.logs), newLeft: data.newLeft };
   const byId = new Map(data.allCards.map(c => [c.id, c]));
@@ -619,7 +646,9 @@ async function recordAnswersNow(run, state) {
   const written = new Set(logs.filter(l => l.source === 'test' && l.timestamp >= state.finished).map(l => l.cardId));
   const entries = [];
   let leeches = 0, failed = 0;
-  for (const i of pendingAnswers(run, state)) {
+  // (Both at the same moment: the student may be marking meanwhile.)
+  const score = scoreRun(run.questions, state.answers, state.marks), pending = pendingAnswers(run, state);
+  for (const i of pending) {
     const question = run.questions[i], res = score.per[i], card = byId.get(question.cardId);
     if (!card || written.has(question.cardId)) { state.rec[i] = 1; keepState(run, state); continue; }       // (a deleted card has nothing to save)
     const given = state.answers[i];
@@ -654,12 +683,13 @@ async function saveAnswers(run, state) {
   for (const b of actions) b.disabled = false;
   const e = slot();
   if (!e) return;
+  T.entries.push(...res.entries);          // with the ones saved while you were marking (some of them before a reload: then no summary, it would be short)
   if (res.failed) {
     e.innerHTML = `<p class="sched-note">Couldn’t save ${plural(res.failed, 'answer')} to the schedule. <button class="link" type="button" id="tRetry">Retry</button></p>`;
     $('tRetry').addEventListener('click', () => saveAnswers(run, state));
     return;
   }
-  e.innerHTML = `<p class="sched-note">Saved to your schedule.</p>${res.entries.length ? scheduleSummaryHTML(res.entries) : ''}`;
+  e.innerHTML = `<p class="sched-note">Saved to your schedule.</p>${T.entries.length === state.answers.filter((a, i) => isAnswered(run.questions[i], a)).length ? scheduleSummaryHTML(T.entries) : ''}`;
 }
 
 // ---------- results ----------
@@ -701,7 +731,7 @@ async function drawResults({ fresh = false, view = null } = {}) {
     <div class="res-head t-score">
       ${ring(score.pct / 100, 112, 10, `<b>${score.pct}%</b>`, 't-ring')}
       <div style="min-width:0">
-        <p class="res-score mono"><span class="res-n">${score.correct}</span><small> of ${score.total} ${state.marks ? 'points' : 'right'}</small></p>
+        <p class="res-score mono"><span class="res-n">${score.correct}</span><small> of ${score.total} ${score.per.some(p => p.partial) ? 'points' : 'right'}</small></p>
         ${timeLine ? `<p class="res-line">${esc(timeLine)}</p>` : ''}
         ${trend ? `<p class="res-line muted">${esc(trend)}</p>` : ''}
       </div>
@@ -869,11 +899,12 @@ async function drawResults({ fresh = false, view = null } = {}) {
   if (run.cfg.counts) { if (pendingAnswers(run, state).length) await saveAnswers(run, state); else $('tSched').innerHTML = '<p class="sched-note">Saved to your schedule.</p>'; }
 }
 
-// "Accept my answer from now on", as in Review and Play: only for an answer typed to the card's back. Not while the test's answers count
-// as reviews: they are already saved to the schedule as wrong.
+// "Accept my answer from now on", as in Review and Play: only for an answer typed to the card's back. It is offered for an answer you
+// marked Correct (so the next test does not ask again), and for one the app called wrong; that one not while the test's answers count as
+// reviews: it is already saved to the schedule as wrong.
 const canAcceptHere = (x, res) => {
   const card = T.cards.get(x.cardId);
-  return x.kind === 'typing' && res.answered && !res.ok && !T.run.cfg.counts && !!card && x.answer === plainText(card.back) && canAccept(card, res.given);
+  return x.kind === 'typing' && res.answered && (res.marked ? res.ok : !res.ok && !T.run.cfg.counts) && !!card && x.answer === plainText(card.back) && canAccept(card, res.given);
 };
 // The card keeps the answer, and it counts as right in this test: its score, and the result in the list of recent tests.
 async function acceptAnswer(i) {

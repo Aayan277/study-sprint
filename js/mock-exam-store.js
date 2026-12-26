@@ -5,7 +5,7 @@
 // Every storage call is wrapped: private windows and blocked storage must not break the test (it just can't be resumed).
 
 import * as db from './db.js';
-import { needsMark, recentMisses, parseRun, cleanPrefs, cleanHistory, cleanCfg, addResult } from './mock-exam-logic.js';
+import { toMark, recentMisses, parseRun, cleanPrefs, cleanHistory, cleanCfg, addResult } from './mock-exam-logic.js';
 
 const RUN = 'study-sprint-test-run', STATE = 'study-sprint-test-state';
 const MISSED = 'study-sprint-test-missed';      // (today.js reads it by name, so it need not load this file)
@@ -100,8 +100,7 @@ export function checkpoint(run, state) {
 
 export function progressLabel({ run, state }) {
   if (state.marking) {
-    const left = run.questions.filter((q, i) => needsMark(q, state.answers[i]) && state.marks[i] === null).length;
-    return `${left} left to mark`;
+    return `${toMark(run.questions, state.answers).filter(i => state.marks[i] === null).length} left to mark`;
   }
   const n = run.questions.length;
   return `question ${state.i + 1} of ${n} · ${state.answers.filter(a => a !== null).length} answered`;

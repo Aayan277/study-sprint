@@ -2,10 +2,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rescueState, rescueClearAt, clearDismissals, RESCUE_DISMISS, countFor, deckCounts, todayRing, typicalCardMs, DEFAULT_CARD_MS, scopeKey, minutesText, sessionMs } from '../js/study-data.js';
+import { rescueState, rescueClearAt, clearDismissals, RESCUE_DISMISS, countFor, deckCounts, todayRing, typicalCardMs, DEFAULT_CARD_MS, dueTomorrow, studyDeckIds, scopeKey, minutesText, sessionMs } from '../js/study-data.js';
 import { buildQueue, splitCards, newLimits, reviewLimits } from '../js/queue.js';
 import { chainMap } from '../js/deck-tree.js';
-import { dayStart } from '../js/days.js';
+import { dayStart, dayEnd } from '../js/days.js';
+import { SAMPLE_DECK } from '../js/sample.js';
 
 const DAY = 86400000;
 const now = Date.now();
@@ -347,6 +348,10 @@ test('ring: a card in its learning steps counts once (to go while it is due toda
   const logs = [{ cardId: 'L', source: 'review', timestamp: now, state: 0 }];
   const soon = ringOf(ringWorld({ logs, newCards: 0, learn: [['L', now + 1000]] }));     // back in a moment: still to do (10 minutes would be tomorrow's just before 4 am)
   assert.deepEqual([soon.done, soon.left, soon.total], [0, 3, 3]);
+  assert.equal(soon.frac, 0);
+  // got right once, still to come back: no card is finished, but the ring shows half of it
+  const half = ringOf(ringWorld({ logs: [...logs, { ...logs[0], correct: true }], newCards: 0, learn: [['L', now + 1000]] }));
+  assert.deepEqual([half.done, half.total, half.frac], [0, 3, .5 / 3]);
   const later = ringOf(ringWorld({ logs, newCards: 0, learn: [['L', now + 3 * DAY]] }));    // graduated far ahead: done
   assert.deepEqual([later.done, later.left, later.total], [1, 2, 3]);
   // answered twice (Again, then Good) is still one card
@@ -472,4 +477,57 @@ test('minutesText: 82 due + 20 new at 8 s a card, and hours', () => {
 test('new-card-heavy queue takes much longer than the same number of reviews', () => {
   assert.equal(minutesText(100, 8000, 0, 2), 'about 13 min');
   assert.equal(minutesText(100, 8000, 100, 2), 'about 40 min');
+});
+
+// ---------- Due tomorrow, on the finish screen ----------
+test('dueTomorrow: what is scheduled for tomorrow, and everything already studied that is still waiting today', () => {
+  const of = (d, exam = { caps: new Map() }) => { d.exam = exam; d.split = splitCards(d.cards, d.statesById, now, exam); return dueTomorrow(d, ['d'], countFor(d, ['d']), now); };
+  const end = dayEnd(now);
+  assert.equal(of(ringWorld()), 2);                                                   // two reviews left undone; new cards are not due
+  assert.equal(of(ringWorld({ learn: [['L', now + 1000], ['M', end + DAY / 2]] })), 4);      // a half-learned card, and one due tomorrow
+  assert.equal(of(ringWorld({ learn: [['M', end + 2 * DAY]] })), 2);                  // the day after tomorrow
+  // an exam brings the review of 5 days from now forward: to tomorrow, or to today (counted once)
+  for (const cap of [end + 1000, now - 1000]) assert.equal(of(ringWorld(), { caps: new Map([['r2', cap]]) }), 3);
+  // reviews over the daily limit wait for tomorrow too
+  const d = ringWorld();
+  d.reviewLeft = reviewLimits({ perDay: 1, decks: d.decks, logs: [], deckOf: d.deckOf, chains: d.chains });
+  assert.equal(of(d), 2);
+  // but not what a catch-up plan keeps for later days
+  const plan = ringWorld();
+  plan.rescue = { cutoff: now, allow: 1, k: 1, days: 5, remaining: 2, pauseNew: false, exempt: new Set() };
+  assert.equal(of(plan), 1);
+  assert.equal(dueTomorrow({ ...d, decks: [...d.decks, { id: 'e' }] }, ['e'], countFor(d, ['e']), now), 0);       // only these decks
+});
+
+// ---------- the sample deck next to your own cards ----------
+const sampleWorld = ({ own = [{}], answered = 0, deck = {}, card = {}, logs = [] } = {}) => {
+  const ds = [{ id: 'sample', name: 'Sample deck', created: 1, ...deck }, { id: 'mine', name: 'Mine', created: 2 }], st = new Map();
+  const all = SAMPLE_DECK.cards.map(([front, back], i) => ({ id: 'sample-' + i, deckId: 'sample', front, back, tags: [], created: i, ...(i === 5 ? card : {}) }));
+  for (let i = 0; i < answered; i++) st.set('sample-' + i, { cardId: 'sample-' + i, state: i % 2 ? 1 : 2, due: now + 1000 });
+  own.forEach((c, i) => all.push({ id: 'm' + i, deckId: 'mine', front: 'f', back: 'b', created: 50 + i, ...c }));
+  const dOf = new Map(all.map(c => [c.id, c.deckId])), ch = chainMap(ds), cs = all.filter(c => !c.suspended);
+  const d = { decks: ds, cards: cs, allCards: all, statesById: st, deckOf: dOf, logs, chains: ch, answered: new Map(), rescue: null, exam: { caps: new Map() }, settings: {},
+    newLeft: newLimits({ perDay: 20, decks: ds, logs, deckOf: dOf, chains: ch }), reviewLeft: reviewLimits({ perDay: null, decks: ds, logs, deckOf: dOf, chains: ch }) };
+  d.split = splitCards(cs, st, now); d.splitAt = Date.now();
+  return d;
+};
+test('the sample deck leaves "all decks" once there are own cards, and stays in for anyone who has studied it', () => {
+  const inAll = opts => studyDeckIds(sampleWorld(opts)).includes('sample');
+  assert.equal(inAll(), false);
+  assert.equal(inAll({ answered: 3 }), false);                                  // only the welcome screen's three cards were tried
+  assert.equal(inAll({ answered: 4 }), true);
+  assert.equal(inAll({ own: [] }), true);                                       // nothing else to study
+  assert.equal(inAll({ own: [{ suspended: true }] }), true);
+  assert.equal(inAll({ own: [{ buriedUntil: now + DAY }] }), false);            // back tomorrow
+  assert.equal(inAll({ deck: { name: 'Intro to Psychology (sample)' } }), false);      // its older name
+  for (const deck of [{ name: 'Psychology' }, { examDate: '2030-01-01' }, { parentId: 'mine' }]) assert.equal(inAll({ deck }), true, JSON.stringify(deck));
+  for (const card of [{ back: 'My own words' }, { tags: ['week1'] }, { id: 'added' }]) assert.equal(inAll({ card }), true, JSON.stringify(card));
+});
+
+test('ring: trying the sample cards is not part of today once the sample deck has left', () => {
+  const logs = [0, 1].map(i => ({ cardId: 'sample-' + i, source: 'review', timestamp: now, state: 0, correct: true }));
+  const ring = d => todayRing(d, [], countFor(d, studyDeckIds(d)), now);
+  const r = ring(sampleWorld({ answered: 2, logs }));
+  assert.deepEqual([r.done, r.left, r.frac], [0, 1, 0]);
+  assert.ok(ring(sampleWorld({ answered: 2, logs, own: [] })).frac > 0);          // on its own it is today's work
 });

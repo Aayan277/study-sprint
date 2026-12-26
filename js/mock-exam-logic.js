@@ -239,21 +239,24 @@ export function givenText(q, a) {
 // The correct answer, as text. A true or false question says what was shown too.
 export const correctText = q => (q.kind === 'tf' ? (q.truth ? 'True' : 'False') : q.answer);
 
-// Typed answers the matcher recognises are right. Anything else is marked by the student: "fear and emotions" is "emotional memory, fear".
-export const needsMark = (q, a) => isAnswered(q, a) && (q.kind === 'self' || (isWritten(q) && !gradeAnswer(q, a)));
-
-// The score. per[i] = { ok, answered, given }.
+// The score. per[i] = { ok, answered, given, … }.
+//   byHand  only the student can say if it is right: a self-marked answer, or a typed one the app does not recognise ("fear and
+//           emotions" for "emotional memory, fear"). marks[i] (0, ½ or 1) decides; without a mark it counts as wrong.
+//           Not an answer the app knows is wrong, because it is exactly another card's answer.
+//   marked  it has that mark
 export function scoreRun(questions, answers, marks = []) {
   let lookup;
   const per = questions.map((q, i) => {
     const a = answers[i], answered = isAnswered(q, a), given = givenText(q, a);
-    if (answered && (q.kind === 'self' || (marks[i] != null && needsMark(q, a)))) return { answered, given, ok: marks[i] === 1, partial: marks[i] === 0.5 };
+    const byHand = () => ({ answered, given, byHand: true, marked: marks[i] != null, ok: marks[i] === 1, partial: marks[i] === 0.5 });
+    if (answered && q.kind === 'self') return byHand();
     if (!answered || !isWritten(q)) return { ok: gradeAnswer(q, a), answered, given };
     const result = writtenVerdict(q, a);
     if (result.exact) return { ok: true, answered, given };
     lookup ||= writtenMatches(questions);
     const other = lookup(given);
     const conflict = other !== undefined && other !== i;
+    if (!result.correct && !conflict && !result.mixup) return byHand();
     const typo = result.correct && !conflict;
     return { ok: typo, answered, given, typo, target: result.target,
       ...(conflict && result.correct ? { mixup: true } : {}),
@@ -262,6 +265,9 @@ export function scoreRun(questions, answers, marks = []) {
   const total = questions.length, full = per.filter(p => p.ok).length, correct = full + per.filter(p => p.partial).length / 2, answered = per.filter(p => p.answered).length;
   return { total, correct, wrong: total - full, answered, unanswered: total - answered, pct: total ? Math.round(100 * correct / total) : 0, per };
 }
+
+// The questions the student has to mark, in test order.
+export const toMark = (questions, answers) => scoreRun(questions, answers).per.flatMap((r, i) => (r.byHand ? [i] : []));
 
 // Score by group: keysOf(q) gives the groups a question counts in. Weakest first (lowest percentage, then the most questions).
 function groupScores(questions, per, keysOf) {
@@ -307,7 +313,7 @@ export function retryQuestions(questions, indices, rnd = Math.random, per = [], 
     else if (per[i]) q.previousMiss = missWeight(q, per[i]);
     // Keep a known mix-up wrong even if the competing prompt is left out
     // of this retry. This belongs to the test only, never the deck.
-    if (isWritten(q) && per[i]?.mixup) {
+    if (isWritten(q) && (per[i]?.mixup || per[i]?.other !== undefined)) {
       const prior = Array.isArray(q.mixups) ? q.mixups : [];
       return { ...q, mixups: [...new Set([...prior, per[i].given])] };
     }

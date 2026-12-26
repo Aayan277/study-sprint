@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTest, gradeAnswer, scoreRun, newRun, newState, parseRun } from '../js/mock-exam-logic.js';
+import { buildTest, gradeAnswer, scoreRun, toMark, retryQuestions, newRun, newState, parseRun } from '../js/mock-exam-logic.js';
 import { plainText } from '../js/format.js';
 import { writtenVerdict } from '../js/mock-exam-written.js';
 
@@ -94,4 +94,28 @@ test('charges and a minus written as a dash can be typed with an ordinary hyphen
   const ok = (answer, typed) => writtenVerdict({ kind: 'typing', answer }, typed).correct;
   assert.ok(ok('Cl⁻', 'Cl-') && ok('Cl⁻', 'Cl') && ok('Na⁺', 'Na+') && ok('–70 mV', '-70 mV') && ok('-70 mV', '–70 mV'));
   assert.ok(!ok('–70 mV', '70 mV') && !ok('10⁻³', '10^3'));
+});
+
+test('the student marks typed answers the app does not recognise, but not a mix-up with another card', () => {
+  const qs = [typed('emotional memory, fear'), typed('lactose'), typed('lactase'), typed('mitochondria'), typed('Paris'), typed('150 mg')];
+  const answers = ['fear and emotions', 'lactase', 'glucose', 'mitochondra', ' ', '150 kg'];
+  assert.deepEqual(toMark(qs, answers), [0, 2, 5]);                      // not lactase for lactose, the near miss or the blank
+  const before = scoreRun(qs, answers);
+  assert.equal(before.correct, 1);                                       // without a mark they count as wrong
+  assert.equal(before.per[1].other, 2);
+  const score = scoreRun(qs, answers, [1, null, 0.5, null, null, 0]);
+  assert.equal(score.correct, 2.5);
+  assert.deepEqual([score.per[0].ok, score.per[0].marked, score.per[2].partial, score.per[5].ok], [true, true, true, false]);
+  assert.equal(score.per[3].typo, true);
+  assert.equal(score.per[1].other, 2);                                   // still offers Compare cards
+  // a mark cannot overrule what the app knows
+  assert.equal(scoreRun(qs, answers, [null, 1, null, 0, 1, null]).correct, 1);
+});
+
+test('a mix-up from the last test stays wrong in a retry, and is not up for marking', () => {
+  const qs = [typed('lactose'), typed('lactase')], first = scoreRun(qs, ['lactase', 'lactase']);
+  const retry = retryQuestions(qs, [0], undefined, first.per);
+  assert.deepEqual(toMark(retry, ['LACTASE']), []);
+  assert.equal(scoreRun(retry, ['LACTASE'], [1]).per[0].ok, false);
+  assert.deepEqual(toMark(retry, ['milk sugar']), [0]);
 });

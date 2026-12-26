@@ -26,8 +26,8 @@ import { hasMasks, occlusionHTML, occLabel } from './occlusion.js';
 import { $, esc, plural, toast, icon, setFocusMode, onControl } from './ui.js';
 import { singleKeysOn } from './shortcuts.js';
 import { go as navGo, replace as navReplace } from './nav.js';
+import { GUIDE_CARDS } from './sample.js';
 
-const GUIDE_CARDS = 3;
 // Handed to the Import screen: after it saves cards into this deck, it offers the guided review (see import-screen.js).
 export const FIRST_REVIEW_KEY = 'study-sprint-first-review';
 

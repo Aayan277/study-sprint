@@ -122,14 +122,14 @@ export function countUp(el, ms = 650, delay = 0, from = 0) {
 // ---------- C2. Today: the today ring ----------
 // Fills from the value last shown today to the value now (not from empty on every visit), counts the number along,
 // and when today is done turns green with a halo and a check that pops.
-export const goalRing = safe('goalRing', (view, answered, goal) => {
+//   shown  the number in the ring      frac  how full it is, 0 to 1
+export const goalRing = safe('goalRing', (view, shown, frac) => {
   const ring = view.querySelector('.today-hero .ring, .mt-progress .ring');
   if (!ring) return;
   const fg = ring.querySelector('.ring-fg');
-  const frac = goal ? Math.min(1, answered / goal) : 0;
   const saved = store.get('ring', null);
   const prev = saved && saved.day === dayKey() ? saved : null;
-  store.set('ring', { day: dayKey(), frac, n: answered });
+  store.set('ring', { day: dayKey(), frac, n: shown });
   const from = prev ? prev.frac : 0;
   const full = frac >= 0.999;
   const justDone = full && from < 0.999;

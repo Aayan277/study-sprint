@@ -386,7 +386,7 @@ async function tidyMedia(now = Date.now()) {
 function finishTestWhenIdle() {
   let state = null;
   try { state = JSON.parse(localStorage.getItem('study-sprint-test-state')); } catch { /* no storage: nothing kept */ }
-  if (state?.done && state.rec?.includes(0)) whenBrowserIdle(() => import('./mock-exam.js').then(m => m.finishSavedTest()).catch(err => console.error(err)));
+  if (state?.rec?.includes(0)) whenBrowserIdle(() => import('./mock-exam.js').then(m => m.finishSavedTest()).catch(err => console.error(err)));
 }
 function tidyMediaWhenIdle() {
   const run = () => { tidyMedia().catch(() => {}); import('./trash-db.js').then(t => t.purgeDaily()).catch(() => {}); };      // (and Recently deleted drops what is over 30 days old)

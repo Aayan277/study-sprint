@@ -125,7 +125,8 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   const cfg = cleanCfg({ ...cfgIn, counts: playCountsAsReviews(data.settings) });
   prepared ||= await preparePool(loaded, deckId, active, cfg);
   if (!prepared || !active()) return false;
-  await (await import('./mock-exam.js')).finishSavedTest();          // (this test takes the place of the last one)
+  const { finishSavedTest } = await import('./mock-exam.js');
+  if (!replacing) await finishSavedTest();          // (this test takes the place of the last one)
   // The user may have turned on generated options after the sheet opened.
   if (!prepared.dirs && usesOptions(cfg)) {
     prepared = await runSteps(prepareSteps(prepared.cards, prepared.groups), active);
@@ -154,7 +155,9 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
     toast('The saved test changed. Reopen Practice test to continue.');
     return false;
   }
+  const marked = replacing?.marking ? store.loadSaved() : null;
   saveRun(run, newState(run, started));
+  if (marked) finishSavedTest(marked).catch(err => console.error('Could not save answers', err));      // the marks already given still count
   if (!store.persistent) toast('This browser blocks storage, so a reload would end this test.', { ms: 5000 });
   if (!stay) navGo(`#/test/${encodeURIComponent(deckId)}`);
   return true;
