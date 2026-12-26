@@ -58,14 +58,14 @@ Supabase's built-in email only reaches your own team and is very limited, so you
 
 ## 4. URL configuration
 
-- [ ] **Authentication → URL Configuration**: **Site URL** is `https://aayan277.github.io/study-sprint/`.
-- [ ] **Redirect URLs** contains exactly `https://aayan277.github.io/study-sprint/`. No `localhost`, no `*` wildcards. Remove anything else. Save.
+- [ ] **Authentication → URL Configuration**: **Site URL** is `https://studysprint.ca/`.
+- [ ] **Redirect URLs** contains exactly `https://studysprint.ca/`. No `localhost`, no `*` wildcards. Remove anything else. Save.
 
 ## 5. Turnstile (the bot check): do these in this order
 
 > **The order matters.** If Captcha is switched on in Supabase **before** the site key is published in the app, nobody can sign in or sign up. If that happens, switch Captcha off again in Supabase (step 5.5) and carry on from 5.2.
 
-1. - [ ] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `aayan277.github.io`. Mode: **Managed**. Create.
+1. - [ ] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `studysprint.ca`. Mode: **Managed**. Create.
 2. - [ ] Cloudflare shows two keys. Give the developer the **SITE key** (it is public by design; it goes in `js/sync-config.js` as `CAPTCHA.siteKey`). Keep the **SECRET key** private: it goes only into Supabase in 5.5.
 3. - [ ] Wait until the developer says the new version is **published** (the live site shows the version in **Settings → About**).
 4. - [ ] On the live site, do a **hard refresh** (on a computer: Ctrl+Shift+R, or Cmd+Shift+R on a Mac; on a phone, close the app completely and open it again). Then go to **Settings → Sync** and check the "are you a person?" box **appears**, and that signing in with an existing account **completes**. If the box never appears, or says "The bot check didn't load": **do not turn on Captcha in Supabase**, and tell the developer to set `siteKey` back to `''`.

@@ -4,7 +4,7 @@ Flashcards that come back right before you forget. Spaced repetition, timed prac
 
 <p align="center"><img src="docs/screenshots/desktop.png" width="100%" alt="Study Sprint on a computer: the Today screen with the study queue, progress, your decks and the review forecast"></p>
 
-<p align="center"><a href="https://aayan277.github.io/study-sprint/"><b>Open the app</b></a></p>
+<p align="center"><a href="https://studysprint.ca/"><b>Open the app</b></a></p>
 
 <p align="center">
   <img src="docs/screenshots/desktop-review.png" width="49%" alt="Review: a card with its question and answer, and the Again, Hard, Good and Easy buttons with the next interval on each">
@@ -39,7 +39,7 @@ Your decks and progress are stored in your browser, on your device. Nothing leav
 
 The home-screen app and a browser tab can keep separate storage, particularly on iPhone, so choose one to use. Export a backup now and then under Settings → Your data; to move to a new device, import it there.
 
-Read the full [Privacy](https://aayan277.github.io/study-sprint/privacy.html) and [Terms](https://aayan277.github.io/study-sprint/terms.html) pages.
+Read the full [Privacy](https://studysprint.ca/privacy.html) and [Terms](https://studysprint.ca/terms.html) pages.
 
 ## More
 

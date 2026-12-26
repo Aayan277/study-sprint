@@ -34,3 +34,11 @@ test('legal links point to both pages', () => {
   assert.match(html, /href="terms\.html"/);
   assert.match(html, /href="privacy\.html"/);
 });
+
+test('the shipped contact email and bot-check key are real, and the two pages show the same email', async () => {
+  const { SITE, CAPTCHA } = await import('../js/sync-config.js');
+  const { readFileSync } = await import('node:fs');
+  assert.match(contactHTML(), /^<a href="mailto:/);
+  for (const f of ['privacy.html', 'terms.html']) assert.ok(readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes(`<a href="mailto:${SITE.contactEmail}">`), f);
+  assert.match(CAPTCHA.siteKey, /^0x4[A-Za-z0-9_-]{15,}$/);        // Cloudflare's always-pass test keys start with 1x
+});

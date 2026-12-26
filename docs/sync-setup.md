@@ -249,8 +249,8 @@ then **API Keys → Create API Key** ("Sending access") and copy the `re_…` ke
 The confirmation link and the "Forgot password?" link in the emails must open Study Sprint:
 
 1. Open **Authentication → URL Configuration**.
-2. Set **Site URL** to `https://aayan277.github.io/study-sprint/` and click **Save**.
-3. Under **Redirect URLs**, click **Add URL**, add `https://aayan277.github.io/study-sprint/` and save.
+2. Set **Site URL** to `https://studysprint.ca/` and click **Save**.
+3. Under **Redirect URLs**, click **Add URL**, add `https://studysprint.ca/` and save.
 
 (If you ever try the app from your own computer too, add `http://localhost:8123/` as another Redirect URL.)
 
@@ -266,7 +266,7 @@ will stop working until the app is updated.
 1. Go to [dash.cloudflare.com](https://dash.cloudflare.com) and sign up (free). In the left menu open **Turnstile**
    (under *Application security* on some accounts), then click **Add widget**.
 2. **Widget name:** `Study Sprint`. Under **Hostname Management** click **Add hostnames** and add
-   `aayan277.github.io` (just the host name, no `https://` and no path). **Widget Mode:** *Managed*.
+   `studysprint.ca` (just the host name, no `https://` and no path). **Widget Mode:** *Managed*.
    Click **Create**.
 3. Copy the **Site Key** and the **Secret Key**.
 4. In the app's code, open `js/sync-config.js` and fill in the site key:
