@@ -11,7 +11,6 @@ import { personalW20 } from './sched-settings.js';
 import { lazyStreakBack, daysAgoStart, restDaySet, idleDaySet, dayKey } from './stats-calc.js';
 import { mergeIdleDays } from './sync-merge.js';
 import { go as navGo } from './nav.js';
-import { sampleUntouched } from './sample.js';
 
 // How far back Today looks for the time estimate (and, if the last two weeks say too little, the catch-up banner).
 const HISTORY_DAYS = 60;
@@ -105,13 +104,6 @@ export async function loadAll({ history = false, fullHistory = false } = {}) {
 // keeps holding back the decks that were not lifted (reviewLimits drops a lifted deck's parents from its own chain only).
 export async function liftReviewLimit(data, deckIds) {
   await db.setSetting('extraReviews', addLiftedReviews(data.settings.extraReviews, withSubdecks(data, deckIds)));
-}
-
-// The decks that "all decks" study covers: every deck, but not the untouched sample deck once another deck has a card.
-export function studyDeckIds(data) {
-  const cards = data.allCards || data.cards || [];
-  const skip = cards.some(c => c.deckId !== 'sample') && sampleUntouched(data.decks, cards);
-  return data.decks.map(d => d.id).filter(id => !(skip && id === 'sample'));
 }
 
 // A set of decks and everything inside them.
@@ -394,7 +386,7 @@ export async function loadStreak(history = null, ctx = null) {
   const now = Date.now();
   const streak = await lazyStreakBack((from, to) => readStudyDays(from, to, now), now, null, 60, { rest: restDaySet(settings), idle });
   // A day noted as quiet earlier today (cards were added since, or came due) no longer says "Nothing due today".
-  if (streak.idleToday && settings && ctx.split && ctx.statesById && todayRing(ctx, [], countFor(ctx, studyDeckIds(ctx))).state !== 'nothing') streak.idleToday = false;
+  if (streak.idleToday && settings && ctx.split && ctx.statesById && todayRing(ctx, [], countFor(ctx, ctx.decks.map(d => d.id))).state !== 'nothing') streak.idleToday = false;
   return streak;
 }
 
@@ -405,10 +397,9 @@ export async function loadStreak(history = null, ctx = null) {
 // would let in, hidden or not (suspending the new cards must not fake a quiet day). A day can still be quiet for a legitimate reason
 // the cards cannot tell apart: reviews postponed to later, or the new-card limit set to 0.
 export function idleDaysToMark(data, now = Date.now()) {
-  const studied = new Set(studyDeckIds(data));
-  const all = (data.allCards || data.cards || []).filter(c => studied.has(c.deckId));
+  const all = data.allCards || data.cards || [];
   if (!all.length) return [];
-  if (todayRing(data, [], countFor(data, [...studied]), now).state !== 'nothing') return [];
+  if (todayRing(data, [], countFor(data, data.decks.map(d => d.id)), now).state !== 'nothing') return [];
   const end = dayEnd(now), inLibrary = new Set(all.map(c => c.id));
   for (const st of data.statesById.values()) {
     if (st.state === NEW || !inLibrary.has(st.cardId)) continue;

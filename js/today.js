@@ -9,7 +9,7 @@
 import * as db from './db.js';
 import { deckSchedulerOptions } from './sched-settings.js';
 import { dayStart } from './days.js';
-import { loadAll, countFor, studyDeckIds, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday, withSubdecks, liftReviewLimit } from './study-data.js';
+import { loadAll, countFor, nextDueText, typicalCardMs, sameDayStep, loadStreak, todayRing, minutesText, launchStudy, scopeKey, customQueue, live, rescueState, rescueClearAt, RESCUE_DISMISS, dismissRescueToday, withSubdecks, liftReviewLimit } from './study-data.js';
 import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
 import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
@@ -105,7 +105,6 @@ export async function renderToday(el) {
     return total / fresh.length;
   };
   const allIds = data.decks.map(d => d.id);
-  const studyIds = studyDeckIds(data);                               // what "All decks" studies
   let chosen = data.settings.reviewDecks.filter(id => allIds.includes(id));
   let typing = data.settings.reviewTyping;
   const top = data.decks.filter(d => !data.depth.get(d.id));       // courses: decks not inside another deck
@@ -126,7 +125,7 @@ export async function renderToday(el) {
 
   // ----- the screen -----
   const draw = () => {
-    const ids = chosen.length ? chosen : studyIds;
+    const ids = chosen.length ? chosen : allIds;
     const c = countFor(data, ids);
     // Reviews held back by a daily review limit (only worked out when some limit exists): "N reviews left over your limit" + Review N more.
     const over = data.reviewLeft.byDeck.size ? c.heldByLimit : 0;
@@ -155,7 +154,7 @@ export async function renderToday(el) {
       <div class="exam-add"><button type="button" class="exam-chip" id="addExamBtn" aria-haspopup="dialog">${icon('calendar')} Add exam date</button></div>` : '';
     // ----- Modern: the queue leads, the decks table under it; progress, forecast and exams in the side column -----
     const modernBody = () => {
-      const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top.filter(d => studyIds.includes(d.id))).filter(d => countFor(data, [d.id]).total);
+      const pickedDecks = (chosen.length ? data.decks.filter(d => chosen.includes(d.id)) : top).filter(d => countFor(data, [d.id]).total);
       const optsBtn = `<button class="btn ghost big mt-opts" type="button" id="studyOptsBtn" aria-haspopup="dialog">${icon('sliders')} Study options</button>`;
       // Filtered: the hero says which decks it counts (Modern only; the queue and the counts are unchanged)
       const scoped = chosen.length > 0;
@@ -512,7 +511,7 @@ export async function renderToday(el) {
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
     $('missedBtn')?.addEventListener('click', () => launch({ deckIds: [missedTest.deckId], kind: 'ids', cardIds: missedIds, label: 'Drill missed' }));
     // "Review N more": lift the review limit of the decks being studied for the rest of today.
-    $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : studyIds); renderToday(el); });
+    $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : allIds); renderToday(el); });
     $('optBtn')?.addEventListener('click', () => openOptions());
     $('studyOptsBtn')?.addEventListener('click', () => openOptions());
     // The streak opens "Your streak": the freeze, the last 7 days and planned days off (loaded when first needed).
@@ -538,7 +537,7 @@ export async function renderToday(el) {
     if (!planner) { toast('Could not open study sprints. Check your connection and try again.'); return; }
     const { SPRINT_MINUTES, startSprint, sprintEstimate } = planner;
     const now = Date.now();
-    const { cards } = countFor(data, chosen.length ? chosen : studyIds);
+    const { cards } = countFor(data, chosen.length ? chosen : allIds);
     const built = buildQueue(cards, data.statesById, data.newLeft, now, data.reviewLeft,
       data.exam, data.answered, data.rescue, cleanLearnOrder(data.settings.learnOrder));
     const session = startSprint({ ...built, data, minutes: 20, now });
@@ -607,7 +606,7 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       openOptions(`[data-typing="${b.dataset.typing}"]`);
     }));
-    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : studyIds).total;
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
     $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
@@ -617,7 +616,7 @@ export async function renderToday(el) {
   // Answer mode is a two-way segmented control, and Custom study is a navigation row. It saves exactly what the chips did.
   const openModernOptions = first => {
     const dcOf = d => countFor(data, [d.id]);
-    const all = countFor(data, studyIds);
+    const all = countFor(data, allIds);
     const items = [{ id: '', name: 'All decks', due: all.due, fresh: all.fresh }, ...data.decks.map(d => { const k = dcOf(d); return { id: d.id, name: d.name, path: deckPath(data.decks, d.id), color: d.color, depth: data.depth.get(d.id), course: d.course || '', due: k.due, fresh: k.fresh }; })];
     openSheet(`
       <h2 id="sheetTitle">Study options</h2>
@@ -676,7 +675,7 @@ export async function renderToday(el) {
       const it = shown[i]; if (!it) return;
       chosen = !it.id ? [] : chosen.includes(it.id) ? chosen.filter(x => x !== it.id) : [...chosen, it.id];
       pick(); act = i;
-      $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : studyIds).total;
+      $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
       list.querySelectorAll('[role=option]').forEach((li, k) => li.setAttribute('aria-selected', isOn(shown[k])));
       drawTrigger();
     };
@@ -709,7 +708,7 @@ export async function renderToday(el) {
       db.setSetting('reviewTyping', typing);
       sheet.querySelectorAll('[data-typing]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     }));
-    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : studyIds).total;
+    $('sprintBtn').hidden = !countFor(data, chosen.length ? chosen : allIds).total;
     $('sprintBtn').addEventListener('click', openSprint);
     $('customBtn').addEventListener('click', () => openCustomStudy());
     $('optDone').addEventListener('click', closeSheet);
@@ -719,7 +718,7 @@ export async function renderToday(el) {
 
   // ----- Custom study: extra study beyond today's cards (like Anki's Custom study) -----
   function openCustomStudy() {
-    const cards = countFor(data, chosen.length ? chosen : studyIds).cards;
+    const cards = countFor(data, chosen.length ? chosen : allIds).cards;
     const forgot = customQueue('forgot', data, cards);
     const prep = customQueue('prep', data, cards);
     const isNew = c => { const st = data.statesById.get(c.id); return !st || st.state === NEW; };
@@ -787,7 +786,7 @@ export async function renderToday(el) {
       setExtra($('csNew').value);
       // Each deck being studied (and the decks inside it) gets `extra` more today, on top of any added earlier today. A parent that
       // has a new-card limit of its own also gets it, or it would still cap the subdecks.
-      const picked = chosen.length ? chosen : studyIds, ids = withSubdecks(data, picked);
+      const picked = chosen.length ? chosen : allIds, ids = withSubdecks(data, picked);
       for (const id of picked) for (const a of ancestors(data.decks, id)) if (Number.isFinite(a.newPerDay)) ids.add(a.id);
       await db.setSetting('extraNew', addExtraNew(data.settings.extraNew, [...ids], extra));
       closeSheet();

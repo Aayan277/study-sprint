@@ -39,16 +39,3 @@ export async function addSampleDeck() {
   await db.setSetting('seeded', true);
   return true;
 }
-
-// Is the sample deck still just the sample? Not once it has been renamed, given an exam date, moved into another deck or given
-// a subdeck, or a card in it was added or edited: then it is the person's own deck.
-export function sampleUntouched(decks, cards) {
-  const deck = decks.find(d => d.id === 'sample');
-  if (!deck || deck.name !== SAMPLE_DECK.name || deck.examDate || deck.parentId || decks.some(d => d.parentId === 'sample')) return false;
-  const original = new Map(SAMPLE_DECK.cards.map(([front, back], i) => [`sample-${i}`, { front, back }]));
-  return cards.every(c => {
-    if (c.deckId !== 'sample') return true;
-    const o = original.get(c.id);
-    return !!o && c.front === o.front && c.back === o.back && !c.tags?.length;
-  });
-}
