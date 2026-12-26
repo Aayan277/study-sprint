@@ -6,7 +6,6 @@
 import * as db from './db.js';
 import { SPRINT_MINUTES, startSprint, ratedSprint, nextSprintCard } from './sprint.js';
 import { dayStart, dayEnd } from './days.js';
-import { carriesOver } from './stats-calc.js';
 import { buildQueue, shuffleQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { RATINGS, Rating, previewIntervals, rate, examGain, prepare7, recallNow, useOwnPlan } from './srs.js';
@@ -1128,11 +1127,11 @@ async function finish(el) {
   // Reviews a daily review limit left for tomorrow (only worked out when some limit exists): "Review N more" lifts the limit for today.
   const over = data.reviewLeft.byDeck.size ? rest.heldByLimit : 0;
   const goOn = R.sprintStop === 'waiting' ? null : rest.total ? { word: 'Keep going', total: rest.total, ids: chosen } : elsewhere?.total ? { word: 'Continue', total: elsewhere.total, ids: elseIds } : null;
-  // Match Today's forecast: reviews left today belong to today's bucket, but half-learned cards will be waiting tomorrow.
+  // Match the forecast: overdue and remaining cards belong to today's bucket.
   const now = Date.now(), todayEnd = dayEnd(now), tomorrowEnd = dayEnd(now, 1);
   const dueTomorrow = data.cards.filter(c => {
     const st = data.statesById.get(c.id);
-    return inScope.has(c.deckId) && st && st.state !== NEW && (carriesOver(st, now) || (st.due > todayEnd && st.due <= tomorrowEnd));
+    return inScope.has(c.deckId) && st && st.state !== NEW && st.due > todayEnd && st.due <= tomorrowEnd;
   }).length;
   const streak = await loadStreak(null, { settings: R.settings });
   // You may have switched to another screen while that loaded: don't draw over it.

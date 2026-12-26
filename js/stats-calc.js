@@ -5,7 +5,7 @@ import { chainMap } from './deck-tree.js';
 import { isHidden } from './card-checks.js';
 import { dayStart, dayEnd, ROLLOVER_HOUR } from './days.js';
 
-const NEW = 0, LEARNING = 1, REVIEW = 2, RELEARNING = 3;
+const NEW = 0, REVIEW = 2;
 
 // A short name for a study day, e.g. "2026-10-07". Uses the study day's start, so 2am belongs to the day before.
 // Names are worked out once per day: the day's number (counting days of wall-clock time, shifted by the 4am
@@ -461,9 +461,6 @@ export function dueForecast(states, now = Date.now(), days = 7) {
   }
   return out;
 }
-
-// Still in its learning steps with a step due today: left alone tonight, it is waiting tomorrow too.
-export const carriesOver = (s, now = Date.now()) => !!s && (s.state === LEARNING || s.state === RELEARNING) && s.due <= dayEnd(now);
 
 // ---------- hardest cards ----------
 // Cards you forget most: most lapses first, then most "Again"s / wrong answers in the last `days` days (30 unless Modern's switch says otherwise).

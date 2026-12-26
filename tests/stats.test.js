@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { carriesOver, availableForecast, learningStats, deckComparison, rankedDecks, dayKey, daysAgoStart, dayStreak, retention, isDueReview, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, studyCalendar, buttonCounts, hourly, difficultyBands, answerDays, streakFromDays, calendarFromDays, lazyStreak, streakRuns, streakText, weekOf, restDaySet } from '../js/stats-calc.js';
+import { availableForecast, learningStats, deckComparison, rankedDecks, dayKey, daysAgoStart, dayStreak, retention, isDueReview, reviewsPerDay, dueForecast, hardestCards, recallPatterns, niceMax, studyCalendar, buttonCounts, hourly, difficultyBands, answerDays, streakFromDays, calendarFromDays, lazyStreak, streakRuns, streakText, weekOf, restDaySet } from '../js/stats-calc.js';
 
 const NOW = new Date(2026, 9, 7, 15, 0).getTime();   // 7 Oct 2026, 3pm
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -88,7 +88,6 @@ test('due forecast for the next 7 days', () => {
   ];
   assert.deepEqual(dueForecast(states, NOW).map(d => d.count), [3, 1, 0, 0, 0, 0, 1]);
   assert.equal(dayKey(dueForecast(states, NOW)[1].time), '2026-10-08');
-  assert.deepEqual(states.map(s => carriesOver(s, NOW)), [false, false, true, false, false, false, false]);   // only the learning card
 });
 
 test('hardest cards: most lapses, then most misses', () => {

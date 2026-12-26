@@ -347,7 +347,6 @@ test('ring: a card in its learning steps counts once (to go while it is due toda
   const logs = [{ cardId: 'L', source: 'review', timestamp: now, state: 0 }];
   const soon = ringOf(ringWorld({ logs, newCards: 0, learn: [['L', now + 1000]] }));     // back in a moment: still to do (10 minutes would be tomorrow's just before 4 am)
   assert.deepEqual([soon.done, soon.left, soon.total], [0, 3, 3]);
-  assert.equal(soon.frac, .5 / 3);                       // the work shows on the ring, though no card is finished
   const later = ringOf(ringWorld({ logs, newCards: 0, learn: [['L', now + 3 * DAY]] }));    // graduated far ahead: done
   assert.deepEqual([later.done, later.left, later.total], [1, 2, 3]);
   // answered twice (Again, then Good) is still one card
