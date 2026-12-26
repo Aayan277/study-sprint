@@ -28,7 +28,7 @@ import { mountScratch } from './scratchpad.js';
 import { deckSchedulerOptions, personalW20, usesFsrs7 } from './sched-settings.js';
 import { loadByDay } from './balance.js';
 import { examOptions, examSchedule, examIsClose } from './exam.js';
-import { loadAll, countFor, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy, liftReviewLimit } from './study-data.js';
+import { loadAll, countFor, studyDeckIds, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy, liftReviewLimit } from './study-data.js';
 import { isHidden, isNewLeechCounted, markLeech, buryUntil } from './browse-logic.js';
 import { beforeLeech } from './leech-logic.js';
 import { openCardPanel } from './browse.js';
@@ -76,7 +76,7 @@ export async function renderReview(el, deckId) {
   if (launch) {
     const allIds = data.decks.map(d => d.id);
     const chosen = launch.deckIds.filter(id => allIds.includes(id));
-    const c = countFor(data, chosen.length ? chosen : allIds);
+    const c = countFor(data, chosen.length ? chosen : launch.kind === 'ids' ? allIds : studyDeckIds(data));      // (picked cards may come from any deck)
     const custom = launch.kind ? customQueue(launch.kind, data, c.cards, launch.days, launch.cardIds, { includeSuspended: launch.includeSuspended, spread: launch.spread, label: launch.label }) : null;
     if (custom && !custom.queue.length) {      // e.g. exam prep when every card was seen in the last 3 days
       toast(launch.kind === 'prep' ? 'You have seen every card in this deck in the last 3 days' : 'Nothing to review there');
@@ -1117,13 +1117,14 @@ async function finish(el) {
   const allIds = data.decks.map(d => d.id);
   // A session started from a deck (or Today's one chosen deck) keeps going in that deck and its subdecks, not in all decks.
   const chosen = allIds.includes(R.deckId) ? [R.deckId] : data.settings.reviewDecks.filter(id => allIds.includes(id));
-  const scope = chosen.length ? chosen : allIds;
+  const studyIds = studyDeckIds(data);
+  const scope = chosen.length ? chosen : studyIds;
   const rest = countFor(data, scope);
   // A session over one deck that left nothing there: the other decks of Today's choice (all decks when none is chosen) may still have cards due,
   // and finishing is the moment to offer them. Decks Today leaves out are not offered.
   const inScope = withSubdecks(data, scope);
   const todayIds = data.settings.reviewDecks.filter(id => allIds.includes(id));
-  const elseIds = rest.total ? [] : (todayIds.length ? todayIds : allIds).filter(id => !inScope.has(id));
+  const elseIds = rest.total ? [] : (todayIds.length ? todayIds : studyIds).filter(id => !inScope.has(id));
   const elsewhere = elseIds.length ? countFor(data, elseIds) : null;
   // Reviews a daily review limit left for tomorrow (only worked out when some limit exists): "Review N more" lifts the limit for today.
   const over = data.reviewLeft.byDeck.size ? rest.heldByLimit : 0;
@@ -1221,7 +1222,7 @@ async function finish(el) {
   $('againBtn').addEventListener('click', () => { R = null; publishLive(); navGo('#/today'); });
   $('finExit')?.addEventListener('click', () => { R = null; publishLive(); navGo('#/today'); });
   $('moreRevBtn')?.addEventListener('click', async () => {
-    await liftReviewLimit(data, chosen.length ? chosen : allIds);
+    await liftReviewLimit(data, chosen.length ? chosen : studyIds);
     R = null; publishLive();
     const { startStudy } = await import('./today.js');
     const before = location.hash;
