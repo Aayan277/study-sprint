@@ -14,7 +14,7 @@
 //   suggestion: { kind, type: 'basic' | 'cloze', front, back, cloze?, source, where, score, strong, both, key, anchor }
 
 import { words, keyOf, stem, STOPWORDS, FILLER, newCounts, addPhrases, termWeights, groupNear, candidatePhrases, isJunkTerm } from './keywords.js';
-import { normalize, stripMarker, dupKey } from './import.js';
+import { normalize, stripMarker, dupKey, isOwnSentence } from './import.js';
 import { clozeCard, clozeBlanks } from './cloze.js';
 import { joinElements } from './steps.js';
 
@@ -500,8 +500,8 @@ export function* suggestSteps({ text = '', known = [], debug = null } = {}) {
   for (const it of lines) {
     if (++tick % 2000 === 0) yield { phase: 'Reading', progress: 0.04 };
     const prev = joined[joined.length - 1];
-    if (prev && !prev.marker && !prev.h && !prev.bullet && !it.marker && !it.h && !it.bullet && !it.gap && wc(prev.t) >= 7 && prev.t.length >= wrapAt && !SEPS.some(x => prev.t.includes(x)) && !/[.!?:;]$/.test(prev.t) &&
-      /^\p{Ll}/u.test(it.t) && prev.t.length < 3000 && !pairSplit(prev.t) && !pairSplit(it.t)) {
+    if (prev && !prev.marker && !prev.h && !prev.bullet && !it.marker && !it.h && !it.bullet && !it.gap && wc(prev.t) >= 7 && prev.t.length >= wrapAt && !prev.t.includes('\t') && !/[.!?:;]$/.test(prev.t) &&
+      /^\p{Ll}/u.test(it.t) && prev.t.length < 3000 && !SEPS.some(x => it.t.includes(x)) && !pairSplit(it.t) && !(pairSplit(prev.t) && isOwnSentence(it.t))) {
       prev.t += ' ' + it.t;
       continue;
     }
@@ -780,7 +780,7 @@ export function junky(c) {
 // Does this text read like notes or an article rather than cards? `result` is what parseText made of it.
 export function looksLikeProse(text, result) {
   const id = result?.format?.id;
-  const proseFormat = id === 'none' || id === 'alternating' || id === 'blocks' ||
+  const proseFormat = id === 'none' || id === 'alternating' || id === 'blocks' || id === 'outline' ||
     (id === 'separator' && result.rows.length > 0 && result.rows.reduce((n, r) => n + String(r[1] ?? '').length, 0) / result.rows.length > 120) ||
     (!!result?.format?.mixed && result.rows.reduce((n, r) => n + wc(String(r[0] ?? '')), 0) / result.rows.length >= 5);      // sentences with a dash or colon in them: terms are shorter
   if (!proseFormat) return false;

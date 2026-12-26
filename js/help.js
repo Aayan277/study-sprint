@@ -75,7 +75,8 @@ export const SECTIONS = [
       </ul>
       <p>Study options also lets you choose which decks to study, whether you flip or type your answers, and <b>Study sprint</b>: 5, 10 or 20 minutes of today’s cards.</p>` },
     { id: 'typing', q: 'Can I type answers instead of flipping?', a: `
-      <p>Yes, and the app shows which letters were wrong. For one session, choose Today → <b>Study options</b> → Answer mode → <b>Type answers</b> (in Classic: <b>Options</b> → <b>Typing the answer</b>). To keep it, turn on <b>Type the answers</b> in a deck’s Edit deck sheet, or set <b>Answer by</b> on a card. Cloze, image-occlusion and elements cards always flip.</p>` },
+      <p>Yes, and the app shows which letters were wrong. For one session, choose Today → <b>Study options</b> → Answer mode → <b>Type answers</b> (in Classic: <b>Options</b> → <b>Typing the answer</b>). To keep it, turn on <b>Type the answers</b> in a deck’s Edit deck sheet, or set <b>Answer by</b> on a card. Step-by-step and elements cards always flip, and so do cards with long answers.</p>
+      <p>Small typos count as right. A slip that makes another word, like hermana for hermano, does not. If a right answer is marked wrong, tap <b>Accept my answer from now on</b>.</p>` },
     { id: 'compare', q: 'What is Compare?', a: `
       <p>When two cards keep getting mixed up, Compare shows them side by side and can add a card that sets them apart. It is offered at the end of a session, in the leech helper and on a card’s page in Browse. <b>Not confused</b> hides the pair until you mix them up twice more.</p>` },
     { id: 'shortcuts', q: 'What are the keyboard shortcuts?', a: `
@@ -99,7 +100,7 @@ export const SECTIONS = [
   { title: 'Play and practice tests', items: [
     { id: 'play', q: 'What are Play and Practice test?', a: `
       <p><b>Play</b> turns a deck into timed rounds for quick practice. <b>Practice test</b>, on Play or a deck’s page, is a marked test with typed or multiple-choice questions. Choose <b>Customise</b> to set question types, tags, order and a timer. Written answers can be self-marked.</p>
-      <p>Unfinished tests can be resumed from Today or Play in the same browser. After a test, <b>Drill missed</b> opens a study session with the cards you got wrong.</p>` },
+      <p>Unfinished tests can be resumed from Today or Play in the same browser. After a test, <b>Drill missed</b> opens a study session with the cards you got wrong. If you leave without drilling them, Today offers them for 3 days.</p>` },
     { id: 'test-counts', q: 'Do Play and test answers count as reviews?', a: `
       <p>Not by default: they do not change your schedule, stats or streak. To count them, turn on <b>Count Play and test answers as reviews</b> in Settings → Study. Due cards are then graded by your answers, and missed cards come back sooner.</p>` },
     { id: 'play-scoring', q: 'How is Play scored?', a: `
@@ -111,8 +112,8 @@ export const SECTIONS = [
       <p>For fill-in-the-blank cards, select the words to hide in the card editor and tap <b>New blank</b>. Each blank becomes its own card, and <b>Same blank as the last one</b> hides another word on the same card. Add a hint after two colons inside the blank.</p>
       <p>For maths, put it between $ signs, like ${code('$x^2$')}. It works on both sides and inside blanks.</p>` },
     { id: 'tags', q: 'How do tags and search work?', a: `
-      <p>Separate tags with spaces or commas. Search on the Decks screen looks at deck names and at the front, back and tags of every card.</p>
-      <p>In Browse, <b>Tools</b> renames or removes a tag across the cards in the list and can suggest tags for them. Nothing changes until you tap Add, and Undo reverses it.</p>` },
+      <p>Separate tags with spaces or commas. Search on the Decks screen looks at deck names and at the front, back and tags of every card. It finds your words in any order; put them in quotes to find that exact phrase.</p>
+      <p>In Browse, <b>Tools</b> renames or removes a tag across the cards in the list and can suggest tags for them. Nothing changes until you tap Add, and Undo reverses it. To tag cards yourself, tap <b>Select</b>, pick the cards, then <b>Actions</b>.</p>` },
     { id: 'reverse', q: 'What is a reverse card?', a: `
       <p>Turn on <b>Both directions</b> under <b>More options</b> when you add or edit a card. The card is then also asked the other way round, with its own schedule, so you can learn a term and its definition separately. Review shows one of the two each day. Cloze, image-occlusion, step-by-step and elements cards cannot have one.</p>` },
     { id: 'subdecks', q: 'How do subdecks and deck options work?', a: `

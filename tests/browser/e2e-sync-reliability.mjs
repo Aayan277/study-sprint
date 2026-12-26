@@ -319,12 +319,19 @@ await section('12. Sign out in another window', async () => {
   await skew(A, 5 * 60e3); await sync(A); await skew(A, 10 * 60e3); await sync(A);
   const A2 = await A.ctx.newPage(); await A2.goto(APP + '#/decks'); await A2.waitForSelector('.deck');
   await A.ctx.unroute('https://lakxeftzlpvydzulxrbi.supabase.co/**');
+  // The sync's download is held until the other window has begun to sign out, so a busy computer can't let the sync finish first.
+  const gen = () => ev(A2, async () => (await import('./js/db.js')).syncGeneration());
+  const before = await gen(); let downloading = false;
   await A.ctx.route('https://lakxeftzlpvydzulxrbi.supabase.co/**', async route => {
-    if (route.request().method() === 'GET' && route.request().url().includes('/rest/v1/sync_items')) await wait(1500);
+    if (route.request().method() === 'GET' && route.request().url().includes('/rest/v1/sync_items')) {
+      downloading = true;
+      for (let i = 0; i < 200 && (await gen()) === before; i++) await wait(50);
+    }
     return fake.handle(route);
   });
   const slow = ev(A, async () => (await import('./js/sync.js')).syncNow());
-  await wait(300);
+  for (let i = 0; i < 200 && !downloading; i++) await wait(50);
+  ok(downloading, 'sign out in another window: a sync is in the middle of its download');
   await ev(A2, async () => { await (await import('./js/sync.js')).signOut({ forget: true }); });
   const r = await slow;
   const st = await ev(A, async () => { const s = await (await import('./js/db.js')).getSettings(); return { state: s.syncState || null, auth: !!s.syncAuth }; });

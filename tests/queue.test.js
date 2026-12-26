@@ -18,12 +18,13 @@ test('the study day starts at 4am', () => {
 });
 
 test('due reviews, learning cards and new cards', () => {
-  const cards = ['overdue', 'today', 'tomorrow', 'learnNow', 'learnLater', 'new1', 'new2', 'new3'].map(card);
+  const cards = ['overdue', 'today', 'tomorrow', 'learnNow', 'learnSoon', 'learnLater', 'new1', 'new2', 'new3'].map(card);
   const states = new Map([
     ['overdue', { state: REVIEW, due: NOW - 2 * DAY }],
     ['today', { state: REVIEW, due: NOW + 3 * HOUR }],         // later today still counts as due today
     ['tomorrow', { state: REVIEW, due: NOW + 2 * DAY }],
-    ['learnNow', { state: LEARNING, due: NOW + 5 * MIN }],     // within 20 minutes: show now
+    ['learnNow', { state: LEARNING, due: NOW - 5 * MIN }],     // its time has come
+    ['learnSoon', { state: LEARNING, due: NOW + 5 * MIN }],    // waits its 5 minutes (or until nothing else is left)
     ['learnLater', { state: LEARNING, due: NOW + 2 * HOUR }],  // waits until it's due
     ['new3', { state: NEW, due: NOW }]
   ]);
@@ -32,7 +33,7 @@ test('due reviews, learning cards and new cards', () => {
   assert.equal(newAvailable, 3);
   assert.deepEqual(ids.filter(id => !id.startsWith('new')), ['overdue', 'learnNow', 'today']);
   assert.deepEqual(ids.filter(id => id.startsWith('new')), ['new1', 'new2']);   // limited to 2, in order
-  assert.deepEqual(waiting.map(w => w.card.id), ['learnLater']);
+  assert.deepEqual(waiting.map(w => w.card.id), ['learnSoon', 'learnLater']);
   assert.ok(!ids.includes('tomorrow'));
 });
 
@@ -238,10 +239,13 @@ test('siblings: two due cards of one note show only one, the most overdue', () =
   assert.deepEqual(queue.map(q => q.card.id).sort(), ['a2', 'plain']);
 });
 
+// Every card Review will show today: the queue, then the learning cards waiting for their time.
+const shown = q => [...q.queue, ...q.waiting].map(x => x.card.id);
+
 test('siblings: a learning card comes before a review, a review before a new card', () => {
   let cards = [sibCard('r', 'A'), sibCard('l', 'A'), sibCard('n', 'A')];
   let states = new Map([['r', { state: REVIEW, due: NOW - DAY }], ['l', { state: LEARNING, due: NOW + 5 * MIN }]]);
-  assert.deepEqual(buildQueue(cards, states, 5, NOW).queue.map(q => q.card.id), ['l']);
+  assert.deepEqual(shown(buildQueue(cards, states, 5, NOW)), ['l']);
   states = new Map([['r', { state: REVIEW, due: NOW - DAY }]]);
   assert.deepEqual(buildQueue(cards, states, 5, NOW).queue.map(q => q.card.id), ['r']);
   cards = [sibCard('n1', 'A'), sibCard('n2', 'A')];
@@ -258,10 +262,10 @@ test('siblings: a card from the note answered today hides the others, but not it
   const answered = answeredNotes(logs, cards, NOW);
   assert.deepEqual([...answered.get('A')], ['a1']);
   const states = new Map([['a1', { state: LEARNING, due: NOW + 5 * MIN }], ['a2', { state: REVIEW, due: NOW - DAY }], ['a3', { state: REVIEW, due: NOW - DAY }]]);
-  assert.deepEqual(buildQueue(cards, states, 5, NOW, Infinity, null, answered).queue.map(q => q.card.id), ['a1']);
+  assert.deepEqual(shown(buildQueue(cards, states, 5, NOW, Infinity, null, answered)), ['a1']);
   // the learning card has been done with: only a2 and a3 left, and the note was answered today, so nothing shows
   states.set('a1', { state: REVIEW, due: NOW + 5 * DAY });
-  assert.deepEqual(buildQueue(cards, states, 5, NOW, Infinity, null, answered).queue.length, 0);
+  assert.deepEqual(shown(buildQueue(cards, states, 5, NOW, Infinity, null, answered)), []);
 });
 
 test('siblings: learning cards are never held back, even when the whole note was answered today', () => {
@@ -269,7 +273,7 @@ test('siblings: learning cards are never held back, even when the whole note was
   const logs = [{ cardId: 'a1', timestamp: NOW - HOUR, source: 'review' }, { cardId: 'a2', timestamp: NOW - HOUR, source: 'review' }];
   const answered = answeredNotes(logs, cards, NOW);
   const states = new Map([['a1', { state: LEARNING, due: NOW + 5 * MIN }], ['a2', { state: RELEARNING, due: NOW + 6 * MIN }], ['a3', { state: REVIEW, due: NOW - DAY }]]);
-  assert.deepEqual(buildQueue(cards, states, 5, NOW, Infinity, null, answered).queue.map(q => q.card.id).sort(), ['a1', 'a2']);   // a3 waits for tomorrow
+  assert.deepEqual(shown(buildQueue(cards, states, 5, NOW, Infinity, null, answered)).sort(), ['a1', 'a2']);   // a3 waits for tomorrow
 });
 
 test('siblings: a hidden sibling does not use up a new-card slot, and ordinary cards are untouched', () => {

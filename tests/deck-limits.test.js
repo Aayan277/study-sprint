@@ -6,7 +6,7 @@ globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, addLis
 const { limitWarning, reviewTrees } = await import('../js/rescue-sheet.js');
 import { splitCards, queueFrom, reviewLimits, treeCapacity, liftedReviewTimes, addLiftedReviews, REVIEW } from '../js/queue.js';
 
-const NOW = Date.now(), HOUR = 3600000;
+const NOW = new Date().setHours(12, 0, 0, 0), HOUR = 3600000;
 const chainsOf = decks => { const by = new Map(decks.map(d => [d.id, d])); return new Map(decks.map(d => { const c = []; for (let x = d; x; x = by.get(x.parentId)) c.push(x.id); return [d.id, c]; })); };
 
 test('lifting one subdeck of a parent with its own limit leaves the parent\'s cap on its sibling and its own cards', () => {

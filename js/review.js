@@ -9,7 +9,7 @@ import { dayStart, dayEnd } from './days.js';
 import { buildQueue, shuffleQueue, cleanLearnOrder, LEARN_ORDER_DEFAULT, takeNext, addWaiting, formatInterval, formatIntervalLong, NEW, LEARNING, REVIEW, RELEARNING } from './queue.js';
 import { singleKeysOn, stripKeys } from './shortcuts.js';
 import { RATINGS, Rating, previewIntervals, rate, examGain, prepare7, recallNow, useOwnPlan } from './srs.js';
-import { checkTyped } from './match.js';
+import { judgeTyped, buildAnswerIndex } from './match.js';
 import { typeFacts, answerMode } from './type-in.js';
 import { withAccepted, canAccept, addAccepted } from './accept.js';
 import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
@@ -29,11 +29,12 @@ import { loadByDay } from './balance.js';
 import { examOptions, examSchedule, examIsClose } from './exam.js';
 import { loadAll, countFor, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy, liftReviewLimit } from './study-data.js';
 import { isHidden, isNewLeechCounted, markLeech, buryUntil } from './browse-logic.js';
+import { beforeLeech } from './leech-logic.js';
 import { openCardPanel } from './browse.js';
 import { deckPath, effectiveDeck } from './deck-tree.js';
 import { drawSidebar } from './sidebar.js';
 import { refreshBadge } from './badge.js';
-import { $, esc, plural, toast, onControl, keepFocusOnPress, setFocusMode, openSheet, closeSheet, hideHint, icon, SPEAKER_ICON, streakHTML, foldOpen, saveFold } from './ui.js';
+import { $, esc, plural, toast, onControl, keepFocusOnPress, setFocusMode, openSheet, closeSheet, hideHint, icon, SPEAKER_ICON, streakHTML, foldOpen, saveFold, focusIfLost } from './ui.js';
 import * as fx from './fx.js';
 import { go as navGo, replace as navReplace, holdBack, releaseBack } from './nav.js';
 
@@ -161,6 +162,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
     queue, waiting, learnOrder: custom ? LEARN_ORDER_DEFAULT : cleanLearnOrder(data.settings.learnOrder),
     ...timed,
     current: null, flipped: false, typed: null, suggest: null,
+    pool: cards, mixIndex: null,                // the decks' cards, and the index of their answers once a typed answer needs it (mixIndexOf)
     gloss: hasTerms(data.settings),             // does the glossary have terms to underline? (glossary-view.js is only loaded then)
     shownAt: 0, answerMs: 0, busy: false,
     stats: { reviewed: 0, again: 0, spent: 0, started: now },
@@ -424,7 +426,7 @@ function renderSession(el, enter = false) {
     </article>
     ${typeThis && !R.flipped ? `
       <form class="typeform" id="typeForm" autocomplete="off">
-        <input id="typeIn" type="text" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the answer" aria-label="Your answer">
+        <input id="typeIn" type="text" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the answer" aria-label="Your answer" aria-describedby="rvQ">
         <button class="btn primary" type="submit">Check</button>
       </form>` : ''}
     <div class="ratebar" id="ratebar">${R.flipped ? backBarHTML() : showButtonHTML(typeThis)}</div>`;
@@ -437,7 +439,7 @@ function renderSession(el, enter = false) {
   $('moreBtn').addEventListener('click', () => openCardMenu('actions'));
   $('editBtn')?.addEventListener('click', () => openCardMenu('edit'));      // (Modern's card header; E does the same)
   $('scratchBtn').addEventListener('click', toggleScratch);
-  keepFocusOnPress($('flash'), '.el-tick, .rv-more');      // a tap on Got it / Missed (or More below) must leave Space free to reveal and rate
+  keepFocusOnPress($('flash'), '.el-tick, .rv-more, #speakBtn');      // a tap on Got it / Missed (or More below, or Read aloud, which leaves the answer box ready to type in) must leave Space free to reveal and rate
   keepFocusOnPress($('scratchBtn').parentElement, '#scratchBtn');      // a mouse click on the pen must leave Space free to flip the card
   $('speakBtn')?.addEventListener('click', e => { e.stopPropagation(); readAloud(); });      // (the card flips on a click: not this one)
   autoSpeak(card);
@@ -689,7 +691,7 @@ async function acceptTyped(el) {
   if (saved === fresh) { toast('That answer is already accepted.'); return; }
   await db.saveCards([saved]);
   R.current.card = { ...R.current.card, acceptAnswers: saved.acceptAnswers };
-  R.typed = { ...R.typed, result: { ...R.typed.result, correct: true, exact: true } };
+  R.typed = { ...R.typed, mixedWith: undefined, result: { ...R.typed.result, correct: true, exact: true } };
   R.suggest = Rating.Good;
   $('flash').querySelector('.rv-typed').innerHTML = typedResultHTML();
   $('ratebar').innerHTML = backBarHTML();
@@ -844,12 +846,20 @@ function togglePeek(button) {
   button.closest('.rv-back')?.querySelector('.occ')?.classList.toggle('peek', on);
 }
 
+// Every answer of the decks being studied, for telling a mix-up (another card's answer) from a typo. Built at the first typed answer that
+// is not exactly right, then kept for the session. In a very big library the current card's own deck is looked at first.
+function mixIndexOf(card) {
+  const own = c => (c.deckId === card.deckId ? 0 : 1);
+  return R.mixIndex ??= buildAnswerIndex([...R.pool].sort((a, b) => own(a) - own(b)), c => (hasMasks(c) ? [] : answerTargets(c.back)), 5000);
+}
+
 function submitTyped(el) {
   const value = $('typeIn').value;
   if (!value.trim()) { $('typeIn').focus(); return; }
   // Either the answer as words or the text as written is right (typing the LaTeX works, and so does the literal text).
-  const { target, ...result } = checkTyped(value, withAccepted(answerTargets(R.current.card.back), R.current.card));
-  R.typed = { value, result, target };
+  const { target, mixedWith, ...result } = judgeTyped(value, withAccepted(answerTargets(R.current.card.back), R.current.card),
+    { card: R.current.card, index: () => mixIndexOf(R.current.card) });
+  R.typed = { value, result, target, mixedWith };
   R.suggest = result.correct ? Rating.Good : Rating.Again;
   $('typeIn').blur();
   flip(el);
@@ -875,6 +885,7 @@ async function answer(el, rating) {
     rating,
     state: prev ? prev.state : NEW          // the card's state before this review (useful for stats and FSRS tuning later)
   };
+  if (R.typed?.mixedWith && rating === Rating.Again) log.mixedWith = R.typed.mixedWith;      // the card whose answer was typed instead (confusion.js)
   const arm = trustArmOf(item.card);          // the trust test's arm and the card's due time are kept for its results table
   if (arm) { log.arm = arm; if (prev && Number.isFinite(prev.due)) log.due = prev.due; }
   try {
@@ -895,14 +906,12 @@ async function answer(el, rating) {
     const answeredBefore = R.answered.has(id), outcomesBefore = R.outcomes.has(id) ? [...R.outcomes.get(id)] : null;      // (a suspended leech drops earlier Undo records: Undo puts the counters back as they were)
     const gradesBefore = R.grades.has(id) ? [...R.grades.get(id)] : null;      // (a suspended leech drops the card from the session, grades included: Undo puts them back as they were)
     if (next.lapses > (prev?.lapses || 0) && isNewLeechCounted(prev?.lapses || 0, next.lapses, await db.getCardLogs(id), R.leech.threshold)) {
-      cardBefore = item.card;
-      const leech = markLeech(item.card, R.leech.action);
       const inStep2 = R.version === db.scheduleVersion();
-      await db.saveCards([leech]);
+      const { before: [was], after: [leech] } = await db.changeCards([id], c => markLeech(c, R.leech.action));
       if (inStep2) R.version = db.scheduleVersion();
-      if (leech.suspended) { dropFromSession(id); dropped = true; } else replaceInSession(leech);
-      leeched = true;
-      toast(leech.suspended ? 'Leech: suspended. You can fix it at the end of the session.' : 'Leech: tagged “leech”. You can fix it at the end of the session.');
+      if (leech) { cardBefore = was; leeched = true; }                   // (nothing when the card was deleted on another device meanwhile)
+      if (leech?.suspended) { dropFromSession(id); dropped = true; } else if (leech) replaceInSession(leech);
+      if (leech) toast(leech.suspended ? 'Leech: suspended. You can fix it at the end of the session.' : 'Leech: tagged “leech”. You can fix it at the end of the session.');
     }
     const spent = Math.min(now - R.shownAt, MAX_CARD_MS);
     const sprintBefore = R.sprint;
@@ -920,30 +929,15 @@ async function answer(el, rating) {
   }
 }
 
-// Take back the last rating: restore the card's old schedule and show it again.
+// Take back the last thing done to a card (a rating, or suspending or burying it) and show that card again.
 async function undo(el) {
   if (R.busy || !R.undo.length) return;      // (check busy first: a second tap while the first undo is saving must not drop an entry)
   const u = R.undo.pop();
   R.busy = true;
   try {
+    if (u.left) await undoLeft(u); else await undoRating(u);
     const id = u.item.card.id;
-    const inStep = R.version === db.scheduleVersion();
-    await db.undoReview(id, u.prev, u.logId);
-    R.ownWait?.then(m => m && m.afterUndo(u.logId));
-    if (u.cardBefore) { await db.saveCards([u.cardBefore]); u.item = { ...u.item, card: u.cardBefore }; }   // un-leech it
-    if (inStep) R.version = db.scheduleVersion();
-    if (u.prev) R.statesById.set(id, u.prev); else R.statesById.delete(id);
-    if (u.requeued) {
-      const i = R.waiting.findIndex(w => w.card.id === id);
-      if (i >= 0) R.waiting.splice(i, 1);
-    }
     if (R.current && R.current.card.id !== id) R.queue.unshift(R.current);      // (the card just answered can be the current one again: a learning card shown again at once; it is put back below, not twice)
-    R.stats.reviewed--; R.stats.spent -= u.spent;
-    if (!u.answeredBefore) R.answered.delete(id);      // (a card answered twice stays answered until both are undone; an earlier answer stays even if a leech suspension dropped its Undo record)
-    if (u.outcomesBefore?.length) R.outcomes.set(id, [...u.outcomesBefore]); else R.outcomes.delete(id);
-    if (u.leeched) { const i = R.leeches.lastIndexOf(id); if (i >= 0) R.leeches.splice(i, 1); }
-    if (u.gradesBefore?.length) R.grades.set(id, [...u.gradesBefore]); else R.grades.delete(id);      // exactly as before that answer (a leech suspension had dropped them)
-    if (u.again) R.stats.again--;
     R.active = true;
     if (u.sprintBefore) { R.sprint = u.sprintBefore; R.sprintStop = null; }
     stopSound();
@@ -951,12 +945,42 @@ async function undo(el) {
     R.shownAt = Date.now(); R.answerMs = 0;
     preparePlan();                    // (Own's plan for the card that is back, like nextCard does)
     renderSession(el, true);
-    // Said aloud (the toast is a live region): the card is back, so a screen-reader user knows the rating was taken back.
+    // Said aloud (the toast is a live region): the card is back, so a screen-reader user knows what was taken back.
     const front = spokenCard(String(u.item.card.front || '').replace(/<[^>]*>/g, ' '), '', 41);
-    toast(`Undid rating${front && front !== 'Picture' ? ': ' + front : ''}`);
+    toast(`${u.left ? (u.left === 'bury' ? 'Unburied' : 'Unsuspended') : 'Undid rating'}${front && front !== 'Picture' ? ': ' + front : ''}`);
   } finally {
     R.busy = false;
   }
+}
+// The card was suspended or buried from the session: it goes back to how it was.
+async function undoLeft(u) {
+  const inStep = R.version === db.scheduleVersion();
+  await db.changeCards([u.item.card.id], now => {
+    const back = { ...now };
+    for (const [k, v] of Object.entries(u.was)) if (v === undefined) delete back[k]; else back[k] = v;
+    return back;
+  });
+  if (inStep) R.version = db.scheduleVersion();
+}
+// The card was rated: its old schedule, the log and the session's counters go back.
+async function undoRating(u) {
+  const id = u.item.card.id;
+  const inStep = R.version === db.scheduleVersion();
+  await db.undoReview(id, u.prev, u.logId);
+  R.ownWait?.then(m => m && m.afterUndo(u.logId));
+  if (u.cardBefore) { const { after: [card] } = await db.changeCards([id], now => beforeLeech(now, u.cardBefore)); u.item = { ...u.item, card: card || u.cardBefore }; }   // un-leech it
+  if (inStep) R.version = db.scheduleVersion();
+  if (u.prev) R.statesById.set(id, u.prev); else R.statesById.delete(id);
+  if (u.requeued) {
+    const i = R.waiting.findIndex(w => w.card.id === id);
+    if (i >= 0) R.waiting.splice(i, 1);
+  }
+  R.stats.reviewed--; R.stats.spent -= u.spent;
+  if (!u.answeredBefore) R.answered.delete(id);      // (a card answered twice stays answered until both are undone; an earlier answer stays even if a leech suspension dropped its Undo record)
+  if (u.outcomesBefore?.length) R.outcomes.set(id, [...u.outcomesBefore]); else R.outcomes.delete(id);
+  if (u.leeched) { const i = R.leeches.lastIndexOf(id); if (i >= 0) R.leeches.splice(i, 1); }
+  if (u.gradesBefore?.length) R.grades.set(id, [...u.gradesBefore]); else R.grades.delete(id);      // exactly as before that answer (a leech suspension had dropped them)
+  if (u.again) R.stats.again--;
 }
 
 // ---------- card actions during a session ----------
@@ -1011,13 +1035,8 @@ async function openCardMenu(mode = 'actions') {
       // Editing a cloze note changes all its cards (and may delete some): bring the session in line first.
       if (act === 'edit' && card.noteId) await refreshNoteInSession(card.noteId);
       if (!R?.current) return;
-      if (LEAVES.includes(act) || !fresh) { dropFromSession(R.current.card.id); nextCard(R.el); }
-      else {
-        // Redrawing the card must not wipe an answer half typed in the box.
-        const typed = $('typeIn')?.value;
-        replaceInSession(fresh); renderSession(R.el);
-        if (typed && $('typeIn')) $('typeIn').value = typed;
-      }
+      if (LEAVES.includes(act) || !fresh) { leaveSession(fresh && act, id); }
+      else { replaceInSession(fresh); redrawCard(); }
     }
   });
 }
@@ -1032,13 +1051,35 @@ document.getElementById('sheet')?.addEventListener('close', () => {
 // Quick keys: bury (-) or suspend (@) the card on screen without opening the panel.
 async function quick(act) {
   if (!R?.current || R.busy) return;
-  const { card } = R.current;
-  const inStep = R.version === db.scheduleVersion();
-  await db.saveCards([act === 'bury' ? { ...card, buriedUntil: buryUntil() } : { ...card, suspended: true }]);
+  const session = R, id = R.current.card.id;
+  session.busy = true;               // (a second press, or a rating, waits until this one is saved)
+  try { await quickSave(act, id); } finally { session.busy = false; }
+}
+async function quickSave(act, id) {
+  const session = R, inStep = R.version === db.scheduleVersion();
+  await db.changeCards([id], c => (act === 'bury' ? { ...c, buriedUntil: buryUntil() } : { ...c, suspended: true }));
+  if (R !== session) return;         // the session was left while that saved
   if (inStep) R.version = db.scheduleVersion();
   toast(act === 'bury' ? 'Buried until tomorrow' : 'Suspended');
-  dropFromSession(card.id);
-  nextCard(R.el);
+  leaveSession(act, id);
+}
+// This card leaves the session. After Suspend or Bury, Undo brings it back. Usually it is the card on screen, and the next one comes;
+// beside an open card panel (wide screens) you may have moved on already, and then the card on screen stays.
+function leaveSession(act, id) {
+  const onScreen = R.current.card.id === id;
+  const item = onScreen ? R.current : [...R.queue, ...R.waiting].find(q => q.card.id === id);
+  dropFromSession(id);
+  if (item && (act === 'suspend' || act === 'bury')) {
+    const { suspended, buriedUntil } = item.card;
+    R.undo.push({ left: act, item, was: act === 'bury' ? { buriedUntil } : { suspended }, sprintBefore: R.sprint });
+  }
+  if (onScreen) nextCard(R.el); else redrawCard();
+}
+// Draws the card on screen again without wiping an answer half typed in the box.
+function redrawCard() {
+  const typed = $('typeIn')?.value;
+  renderSession(R.el);
+  if (typed && $('typeIn')) $('typeIn').value = typed;
 }
 
 // ---------- 3. finish ----------
@@ -1142,8 +1183,8 @@ async function finish(el) {
         </div>
         ${over > 0 ? `<p class="over-limit"><span><b>${over}</b> ${over === 1 ? 'review' : 'reviews'} left over your limit</span></p>` : ''}
         <div class="res-actions">
-          ${over > 0 ? `<button class="btn primary" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
-          ${goOn ? `<button class="btn ${over > 0 ? 'ghost' : 'primary'}" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>` : ''}
+          ${goOn ? `<button class="btn primary" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>` : ''}
+          ${over > 0 ? `<button class="btn ${goOn ? 'ghost' : 'primary'}" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
           ${hard.length ? `<button class="btn ${goOn ? 'ghost' : 'primary'}" type="button" id="retryBtn">Retry difficult cards · ${hard.length}</button>` : ''}
           ${goOn || hard.length ? '' : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
           <p class="fin-links">${goOn || hard.length ? '<button class="link" type="button" id="againBtn">Back to Today</button><span aria-hidden="true">·</span>' : ''}<a class="link" href="#/decks">Decks</a></p>
@@ -1164,9 +1205,10 @@ async function finish(el) {
     ${reviewed > cardsDone ? `<p class="note">${plural(reviewed, 'answer')} on ${plural(cardsDone, 'card')}.</p>` : ''}
     ${over > 0 ? `<p class="over-limit"><span><b>${over}</b> ${over === 1 ? 'review' : 'reviews'} left over your limit</span></p>` : ''}
     <div class="res-actions">
-      ${over > 0 ? `<button class="btn primary" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
+      ${over > 0 && !goOn ? `<button class="btn primary" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
       ${goOn
-        ? `<button class="btn ${over > 0 ? 'ghost' : 'primary'}" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>
+        ? `<button class="btn primary" type="button" id="keepBtn" aria-label="${goOn.word}: ${plural(goOn.total, 'card')}">${goOn.word} · ${plural(goOn.total, 'card')}</button>
+           ${over > 0 ? `<button class="btn ghost" type="button" id="moreRevBtn">Review ${over} more</button>` : ''}
            <button class="btn ghost" type="button" id="againBtn">Back to Today</button>`
         : '<button class="btn primary" type="button" id="againBtn">Back to Today</button>'}
     </div>
@@ -1204,6 +1246,9 @@ async function finish(el) {
   const slot = $('finishMore'), cardIds = [...R.answered], leechIds = [...R.leeches];
   slot.dataset.answered = cardIds.length; slot.dataset.leeches = leechIds.length;
   import('./finish-extras.js').then(m => m.drawFinishExtras(slot, { source: 'review', cardIds, leechIds })).catch(err => console.error(err));
+  // The card that had the focus is gone: go to the heading, so a screen reader says the session is over.
+  const h1 = el.querySelector('h1');
+  if (h1) { h1.tabIndex = -1; focusIfLost(h1); }
   fx.finished(el, { complete: !R.current, reviewed });
 }
 

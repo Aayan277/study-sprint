@@ -2,7 +2,7 @@
 // Threshold 2 -> toast, the session goes on -> the finish panel -> Split, Memory hook, Fix later -> #/browse/leech,
 // the "N cards to fix" links on Decks and Stats -> the Play path -> 375 and 1440, dark and light.
 // Run with: node tests/browser/run.mjs leech-coach
-import { chromium } from './pw.mjs';
+import { chromium, sheetSettled } from './pw.mjs';
 const SP = process.argv[2] || '/tmp';
 const browser = await chromium.launch();
 const errors = [];
@@ -303,6 +303,29 @@ for (const [w, h, scheme] of [[1440, 900, 'dark'], [1440, 900, 'light'], [375, 8
   await noHScroll(p, w, `finish panel ${w} ${scheme}`);
   await p.screenshot({ path: `${SP}/coach-finish-${w}-${scheme}.png`, fullPage: true });
   if (w === 1440 && scheme === 'dark') { await p.click('.coach-row[data-id=L1] [data-act=split]'); await p.waitForSelector('#splitForm'); await p.screenshot({ path: `${SP}/coach-split-1440-dark.png` }); }
+  await p.close();
+}
+
+// ---------- 9. The same tools on a card's page in the card list ("3 cards to fix") ----------
+for (const [w, ui, scheme] of [[375, 'modern', 'light'], [375, 'original', 'dark'], [1440, 'modern', 'dark'], [1440, 'original', 'light']]) {
+  p = await open({ w, h: 800, scheme });
+  await seed(p);
+  await p.evaluate(async theme => { const db = await import('./js/db.js'); localStorage.setItem('study-sprint-theme', JSON.stringify(theme)); await db.setSetting('theme', theme); const all = await db.getAll('cards'); await db.saveCards(all.filter(c => /^L/.test(c.id)).map(c => ({ ...c, suspended: true, tags: ['bio', 'leech'] }))); }, { ui, skin: 'violet', mode: scheme, oled: false });
+  const tag = `list ${w} ${ui}`, row = id => p.click(`.crow[data-id=${id}]`);
+  await p.goto(URL + '#/browse/leech'); await p.reload(); await p.waitForSelector('.crow[data-id=L2]');
+  ok(await p.evaluate(() => document.documentElement.dataset.ui) === ui, `${tag}: the right style`);
+  await row('L2'); await p.waitForSelector('#sheet [data-fix=split]');
+  ok(await p.locator('#sheet [data-fix]').count() === 2, `${tag}: Split and Comparison are on the card's page`);
+  ok(await p.evaluate(() => [...document.querySelectorAll('#sheet [data-fix]')].every(b => b.getBoundingClientRect().height >= (innerWidth < 600 ? 44 : 32))), `${tag}: big enough to tap`);
+  await p.locator('#sheet [data-fix=split]').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SP}/coach-list-${w}-${ui}-${scheme}.png` });
+  await p.click('#sheet [data-fix=compare]'); await p.waitForSelector('#partnerQ');
+  ok(await p.locator('#partnerList [data-pid]').count() > 0, `${tag}: Comparison lists the other cards to pick from`);
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#sheet[open]')); await sheetSettled(p);
+  await row('L1'); await p.waitForSelector('#sheet [data-fix=split]'); await p.click('#sheet [data-fix=split]'); await p.waitForSelector('#splitForm');
+  await p.click('#sheet button[form=splitForm]'); await p.waitForFunction(() => !document.querySelector('.crow[data-id=L1]'));
+  ok((await cardsNow(p)).filter(c => c.front === 'Primary colours').length === 4, `${tag}: Split makes the smaller cards (the original stays, suspended)`);
+  await p.goto(URL + '#/browse'); await row('P1'); await p.waitForSelector('#sheet [data-act=suspend]');
+  ok(await p.locator('#sheet [data-fix]').count() === 0, `${tag}: an ordinary card doesn't show them`);
   await p.close();
 }
 

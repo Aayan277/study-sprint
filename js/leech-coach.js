@@ -96,11 +96,13 @@ export function wireCoach(slot) {
     if (act === 'park') { await db.saveCards([parked(card)]); return done('Kept suspended. It’s under Suspended in All cards.'); }
     if (act === 'delete') return askDelete(row, card, done, btn);
     if (act === 'hook') return openHook(card, done);
-    if (act === 'split') return openSplit(card, done);
-    if (act === 'compare') return openPartner(card, done);
+    if (FIXES[act]) return FIXES[act](card, done);
     if (act === 'edit') return openEdit(card, done);
   });
 }
+
+// These two are on a card's page in the card list too, for a card you keep forgetting (browse.js). done(message, toast options): it is fixed.
+export const FIXES = { split: openSplit, compare: openPartner };
 
 // The inline "are you sure?": Cancel takes the focus when it shows, and gives it back to the button that asked.
 function askDelete(row, card, done, opener) {

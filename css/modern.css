@@ -303,6 +303,7 @@ html[data-ui="modern"] .md-cell{display:grid;place-items:center}
 /* ---- Decks: one panel, a table of rows, subdecks folded under their deck ---- */
 html[data-ui="modern"] .mdecks-panel{border:1px solid var(--m-edge);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--e-1);
   background:linear-gradient(118deg,var(--m-panel-a),var(--m-panel-b) 85%)}
+html[data-ui="modern"] .mdecks-panel > #cardHits{padding:0 20px}
 html[data-ui="modern"] .mdecks-panel > .mdecks{border:0;border-radius:0;box-shadow:none;background:none}
 html[data-ui="modern"] .md-head,html[data-ui="modern"] .md-row{display:grid;align-items:center;column-gap:10px;
   grid-template-columns:28px minmax(0,1fr) 82px 82px minmax(0,178px) 132px}
@@ -356,7 +357,7 @@ html[data-ui="modern"] .mdecks .md-tw::after{inset:-8px}
 html[data-ui="modern"] .mdecks .md-acts{gap:8px}
 html[data-ui="modern"] .mdecks .md-ib{color:var(--text-2)}
 html[data-ui="modern"] .mdecks .md-kids .md-row::before{content:"";position:absolute;left:calc(23px + (var(--depth,1) - 1) * 32px + 14px);top:0;width:14px;height:50%;border-left:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);border-bottom-left-radius:7px;pointer-events:none}
-@media (max-width:900px){html[data-ui="modern"] .mdecks .md-kids .md-row::before{display:none}html[data-ui="modern"] .mdecks-panel .deck-tools{padding:10px 16px}}
+@media (max-width:900px){html[data-ui="modern"] .mdecks .md-kids .md-row::before{display:none}html[data-ui="modern"] .mdecks-panel .deck-tools{padding:10px 16px}html[data-ui="modern"] .mdecks-panel > #cardHits{padding:0 16px}}
 
 /* #117 Decks: Browse and search together on the left, the sort on the right; the header and the rows share one grid; a deck without subdecks has no empty indent;
    rows are 60 to 68px with 44px targets and quiet, neutral actions; an empty deck shows its Add cards action where the numbers would be */
@@ -415,7 +416,7 @@ html[data-ui="modern"] .md-addcards:focus-visible{outline:2px solid var(--m-focu
 /* ---- Today: queue and decks on the left, progress, forecast and exams on the right ---- */
 html[data-ui="modern"] .mt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
 html[data-ui="modern"] .mt-main,html[data-ui="modern"] .mt-side{display:grid;gap:22px;min-width:0;align-content:start}
-html[data-ui="modern"] .mt-main > *,html[data-ui="modern"] .mt-side > *{margin:0}
+html[data-ui="modern"] :is(.mt-main,.mt-side) > *,html[data-ui="modern"] .mt-grid > :is(.rescue-banner,.rescue-line){margin:0}
 html[data-ui="modern"] .mt-main > :is(#whatsNewSlot,#ownNoticeSlot,#installSlot,#remindSlot):empty{display:none}
 html[data-ui="modern"] .mt-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
 html[data-ui="modern"] .mt-card-head h2{margin:0;font-size:var(--m-fs-h2)}
@@ -587,6 +588,9 @@ html[data-ui="modern"] .md-meta .exam-badge{margin:0;justify-self:auto}
   html[data-ui="modern"] .t-nav{top:calc(var(--top-h) + var(--s-4))}
   /* Today: two columns, about 2 : 1 */
   html[data-ui="modern"] .mt-grid{grid-template-columns:minmax(0,1.97fr) minmax(0,1fr)}
+  /* the catch-up card: straight under the queue on a phone; here a row of its own under the queue and progress */
+  html[data-ui="modern"] .mt-grid > :is(.rescue-banner,.rescue-line){grid-column:1 / -1;order:1}
+  html[data-ui="modern"] .mt-grid > :is(.mt-main,.mt-side){order:2}
   html[data-ui="modern"] .mt-forecast .mf-chart{height:240px}
 }
 /* a narrower desktop: the sections lose their icons, sync and streak lose their words (they keep their names for screen readers) */
@@ -2374,3 +2378,15 @@ html[data-ui="modern"] main[data-route="stats"] .stats-hardest .quick-hard li{pa
   html[data-ui="modern"] main[data-route="stats"] .period-btn{font-size:.75rem}
 }
 /* === end STATS-POLISH 4.79 === */
+
+/* Phones and tablets: these buttons are at least 44px high to tap */
+@media (max-width:1023px){
+  html[data-ui="modern"] main[data-route="decks"] .deck-sort button,
+  html[data-ui="modern"] main:is([data-route="today"],[data-route="decks"]) .head-actions .btn.small,
+  html[data-ui="modern"] main[data-route="deck"] .dw-head .head-actions .btn,
+  html[data-ui="modern"] main[data-route="deck"] .subdecks-page .subdeck{min-height:44px}
+}
+/* Zoomed to 400%: the selection bar scrolls with the page, so it never covers the focused card (Classic does the same) */
+@media (max-height:260px) and (max-width:1023px){
+  html[data-ui="modern"] main:is([data-route="deck"],[data-route="browse"]) .bulkbar{position:static}
+}

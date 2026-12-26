@@ -42,6 +42,8 @@ const paths = await page.evaluate(async () => {
   out.push((await readsAfter('cards', () => db.put('cards', { ...first, front: 'edited' }))) === 1 ? 'ok put reads cards again' : 'put kept stale cards');
   await same('put');
   await db.saveCards([{ ...first, front: 'edited again', suspended: true }]); await same('saveCards');
+  out.push((await readsAfter('cards', () => db.saveCards([{ ...first, front: 'edited a third time' }, { id: '000-new', deckId: first.deckId, front: 'new', back: 'n', created: now }]))) === 0 ? 'ok saveCards keeps the cards' : 'saveCards read the cards again');
+  await same('saveCards, kept in step'); await db.deleteCards(['000-new']);
   await db.addDeckWithCards({ id: 'rc-deck', name: 'RC', created: now }, [{ id: 'rc-1', deckId: 'rc-deck', front: 'q', back: 'a', created: now }, { id: 'rc-2', deckId: 'rc-deck', front: 'q2', back: 'a2', created: now }]); await same('addDeckWithCards');
   await db.addImport({ decks: [], cards: [{ id: 'rc-3', deckId: 'rc-deck', front: 'q3', back: 'a3', created: now }], reviewLog: [], cardStates: [{ cardId: 'rc-3', due: now, state: 2, stability: 3, difficulty: 5, reps: 1, lapses: 0 }] }); await same('addImport');
   await db.putStates([{ cardId: 'rc-1', due: now + 1000, state: 2, stability: 2, difficulty: 5, reps: 1, lapses: 0 }]); await same('putStates');

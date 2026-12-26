@@ -131,6 +131,16 @@ await page.click('#snRaise'); await page.waitForFunction(() => !document.getElem
 ok(await page.evaluate(async () => { const db = await import('./js/db.js'); const [p, c] = [await db.getDeck('Pp'), await db.getDeck('Cc')]; return [p.newPerDay, c.newPerDay]; }).then(([pn, cn]) => pn >= planN && cn === planN), 'Raise sets the parent to at least N and the deck to N (' + planN + ')');
 ok(/subdeck's limit holds it back/.test(await page.locator('[data-newplan=Pq]').textContent()) && await page.locator('[data-setnew=Pq]').count() === 0, 'a subdeck\'s limit holds it back: a note, no button');
 await run(async () => { const db = await import('./js/db.js'); for (const id of ['Cc', 'Pp', 'Cq', 'Pq']) await db.deleteDeck(id); });
+// A deck without a limit of its own, three subdecks on the Preset (20 a day each): together they start 60 a day, enough for the 45 a day that 90 cards need.
+await run(async () => {
+  const db = await import('./js/db.js'); const now = Date.now(), x = new Date(now - 4 * 3600000 + 6 * 86400000);
+  const examDate = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  await db.addDeckWithCards({ id: 'Up', name: 'Course', color: '#46A758', created: now + 20, examDate }, []);
+  for (const k of ['Ua', 'Ub', 'Uc']) await db.addDeckWithCards({ id: k, name: k, parentId: 'Up', color: '#46A758', created: now + 21 }, Array.from({ length: 30 }, (_, i) => ({ id: k + i, deckId: k, front: k + i, back: k + i, tags: [], created: i })));
+});
+await page.reload(); await page.waitForSelector('[data-newplan=Up]');
+ok(await page.locator('[data-setnew=Up]').count() === 0 && await page.locator('.exam-row:has([data-newplan=Up]) .on-track').count() === 1, 'subdecks that together start enough a day are On track (no button)');
+await run(async () => { const db = await import('./js/db.js'); for (const id of ['Ua', 'Ub', 'Uc', 'Up']) await db.deleteDeck(id); });
 // Nested: Grand (own 20) > Mid (Preset, 10 cards of its own) > Deep (the exam deck), and Side (30 cards) next to Mid. Grand must allow
 // Deep's N plus what Mid's own cards and Side can start, and the Raise button says the number it saves.
 await run(async () => {

@@ -38,7 +38,7 @@ test('mixed: reviews and learning cards by due time, then the new cards (due rev
   const old = buildQueue(w.cards, w.states, 3, NOW, Infinity, null, undefined, null);        // no setting passed at all
   assert.deepEqual(ids(build('mixed').queue), ids(old.queue));
   // reviews and learning cards by due time (unchanged since v4.57); the new cards used to be spread through them, now they follow
-  assert.deepEqual(ids(old.queue), ['r1', 'r2', 'r3', 'r4', 'L3', 'L1', 'L2', 'n1', 'n2', 'n3']);
+  assert.deepEqual(ids(old.queue), ['r1', 'r2', 'r3', 'r4', 'L3', 'L1', 'n1', 'n2', 'n3']);
 });
 
 test('before: learning cards first (by due time), then the reviews, then the new cards', () => {
@@ -57,8 +57,17 @@ test('before: a learning card not yet due waits in the waiting list, and takeNex
   assert.equal(takeNext(q.queue, q.waiting, NOW, 'before').card.id, 'r');
 });
 
-test('mixed and after keep a learning card inside the look-ahead in the queue, as before', () => {
-  for (const o of ['mixed', 'after']) { const b = build(o); assert.ok(ids(b.queue).includes('L2')); assert.deepEqual(b.waiting, []); }
+test('after keeps a learning card inside the look-ahead at the end of the queue', () => {
+  const b = build('after'); assert.equal(ids(b.queue).at(-1), 'L2'); assert.deepEqual(b.waiting, []);
+});
+
+test('mixed: a card rated Good a minute ago does not come straight back when Review is opened again', () => {
+  const w = { cards: [card('A'), card('n')], states: new Map([['A', { state: LEARNING, due: NOW + 9 * MIN }]]) };
+  const q = build('mixed', 1, Infinity, w);
+  assert.equal(takeNext(q.queue, q.waiting, NOW).card.id, 'n');
+  assert.equal(takeNext(q.queue, q.waiting, NOW).card.id, 'A', 'with nothing else left it comes early instead of making you wait');
+  const later = build('mixed', 1, Infinity, w);
+  assert.equal(takeNext(later.queue, later.waiting, NOW + 9 * MIN).card.id, 'A', 'and it goes first once its time has come');
 });
 
 test('after: the reviews, then the new cards, then the learning cards', () => {
@@ -76,7 +85,7 @@ test('learning cards due later today wait, in every mode', () => {
   w.cards.push(card('LL')); w.states.set('LL', { state: LEARNING, due: NOW + 2 * HOUR });
   for (const o of LEARN_ORDERS) {
     const b = build(o, 3, Infinity, w);
-    assert.deepEqual(b.waiting.map(x => x.card.id), o === 'before' ? ['L2', 'LL'] : ['LL']);    // 'before' also holds L2 (due in 5 min)
+    assert.deepEqual(b.waiting.map(x => x.card.id), o === 'after' ? ['LL'] : ['L2', 'LL']);    // 'before' and 'mixed' also hold L2 (due in 5 min)
     assert.ok(!ids(b.queue).includes('LL'));
   }
 });

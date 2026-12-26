@@ -339,3 +339,43 @@ test('searchCards: the same cards browseCards finds with the All filter', () => 
   assert.equal(searchCards(''), null);
   assert.equal(searchCards('tag:'), null);
 });
+
+// ---- words in any order, taking back a bulk change, adding tags ----
+import { undoCardEdits, addTags } from '../js/browse-logic.js';
+
+test('search finds all the words in any order, and a quoted search only the phrase', () => {
+  const hit = (q, text) => searchMatcher(q)(text);
+  const nerve = 'Axillary nerve injury | Fracture of the surgical neck of the humerus | shoulder';
+  assert.ok(hit('surgical humerus', nerve) && hit('humerus surgical', nerve) && hit('shoulder axill', nerve), 'any order, across front, back and tags');
+  assert.ok(!hit('surgical femur', nerve), 'every word has to be there');
+  assert.ok(hit('surgical neck', nerve) && hit('"surgical neck"', nerve) && !hit('"surgical humerus"', nerve), 'quotes keep the words together');
+  assert.ok(hit('vitamin c', 'Vitamin C: scurvy') && !hit('vitamin c', 'Vitamin K: clotting factors'), 'a one-letter word has to be a word of its own');
+  assert.ok(hit('type 2 diabetes', 'Diabetes, type 2') && !hit('type 2 diabetes', 'Diabetes type 1, seen in 12'));
+  assert.ok(hit('of th', 'loss of the arch'), 'still typing the last word: the start of a phrase counts');
+  assert.ok(!hit('a b', 'b and a'), 'only tiny words: as typed');
+  assert.ok(hit('心 肺', '肺と心') && !hit('心 肺', '心'), 'other scripts too');
+});
+
+test('undoCardEdits: only what the change did goes back, and only where it was not changed again', () => {
+  const a = card('a', { tags: ['x'] }), b = card('b', { flag: 2 }), c = card('c');
+  const after = [a, b, c].map(x => ({ ...x, flag: 3, updatedAt: 5 }));
+  const now = [{ ...after[0], front: 'edited meanwhile' }, { ...after[1], flag: 1 }, { ...after[2], updatedAt: 9 }, card('other')];
+  const back = undoCardEdits([a, b, c], after, now);
+  assert.deepEqual(back.map(x => x.id), ['a', 'c'], 'b was flagged again since, and stays');
+  assert.equal(back[0].front, 'edited meanwhile');
+  assert.ok(!('flag' in back[0]) && back[1].updatedAt === 9);
+  const p = card('p', { noteEditedAt: 1 }), q = { ...p, back: 'new', noteEditedAt: 2 };
+  assert.equal(undoCardEdits([p], [q], [q], 7)[0].noteEditedAt, 7, 'the Undo is the newest edit of a pair');
+  assert.deepEqual(undoCardEdits([a], [{ ...a, flag: 3 }], []), [], 'a card deleted since stays deleted');
+});
+
+test('addTags adds only what a card does not have', () => {
+  const cs = [card('a', { tags: ['Bio'] }), card('b', { tags: [] }), card('c', { tags: ['bio', 'exam'] })];
+  assert.deepEqual(addTags(cs, ['bio', 'exam']).map(c => [c.id, c.tags]), [['a', ['Bio', 'exam']], ['b', ['bio', 'exam']]]);
+});
+
+test('realChanges: only the fields the editor really changed', async () => {
+  const { realChanges } = await import('../js/browse-logic.js');
+  const card = { front: 'a', back: 'b', tags: ['x'], noteExtra: 'hook' };
+  assert.deepEqual(realChanges(card, { front: 'a', back: 'B', tags: ['x'], frontImage: '', frontSounds: [], typeIn: null, noteExtra: '' }), { back: 'B', noteExtra: '' });
+});

@@ -30,3 +30,10 @@ test('splitBack drops the "Element N:" prefixes of an elements card', async () =
   const { splitBack } = await import('../js/leech-logic.js');
   assert.deepEqual(splitBack('Negligence\nElement 1: Duty\nElement 2: Breach\nelement 3) Causation'), ['Negligence', 'Duty', 'Breach', 'Causation']);
 });
+
+test('beforeLeech: only the tag and the suspension go back, the text stays as it is now', async () => {
+  const { beforeLeech } = await import('../js/leech-logic.js');
+  const now = { id: 'a', back: 'corrected', tags: ['x', 'leech'], suspended: true };
+  assert.deepEqual(beforeLeech(now, { id: 'a', back: 'old', tags: ['x'] }), { id: 'a', back: 'corrected', tags: ['x'] });
+  assert.deepEqual(beforeLeech(now, { tags: ['leech'], suspended: false }).tags, ['x', 'leech'], 'a card that had the tag before keeps it');
+});

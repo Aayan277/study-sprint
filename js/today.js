@@ -14,7 +14,7 @@ import { lastStatus } from './sync-state.js';
 import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from './exam.js';
 import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
-import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML } from './ui.js';
+import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML, focusIfLost } from './ui.js';
 import { dueForecast } from './stats-calc.js';
 import { emptyStartHTML, wireEmptyStart, createFirstDeck } from './empty-state.js';
 import { drawCard as drawInstallCard } from './install.js';
@@ -75,6 +75,20 @@ export async function renderToday(el) {
     <div class="resume">
       <span><b>${esc(deckPath(data.decks, testId))}</b> · ${esc(store.progressLabel(test))}</span>
       <a class="btn small ghost" id="resumeTest" href="#/test/${encodeURIComponent(testId)}">${test.state.marking ? 'Resume marking' : 'Resume test'}</a>
+    </div>` : '';
+  // The questions missed in a finished test, until they are reviewed or 3 days old (kept by mock-exam-store.js keepMissed).
+  let missedTest = null;
+  try { missedTest = JSON.parse(localStorage.getItem('study-sprint-test-missed')); } catch { /* storage unavailable, or not readable */ }
+  let missedIds = [];
+  if (!testHTML && missedTest?.missed && data.decks.some(d => d.id === missedTest.deckId)) {
+    const missed = missedTest.missed, here = new Set(data.cards.map(c => c.id));
+    const since = new Set(data.history.filter(l => l.timestamp > missed[l.cardId] && l.source !== 'test').map(l => l.cardId));
+    missedIds = Object.keys(missed).filter(id => here.has(id) && !since.has(id) && dayStart() - dayStart(missed[id]) < 3 * 864e5);
+  }
+  const missedHTML = missedIds.length ? `
+    <div class="resume">
+      <span><b>${esc(deckPath(data.decks, missedTest.deckId))}</b> · ${plural(missedIds.length, 'question')} missed in your test</span>
+      <button class="btn small ghost" type="button" id="missedBtn">Drill missed</button>
     </div>` : '';
   // Learning steps a new card in this queue goes through (only the ones under a day count: a "1d" step is another day's
   // review, not more time today). Each new card counts with the options of the deck it is in (a subdeck may have its own).
@@ -178,12 +192,12 @@ export async function renderToday(el) {
           ${top.map(mDeckRow).join('')}
         </section>`;
       return `
-      ${resumeHTML}${testHTML}
+      ${resumeHTML}${testHTML}${missedHTML}
       <div class="mt-grid">
         <section class="today-hero mt-hero" aria-label="Today's work">${hero}${overHTML}</section>
+        ${rescueHTML()}
         ${progress}
         <div class="mt-main">
-          ${rescueHTML()}
           <div id="whatsNewSlot"></div>
           <div id="ownNoticeSlot"></div>
           <div id="installSlot"></div>
@@ -204,7 +218,7 @@ export async function renderToday(el) {
       </div>
       ${!data.cards.length && !data.hiddenCount ? emptyStartHTML({ courseId: firstDeckId, manual: ownDecks.length ? 'card' : 'deck' })
       : modern ? modernBody() : `
-      ${resumeHTML}${testHTML}
+      ${resumeHTML}${testHTML}${missedHTML}
       <section class="today-hero" aria-label="Today's work">
         <div class="th-main">
           ${ring(tr.frac, 84, 8, tr.state !== 'todo' ? icon('check', 'ring-check') : `<b class="mono">${tr.done}</b><small class="mono">/${tr.total}</small>`)}
@@ -313,18 +327,20 @@ export async function renderToday(el) {
     const sub = { limit: startable(deck, false), text: 'A subdeck\'s limit holds it back' };
     const lowestParent = parents.reduce((a, b) => (b.limit < a.limit ? b : a), { limit: Infinity });
     const lowest = lowestParent.limit < sub.limit ? lowestParent : sub;
-    return { unstarted, n, now: Math.min(own(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < p.need) };
+    return { unstarted, n, now: Math.min(explicit(deck) ? own(deck) : startable(deck), lowest.limit), blocked: sub.limit < n ? sub.text : '', parents: parents.filter(p => p.limit < p.need) };
   };
   const newPlanHTML = (deck, info, mock = '') => {
     const { unstarted, n, now, blocked, parents } = newPlan(deck, info);
     const inside = subtreeIds(data.decks, deck.id);
     const total = data.cards.filter(c => inside.has(c.deckId)).length, started = total - unstarted;
-    const ok = !!unstarted && info.daysLeft >= 1 && now >= n && !parents.length;
+    // (not with 10 or more reviews left over from earlier days: a deck that is behind is not on track, however many cards were started)
+    const today = dayStart(), behind = data.cards.filter(c => inside.has(c.deckId) && data.statesById.get(c.id)?.state > NEW && data.statesById.get(c.id).due < today).length >= 10;
+    const paceOk = !!unstarted && info.daysLeft >= 1 && now >= n && !parents.length, ok = paceOk && !behind;
     const by = new Date(info.start).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     // A button only when setting this deck's limit is enough; otherwise say which limit holds it back.
     const plan = !unstarted || info.daysLeft < 1 ? '' : `<p class="exam-new" data-newplan="${esc(deck.id)}">
       <span><b>${n} new a day</b> · by ${esc(by)}</span>
-      ${ok ? '' : blocked ? `<span class="small" data-blocked>${esc(blocked)}</span>`
+      ${paceOk ? '' : blocked ? `<span class="small" data-blocked>${esc(blocked)}</span>`
         : `<button class="btn ghost small" type="button" data-setnew="${esc(deck.id)}">Set to ${n} a day</button>`}</p>`;
     // One bar per exam: the cards started out of all the cards in the deck and its subdecks, with "On track" beside it.
     const bar = !total ? '' : `<div class="exam-prog"><span class="exam-bar" role="progressbar" aria-label="Cards started" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${started}" aria-valuetext="${started} of ${total} cards started"><i style="width:${Math.round(started / total * 100)}%"></i></span>${ok ? `<span class="on-track small">${icon('check')} On track</span>` : ''}</div>`;
@@ -335,7 +351,7 @@ export async function renderToday(el) {
     const deck = data.decks.find(d => d.id === deckId);
     const info = examInfo(deck);
     if (!deck || !info) return;
-    const { n, parents } = newPlan(deck, info);
+    const { n, now, parents } = newPlan(deck, info);
     // A parent deck with its own limit below ${n} would still cut this deck short: say so, and offer to raise it too.
     const top = parents.reduce((a, b) => (b.limit < a.limit ? b : a), parents[0] || null);
     // The deck's own limit may already be enough: then only the parents need raising and there is nothing else to set.
@@ -345,7 +361,7 @@ export async function renderToday(el) {
     openSheet(`
       <h2 id="sheetTitle">Set ${n} new cards a day?</h2>
       ${top ? `<p class="rs-warn" role="status"><b>${esc(top.deck.name)}</b> allows ${top.limit} a day, so ${esc(deck.name)} would still get fewer than ${n}.</p>` : ''}
-      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
+      <p><b>${esc(deck.name)}</b> will give you up to ${n} new cards a day, enough to start every card with ${info.daysLeft === 1 ? '1 day' : info.daysLeft + ' days'} to go. Now it allows ${Number.isFinite(deck.newPerDay) ? deck.newPerDay : data.decks.some(d => d.parentId === deck.id) ? now : 'the Preset of ' + newPreset(data.settings)}. You can change it any time in Edit deck.</p>
       <div class="sheet-actions">
         <button class="btn ghost" type="button" id="snNo">Cancel</button>
         ${top ? `<button class="btn ${deckOk ? 'primary' : 'ghost'}" type="button" id="snRaise">Raise ${esc(top.deck.name)} to ${raised.get(top.deck.id)}</button>` : ''}
@@ -488,6 +504,7 @@ export async function renderToday(el) {
       $('rbPre').textContent = `~${Math.ceil(rescue.offer.backlog / rescueDays)} overdue + ${rescue.offer.typical} usual a day`;
     }));
     $('startBtn')?.addEventListener('click', () => launch({ deckIds: chosen }));
+    $('missedBtn')?.addEventListener('click', () => launch({ deckIds: [missedTest.deckId], kind: 'ids', cardIds: missedIds, label: 'Drill missed' }));
     // "Review N more": lift the review limit of the decks being studied for the rest of today.
     $('moreRevBtn')?.addEventListener('click', async () => { await liftReviewLimit(data, chosen.length ? chosen : allIds); renderToday(el); });
     $('optBtn')?.addEventListener('click', () => openOptions());
@@ -500,7 +517,7 @@ export async function renderToday(el) {
     drawForecastDetail();
     $('mfDetail')?.setAttribute('aria-live', 'polite');      // announce only the day a person picks, not the first line
     el.querySelectorAll('[data-setnew]').forEach(b => b.addEventListener('click', () => askSetNew(b.dataset.setnew)));
-    $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], () => renderToday(el), { choices: ids }); });
+    $('addExamBtn')?.addEventListener('click', () => { const ids = coursesWithoutExam().map(d => d.id); openExamSheet(ids[0], async () => { await renderToday(el); focusIfLost('#addExamBtn', '#screen'); }, { choices: ids }); });
     el.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => launch({ deckIds: [b.dataset.prep], deckId: b.dataset.prep, kind: 'prep' })));
     // Exam week: a mock exam on the deck (js/mock-exam-sheet.js loads when first needed).
     el.querySelectorAll('[data-mock]').forEach(b => b.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(b.dataset.mock, { mock: true })));

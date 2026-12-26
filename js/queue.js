@@ -83,7 +83,7 @@ export function splitCards(cards, statesById, now = Date.now(), exam = null) {
 // With rescue.pauseNew, decks without an exam get no new cards while the plan runs.
 // learnOrder (cleanLearnOrder) is where the learning cards (kind 'learn') go, after the limits have been applied (learning
 // cards are never held back, so the limits count the same in all three):
-//   'mixed'   the reviews and learning cards by due time (the default), then the new cards
+//   'mixed'   the reviews and learning cards that are due, by due time (the default), then the new cards
 //   'before'  learning cards that are due first (by due time; not yet due ones wait in `waiting`), then the reviews, then the new cards
 //   'after'   the reviews, then the new cards, then the learning cards
 // Due reviews always come before new cards are introduced (v4.80).
@@ -102,11 +102,14 @@ export function queueFrom(split, newLimit, reviewLimit = Infinity, answered = ne
   const capped = capReviews(reviews, reviewLimit);
   const order = cleanLearnOrder(learnOrder);
   // Due reviews come before new cards are introduced (v4.80): new cards follow the reviews and learning cards of the session.
-  if (order === 'mixed') return { queue: [...capped, ...news], waiting, newAvailable };
   const learn = capped.filter(x => x.kind === 'learn'), rest = capped.filter(x => x.kind !== 'learn');
-  if (order === 'before') {       // a learning card still inside the look-ahead waits for its time, as in 'mixed'
-    waiting = [...waiting, ...learn.filter(x => x.due > now)].sort((a, b) => a.due - b.due);
-    return { queue: [...learn.filter(x => x.due <= now), ...rest, ...news], waiting, newAvailable };
+  if (order !== 'after') {
+    // A learning card still inside the look-ahead waits for its time (or until nothing else is left: takeNext). Otherwise a card you
+    // just rated Good would come straight back whenever the app was closed and opened again.
+    const early = x => x.kind === 'learn' && x.due > now;
+    waiting = [...waiting, ...learn.filter(early)].sort((a, b) => a.due - b.due);
+    const first = order === 'mixed' ? capped.filter(x => !early(x)) : [...learn.filter(x => !early(x)), ...rest];
+    return { queue: [...first, ...news], waiting, newAvailable };
   }
   const queue = [...rest, ...news, ...learn];
   return { queue, waiting, newAvailable };

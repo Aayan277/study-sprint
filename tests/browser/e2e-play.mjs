@@ -98,7 +98,9 @@ await page.waitForTimeout(700);
 ok(await page.evaluate(() => document.querySelector('#pPrompt').classList.contains('gone')), 'Flash 0.5s hides the question');
 const p2 = (await page.evaluate(() => document.querySelector('#pPrompt').textContent));
 const ans = byBack[p2];
-await page.fill('#pInput', ans.slice(0, -1) + (ans.length > 4 ? '' : ''));   // drop last letter = 1 typo
+// Drop the last letter of the longest word = 1 typo. (Not simply the last word: "bia" for "bias" is refused, as slips in very short words are.)
+const long = ans.split(' ').sort((a, b) => b.length - a.length)[0];
+await page.fill('#pInput', ans.replace(long, long.slice(0, -1)));
 await page.keyboard.press('Enter'); await page.waitForSelector('.fb');
 ok((await page.textContent('.fb-mark')).includes('Correct') || ans.length < 5, `typing with one typo accepted (${ans})`);
 await page.screenshot({ path: SP + '/p-typing.png' });

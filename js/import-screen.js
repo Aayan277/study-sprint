@@ -18,7 +18,7 @@ import { examOptions } from './exam.js';
 import { DECK_COLORS } from './decks.js';
 import { FIRST_REVIEW_KEY } from './onboarding.js';
 import { sizeText } from './media.js';
-import { $, esc, plural, toast, dismissToast, icon, undoOpts, foldOpen, saveFold } from './ui.js';
+import { $, esc, plural, toast, dismissToast, icon, undoOpts, foldOpen, saveFold, focusIfLost } from './ui.js';
 import { replace as navReplace, back as navBack } from './nav.js';
 import { sharedKind } from './share-logic.js';
 import { readDocument, isDocFile, pagesToText, pagesToMarkdown, textPages, splitParts, docPrompt, charCount, hasText, AI_SITES, MAX_BYTES, tooBigMessage } from './doc-import.js';
@@ -445,7 +445,7 @@ async function readDoc(file) {
     status.hidden = true;
     if (err.code) { showError(err.message); return; }
     console.error(err);
-    showError(`Couldn't read ${file.name}. ${!navigator.onLine && what === 'PDF' ? 'PDFs need an internet connection the first time.' : what === 'PDF' ? 'Is it a PDF that opens on your device?' : 'Is it a PowerPoint (.pptx) file? Older .ppt files need to be saved as .pptx first.'}`);
+    showError(`Couldn't read ${file.name}. ${!navigator.onLine ? `${what === 'PDF' ? 'PDFs' : 'PowerPoint files'} need an internet connection the first time.` : what === 'PDF' ? 'Is it a PDF that opens on your device?' : 'Is it a PowerPoint (.pptx) file? Older .ppt files need to be saved as .pptx first.'}`);
   }
 }
 
@@ -839,8 +839,11 @@ function wirePreview() {
   });
   $('plist').addEventListener('click', e => {
     const del = e.target.closest('[data-del]'); if (!del) return;
-    S.cards.splice(+del.closest('li').dataset.i, 1);
+    const i = +del.closest('li').dataset.i;
+    S.cards.splice(i, 1);
     renderList();
+    const rows = $('plist').querySelectorAll('[data-del]');
+    focusIfLost(rows[Math.min(i, rows.length - 1)], '#pasteBox');
   });
 
   $('ankiChange').addEventListener('click', () => {

@@ -239,11 +239,11 @@ export function customQueue(kind, data, cards, days = 3, ids = [], opts = {}) {
 // "Not today" for the catch-up banner: remembered on this device for the study day (localStorage).
 export const RESCUE_DISMISS = 'study-sprint-rescue-dismissed';
 export const dismissRescueToday = (now = Date.now()) => { try { localStorage.setItem(RESCUE_DISMISS, String(dayStart(now))); } catch { /* the banner just comes back on a reload */ } };
-// "Reset this device": forget what this device remembered being dismissed (mix-up pairs and the catch-up banner).
+// "Reset this device": forget what this device remembered being dismissed (mix-up pairs and the catch-up banner), and the last test's missed questions.
 // (The mix-up key is confusion.js DISMISS_KEY; it is repeated here so Today does not load Play's modules at start: a test checks they match.)
 export const MIX_DISMISS = 'study-sprint-mix-dismissed';
 export function clearDismissals(storage = globalThis.localStorage) {
-  for (const k of [MIX_DISMISS, RESCUE_DISMISS]) { try { storage.removeItem(k); } catch { /* no storage: nothing to clear */ } }
+  for (const k of [MIX_DISMISS, RESCUE_DISMISS, 'study-sprint-test-missed']) { try { storage.removeItem(k); } catch { /* no storage: nothing to clear */ } }
 }
 // The time a finished plan is cleared with: the plan's own, so a newer plan from another device always wins (sync keeps the newest).
 export const rescueClearAt = saved => (Number.isFinite(saved?.at) ? saved.at : 0);

@@ -206,6 +206,12 @@ const contrast = await occPhone.evaluate(() => {
   return (1.05) / (lum(r, gr, b) + .05);
 });
 ok(contrast >= 3, 'light mode: covered boxes contrast >= 3:1 with the picture (' + contrast.toFixed(2) + ')');
+// And it is solid: over black it is the same colour as over white, so the label under it can't be read.
+ok(await occPhone.evaluate(() => {
+  const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const over = base => { g.fillStyle = base; g.fillRect(0, 0, 1, 1); g.fillStyle = getComputedStyle(document.querySelector('.rv-front .occ-mask:not(.occ-ask)')).backgroundColor; g.fillRect(0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data.join(); };
+  return over('#fff') === over('#000');
+}), 'light mode: nothing shows through a covered box');
 await occPhone.screenshot({ path: SP + '/occ-review-375-light.png' });
 await noSideways(occPhone, 'in occlusion Review');
 const occDesk = await open({ width: 1440, height: 900 });

@@ -199,10 +199,16 @@ const done = req => new Promise((resolve, reject) => {
 });
 // Resolves when a whole transaction has been saved to disk.
 const finished = tx => new Promise((resolve, reject) => {
+  const fail = err => { failedSaves.add(err); reject(err); };
   tx.oncomplete = () => resolve();
-  tx.onerror = () => reject(tx.error);
-  tx.onabort = () => reject(tx.error || new Error('Save was cancelled'));
+  tx.onerror = e => fail(tx.error || e.target?.error || new Error('Save failed'));
+  tx.onabort = () => fail(tx.error || new Error('Save was cancelled'));
 });
+// The errors of saves that did not work, so app.js can tell a failed save nothing else dealt with from any other error.
+const failedSaves = new WeakSet();
+export const isFailedSave = err => !!err && typeof err === 'object' && (failedSaves.has(err) || err.name === 'QuotaExceededError');
+// One change: its result, once it is really on the disk. (On a full device the request can work and the save after it still fail.)
+const doneAndSaved = async (tx, req) => { await finished(tx); return req.result; };
 // Runs the steps that fill a transaction, then waits for it to be saved. If a step throws, the transaction
 // is cancelled so nothing is saved, and the error is passed on. (IndexedDB doesn't do this by itself when
 // the code is inside an async function: it would save whatever was done before the error.)
@@ -278,7 +284,8 @@ function keptStillUnsafe(patches, unchanged) {
     if (patch) {
       if (!e.rows) continue;                                  // still being read: it may or may not hold this save
       const key = KEY_OF[name];
-      const rows = e.rows;
+      // (Changed cards go into a new array: Browse and Stats remember what they worked out for a cards array by the array itself.)
+      const rows = name === 'cards' ? (e.rows = e.rows.slice()) : e.rows;
       const find = k => { let lo = 0, hi = rows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][key] < k) lo = m + 1; else hi = m; } return lo; };
       const ok = [...(patch.put || []), ...(patch.del || [])].every(x => typeof (x[key] ?? x) === 'string');
       if (!ok || rows.some((r, i) => i && !(rows[i - 1][key] < r[key]))) continue;       // keys that are not text, or rows not in key order: drop the read instead
@@ -299,7 +306,8 @@ export async function getAllByIndex(name, index, value) {
 }
 // Saves here are made on this device, so they're stamped with the time (see sync-data.js).
 export async function put(name, value) {
-  const key = await done((await store(name, 'readwrite')).put(stamp(name, value, stampTime())));
+  const tx = (await openDB()).transaction(name, 'readwrite');
+  const key = await doneAndSaved(tx, tx.objectStore(name).put(stamp(name, value, stampTime())));
   changed();
   return key;
 }
@@ -546,18 +554,23 @@ export async function withMediaReader(fn) {
 // Delete a deck plus everything that belongs to it: its cards, their schedules and their review history.
 // All in one transaction, so it can't half-finish.
 // Returns what was removed (see restoreSnapshot), so the delete can be undone.
-export async function deleteDeck(deckId) {
+export const deleteDeck = deckId => deleteDecks([deckId]);
+// Several decks (a deck and its subdecks), all or nothing. `moved`: decks saved in the same step (subdecks that move up instead).
+export async function deleteDecks(deckIds, { moved = [] } = {}) {
   const db = await openDB();
   const tx = db.transaction(['decks', 'cards', 'cardStates', 'reviewLog', 'deleted'], 'readwrite');
   const now = stampTime();
   const cards = tx.objectStore('cards');
   const snap = emptySnapshot();
-  tx.objectStore('decks').get(deckId).onsuccess = e => { if (e.target.result) snap.decks.push(e.target.result); };
-  tx.objectStore('decks').delete(deckId);
-  markDeleted(tx, 'decks', deckId, now);
-  cards.index('deckId').getAllKeys(deckId).onsuccess = e => {
-    for (const cardId of e.target.result) deleteCardIn(tx, cardId, now, snap);
-  };
+  for (const d of moved) tx.objectStore('decks').put(stamp('decks', d, now));
+  for (const deckId of deckIds) {
+    tx.objectStore('decks').get(deckId).onsuccess = e => { if (e.target.result) snap.decks.push(e.target.result); };
+    tx.objectStore('decks').delete(deckId);
+    markDeleted(tx, 'decks', deckId, now);
+    cards.index('deckId').getAllKeys(deckId).onsuccess = e => {
+      for (const cardId of e.target.result) deleteCardIn(tx, cardId, now, snap);
+    };
+  }
   await finished(tx);
   scheduleChanges++;
   changed();
@@ -762,7 +775,8 @@ export async function saveReview(state, log) {
 
 // Save a review-log row without changing any schedule (e.g. a Play answer on a card that isn't due).
 export async function addLog(log) {
-  const id = await done((await store('reviewLog', 'readwrite')).add(stamp('reviewLog', log, stampTime())));
+  const tx = (await openDB()).transaction('reviewLog', 'readwrite');
+  const id = await doneAndSaved(tx, tx.objectStore('reviewLog').add(stamp('reviewLog', log, stampTime())));
   changed(keptStill({}, KEPT));       // (no card or schedule changed)
   return id;
 }
@@ -955,7 +969,35 @@ export async function reviewTimes(cardIds) {
 
 // Save edited cards (front, back, tags, suspended, buried, flag, deck). Counts as a schedule change
 // because suspending or burying changes what Review shows.
-export async function saveCards(cards) { await putMany('cards', cards); scheduleChanges++; }
+// A small save (up to 500 cards) is also written into the kept cards, so the next screen need not read the whole library again.
+export async function saveCards(cards) {
+  if (cards.length > 500) { await putMany('cards', cards); scheduleChanges++; return; }
+  const db = await openDB();
+  const tx = db.transaction('cards', 'readwrite'), os = tx.objectStore('cards'), now = stampTime();
+  const saved = cards.map(c => stamp('cards', c, now));
+  await inTx(tx, () => saved.forEach(c => os.put(c)));
+  scheduleChanges++;
+  changed(keptStill({ cards: { put: saved } }, ['cardStates']));
+}
+// Change cards as they are now, read and saved in one step. A screen can hold a card from before a sync: saving that copy with a new flag would
+// also put its old text back. change(card) returns the changed card, or null to leave it. A card that is gone stays gone.
+// Returns { before, after }: the changed cards as they were and as they were saved (for an Undo).
+export async function changeCards(ids, change) {
+  const db = await openDB();
+  const tx = db.transaction('cards', 'readwrite'), os = tx.objectStore('cards'), now = stampTime();
+  const before = [], after = [];
+  await inTx(tx, async () => {
+    for (const card of await Promise.all([...ids].map(id => done(os.get(id))))) {
+      const next = card && change(card);
+      if (!next) continue;
+      before.push(card); after.push(stamp('cards', next, now));
+    }
+    after.forEach(c => os.put(c));
+  });
+  scheduleChanges++;
+  changed(after.length > 500 ? [] : keptStill({ cards: { put: after } }, ['cardStates']));
+  return { before, after };
+}
 
 // ---------- settings ----------
 // Returns every setting, filling in defaults for anything never saved.
@@ -1252,9 +1294,23 @@ export async function importAll(data, { everywhere = false } = {}) {
       }
     }
     const oldKeys = await done(tx.objectStore('settings').getAllKeys());
+    // Signed out: something you deleted and now bring back with the backup is newer than its delete, so signing in doesn't delete it again.
+    // Only what is really gone counts: a card that was reset and then studied again still has the reset's delete marker, and there the
+    // account's newer schedule must win over the backup's.
+    const deletedAt = new Map();
+    if (!everywhere) {
+      for (const t of await done(tx.objectStore('deleted').getAll())) deletedAt.set(t.key, t.deletedAt);
+      for (const n of ['decks', 'cards', 'cardStates']) for (const k of await done(tx.objectStore(n).getAllKeys())) deletedAt.delete(tombstoneKey(n, k));
+    }
     ['decks', 'cards', 'cardStates', 'reviewLog'].forEach(n => tx.objectStore(n).clear());
     // The cards are replaced without delete markers: the files the old cards used are not "dropped" (sync.js sweepMedia), so start that list again.
-    if (!everywhere) tx.objectStore('settings').delete('mediaRefs');
+    if (!everywhere) {
+      tx.objectStore('settings').delete('mediaRefs');
+      // Signed out: the backup is older than what this device last had from the account. Start the sync bookmarks again, so signing back in
+      // compares everything (the newest of each card wins) instead of skipping what it thinks this device already has.
+      const st = await done(tx.objectStore('settings').get('syncState'));
+      if (st?.userId) tx.objectStore('settings').put({ userId: st.userId, lastSeq: 0, pushedUntil: 0, lastSync: st.lastSync || 0 }, 'syncState');
+    }
     // Backups from before sync existed are filled in the same way as the version 2 upgrade.
     const kept = {};
     for (const name of Object.keys(SYNC_ID)) {
@@ -1263,9 +1319,10 @@ export async function importAll(data, { everywhere = false } = {}) {
         let rec = upgradeRecord(name, x, now);
         if (name === 'reviewLog') rec = cleanMixedWith(rec);
         if (name === 'cards') rec = cleanTypeIn(cleanAccept(rec));
-        if (everywhere) { rec = { ...rec, updatedAt: now }; delete rec.syncedAt; }
+        const key = tombstoneKey(name, rec[SYNC_ID[name]]);
+        if (everywhere || deletedAt.has(key)) { rec = { ...rec, updatedAt: Math.max(now, (deletedAt.get(key) || 0) + 1) }; delete rec.syncedAt; }
         tx.objectStore(name).put(rec);
-        tx.objectStore('deleted').delete(tombstoneKey(name, rec[SYNC_ID[name]]));   // an old delete marker would delete it again when syncing
+        tx.objectStore('deleted').delete(key);   // an old delete marker would delete it again when syncing
         kept[name].add(String(rec[SYNC_ID[name]]));
       }
     }

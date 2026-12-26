@@ -125,6 +125,7 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   const cfg = cleanCfg({ ...cfgIn, counts: playCountsAsReviews(data.settings) });
   prepared ||= await preparePool(loaded, deckId, active, cfg);
   if (!prepared || !active()) return false;
+  await (await import('./mock-exam.js')).finishSavedTest();          // (this test takes the place of the last one)
   // The user may have turned on generated options after the sheet opened.
   if (!prepared.dirs && usesOptions(cfg)) {
     prepared = await runSteps(prepareSteps(prepared.cards, prepared.groups), active);

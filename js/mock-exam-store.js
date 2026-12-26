@@ -8,6 +8,7 @@ import * as db from './db.js';
 import { recentMisses, parseRun, cleanPrefs, cleanHistory, cleanCfg, addResult } from './mock-exam-logic.js';
 
 const RUN = 'study-sprint-test-run', STATE = 'study-sprint-test-state';
+const MISSED = 'study-sprint-test-missed';      // (today.js reads it by name, so it need not load this file)
 export const KEYS = [RUN, STATE];     // for the "storage" event: another tab changed the test
 
 let mem = null;          // used when storage is blocked: the test works but cannot be resumed after a reload
@@ -63,6 +64,20 @@ export function saveState(state) {
   return true;
 }
 export function clearSaved() { mem = null; persistent = true; try { localStorage.removeItem(RUN); localStorage.removeItem(STATE); } catch { /* nothing to clear */ } }
+
+// The questions missed in this deck's tests, for "Drill missed" on Today: { deckId, missed: { card id: when } }. It outlives the test itself
+// (Done clears that). Today leaves out the ones reviewed since, and the ones older than 3 days. A test of the same deck keeps what it did not
+// ask, so getting 1 of 10 right in a retest leaves the other 9; a test of another deck starts over. No typed answers are kept.
+export function keepMissed(run, state, ids) {
+  try {
+    const before = JSON.parse(localStorage.getItem(MISSED));
+    const missed = before?.deckId === run.deckId && before.missed ? before.missed : {};
+    for (const q of run.questions) delete missed[q.cardId];
+    for (const id of ids) missed[id] = state.finished;
+    if (Object.keys(missed).length) localStorage.setItem(MISSED, JSON.stringify({ deckId: run.deckId, missed }));
+    else localStorage.removeItem(MISSED);
+  } catch { /* storage unavailable: Today just doesn't offer them */ }
+}
 
 // A quota can be reached *after* setup as answers grow. Keep the current
 // copy available on navigation in this tab, without losing the last good disk copy.

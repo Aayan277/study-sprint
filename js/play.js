@@ -25,7 +25,7 @@ import { giveBackNewFor } from './queue.js';
 import { chainMap, deckChoices, deckPath, effectiveDeck } from './deck-tree.js';
 import { isTypingCard } from './type-in.js';
 import { openCardPanel } from './browse.js';
-import { checkTyped, buildAnswerIndex, indexedMixup } from './match.js';
+import { judgeTyped, buildAnswerIndex } from './match.js';
 import { withAccepted, canAccept, addAccepted } from './accept.js';
 import { plainText, mathHTML, answerText, answerTargets, shownOption } from './format.js';
 import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
@@ -37,7 +37,7 @@ import { refreshBadge } from './badge.js';
 import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { holdBack, releaseBack } from './nav.js';
 import { mathPending, mathReady } from './math.js';
-import { $, esc, plural, toast, onControl, setFocusMode, openSheet, closeSheet, icon, foldOpen, saveFold } from './ui.js';
+import { $, esc, plural, toast, onControl, setFocusMode, openSheet, closeSheet, icon, foldOpen, saveFold, focusIfLost } from './ui.js';
 import * as fx from './fx.js';
 
 const FORMATS = { classic: 'Classic', survival: 'Survival', lightning: 'Lightning' };
@@ -110,19 +110,18 @@ export async function renderPlay(el, requestedDeck) {
   stopRound();
   // Same data as Today and Review, so the exam's final pass (examCaps) and the new-card limits match theirs.
   // (loadAll gives every card too, as allCards, and with `history` the log rows since a moment: no second read of either.)
-  const { settings, decks, cards: visible, allCards: everyCard, logs, statesById, exam, newLeft, history: speedLogs } = await loadAll({ history: true, fullHistory: true });
+  const { settings, decks, cards, allCards: everyCard, logs, statesById, exam, newLeft, history: speedLogs } = await loadAll({ history: true, fullHistory: true });
   // Your usual answer times per question type (speed relative to you, not the timer): the last 60 days of Play.
   // (Read before the check below: every wait comes first, so nothing can change the screen between the check and the drawing.)
   const speed = speedProfiles(speedLogs);
   // You already moved to another screen: don't draw (or start a round) there. Quit and Esc call this directly, so no router
   // catches it; drawing into a box that left the page would wire $('customBtn') & co. to elements that are not there.
   if (!el.isConnected) return;
-  // Play works on plain-text copies (no bold or list marks), so options and typed answers compare cleanly.
+  // Play works on plain-text copies (no bold or list marks), so options and typed answers compare cleanly. They are made for the chosen deck only (inspectDeck).
   // Anything saved back (leeches, Card ⋯) uses the real card from the database instead.
   // (loadAll leaves out suspended cards, and cards buried until tomorrow.)
   // A card with a pair's noteId but no partner plays as an ordinary card (reverse.js loneIds; suspended partners still count).
   const lone = loneIds(everyCard);
-  const cards = visible.map(c => playCopy(lone.has(c.id) ? unpaired(c) : c));
   data = {
     settings, decks, cards, statesById,
     // Cards that an exam's final pass brings forward count as due today (see exam.js).
@@ -164,7 +163,7 @@ export async function renderPlay(el, requestedDeck) {
   // Keep one pool for this visit. Only a deck change requires checking the cards again.
   let selection;
   function inspectDeck(id) {
-    const pool = cards.filter(c => chains.get(c.deckId)?.includes(id));
+    const pool = cards.filter(c => chains.get(c.deckId)?.includes(id)).map(c => playCopy(lone.has(c.id) ? unpaired(c) : c));
     const hasCloze = pool.some(isFrontOnly);
     const mcFront = canMultipleChoice(pool, 'front'), mcBack = canMultipleChoice(pool, 'back');
     const typeCount = playableCards(pool, 'typing').length;
@@ -307,7 +306,8 @@ function start(el, opts) {
     answered: false, raf: 0, autoTimer: 0, flashTimer: 0,
     saving: Promise.resolve()          // answers are saved one after another in the background
   };
-  G.mixIndex = buildAnswerIndex(all, c => { const q = questionFor(c, 'typing'); return q?.answer ? typingTargets(q, c) : []; }, MIX_SCAN_MAX);
+  // (a wrong typed answer that is another card's answer is a mix-up: judgeTyped in match.js; the look-through is capped)
+  G.mixIndex = buildAnswerIndex(all, c => { const q = questionFor(c, 'typing'); return q?.answer ? typingTargets(q, c) : []; }, 2000);
   setFocusMode(true);
   holdBack('session', backPressed);        // Back (an edge swipe) does what Quit does: asks before leaving a round that has answers
   el.innerHTML = `
@@ -486,7 +486,11 @@ function answer(choice) {
     $('pInput').disabled = true;
     // Answers the person asked to accept ("Accept this answer from now on") count too, when the question asks for the card's back.
     const targets = typingTargets(G.q, G.card);
-    if (choice !== null) { given = choice; const res = checkTyped(choice, G.q.answer === G.card.back ? withAccepted(targets, G.card) : targets, { forgiving: !G.hard }); ok = res.correct; exact = res.exact; target = res.target; if (!ok) mixedWith = typedMixup(choice); }
+    if (choice !== null) {
+      given = choice;
+      ({ correct: ok, exact, target, mixedWith } = judgeTyped(choice, G.q.answer === G.card.back ? withAccepted(targets, G.card) : targets,
+        { forgiving: !G.hard, card: G.card, index: () => G.mixIndex }));
+    }
   } else {
     if (choice !== null) {
       given = G.opts[choice]; ok = given === G.q.answer;
@@ -562,15 +566,6 @@ function answer(choice) {
     // Long answers can push the Next button below the screen, so bring it into view.
     $('nextBtn').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-}
-
-// A wrong typed answer that is exactly (no typo forgiveness) the answer of another card of this round's pool: that card's
-// id. Siblings of the same note don't count (their answers are on this card's front). The look-through is capped.
-// The index is built once when the round starts (G.mixIndex), so a wrong answer is one lookup.
-const MIX_SCAN_MAX = 2000;
-function typedMixup(typed) {
-  if (!String(typed).trim()) return undefined;          // a skip
-  return indexedMixup(G.mixIndex, typed, G.card);
 }
 
 // Does Play count as reviews? (Settings, synced; off by default: Play is practice only.)
@@ -780,8 +775,9 @@ async function drawResults(el, round, ctx, { again = false } = {}) {
   const SHOWN = 3;
   const open = ctx.all ? Infinity : SHOWN;
   el.innerHTML = `
+    <h1 class="sr-only" id="resTitle">Round over. Grade ${letter}, ${correct} of ${total} right</h1>
     <div class="res-head">
-      <div class="stamp${again ? '' : ' press'}${strong ? '' : ' quiet'}" aria-label="Grade ${letter}"><span>${letter}</span></div>
+      <div class="stamp${again ? '' : ' press'}${strong ? '' : ' quiet'}" role="img" aria-label="Grade ${letter}"><span>${letter}</span></div>
       <div style="min-width:0">
         <p class="res-grade">${gradeText} · ${round.drill ? 'Drill' : FORMATS[round.fmt]}${round.hard ? ' (Hard)' : ''}${round.flash ? ` · Flash ${round.flash / 1000}s` : ''} · ${esc(deckName)}</p>
         <p class="res-score mono"><span class="res-n">${round.score.toLocaleString()}</span> <small>pts</small></p>
@@ -796,7 +792,7 @@ async function drawResults(el, round, ctx, { again = false } = {}) {
       <div><div class="v">${correct}/${total}</div><div class="l">Correct</div></div>
     </div>
     <div class="res-actions">
-      <button class="btn primary" id="againBtn" type="button">Play again</button>
+      <button class="btn primary" id="againBtn" aria-describedby="resTitle" type="button">Play again</button>
       ${missed.length ? '<button class="btn ghost" id="drillBtn" type="button">Drill missed</button>' : ''}
     </div>
     <button class="fold-toggle res-more-toggle" type="button" id="playMoreBtn" aria-expanded="false" aria-controls="playMore"><span>More</span>${icon('chevron')}</button>
@@ -813,8 +809,10 @@ async function drawResults(el, round, ctx, { again = false } = {}) {
     </section>`;
   $('showAllMiss')?.addEventListener('click', e => {
     ctx.all = true;
-    el.querySelectorAll('.miss-extra').forEach(x => { x.hidden = false; });
+    const more = [...el.querySelectorAll('.miss-extra')];
+    more.forEach(x => { x.hidden = false; });
     e.currentTarget.remove();
+    if (more[0]) { more[0].tabIndex = -1; focusIfLost(more[0]); }
   });
   // Corrections: draw the screen again with the new numbers, staying where the page was.
   const redraw = async focusSel => {

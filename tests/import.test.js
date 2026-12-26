@@ -106,7 +106,9 @@ test('rule 4: spreadsheet CSV with 3 columns keeps all 3', () => {
   const r = parseText('Term,Definition,Chapter\nAtom,Smallest unit,1\nIon,Charged atom,2');
   assert.deepEqual(r.columns, ['Term', 'Definition', 'Chapter']);
   assert.deepEqual(r.rows, [['Atom', 'Smallest unit', '1'], ['Ion', 'Charged atom', '2']]);
-  assert.deepEqual(buildCards(r, 0, 2), [{ front: 'Atom', back: '1' }, { front: 'Ion', back: '2' }]);
+  assert.deepEqual(buildCards(r, 0, 2, { keepFields: false }), [{ front: 'Atom', back: '1' }, { front: 'Ion', back: '2' }]);
+  // (v4.85: the column that is neither side is kept under its own name, as an Anki note's other fields are)
+  assert.deepEqual(buildCards(r)[0], { front: 'Atom', back: 'Smallest unit', noteFields: [{ name: 'Chapter', text: '1' }] });
 });
 
 // ---------- rule 5: header rows ----------
@@ -405,4 +407,135 @@ test('labelled: one "Note:" line inside an answer of a 3-pair paste stays Q/A', 
 test('labelled: the anatomy list (one Front/Back pair, then terms) still goes to the separator rules', () => {
   assert.equal(formatOf('Front: anterior surface\nBack: posterior surface\nSide: lateral\nTop: superior').id !== 'labelled', true);
   assert.equal(formatOf('Q: First?\nA: one\nNote: see page 3\nQ: Second?\nA: two').id, 'labelled', 'one note among two pairs stays Q/A');
+});
+
+// ---------- v4.85: notes as students really paste them ----------
+test('wrapped: a definition broken over two or three lines is one card', () => {
+  const text = `Operant conditioning – learning in which behaviour is strengthened or weakened by
+its consequences (Skinner)
+Classical conditioning – learning to associate a neutral stimulus with an unconditioned
+stimulus so that it elicits a response, in the same way that the unconditioned
+stimulus does
+Self-efficacy – a person's belief in their own ability to succeed`;
+  assert.deepEqual(cards(text), [
+    ['Operant conditioning', 'learning in which behaviour is strengthened or weakened by its consequences (Skinner)'],
+    ['Classical conditioning', 'learning to associate a neutral stimulus with an unconditioned stimulus so that it elicits a response, in the same way that the unconditioned stimulus does'],
+    ['Self-efficacy', "a person's belief in their own ability to succeed"]
+  ]);
+});
+test('wrapped: lower-case cards, short lines and finished sentences are not joined', () => {
+  assert.equal(parseText('gato - cat\nperro - dog\npez - fish\nave').rows.length, 4);
+  const long = 'mitosis - division of a somatic cell into two identical cells\nmeiosis - division of a germ cell into four different cells';
+  assert.deepEqual(cards(long).map(c => c[0]), ['mitosis', 'meiosis']);
+  assert.equal(parseText('Osmosis - movement of water across a semipermeable membrane.\nmore about water\nDiffusion - movement of particles\nActive transport - uses ATP').rows.length, 4);
+});
+test('Quizlet: a definition with several lines stays with its card', () => {
+  assert.deepEqual(cards('palabra\tword\n(ejemplo) la palabra\ngato\tcat\nperro\tdog\nun perro\n- grande'),
+    [['palabra', 'word\n(ejemplo) la palabra'], ['gato', 'cat'], ['perro', 'dog\nun perro\n- grande']]);
+  assert.deepEqual(cards('gato\tcat\nUnit 2\nperro\tdog'), [['gato', 'cat'], ['Unit 2', ''], ['perro', 'dog']]);      // a title is not part of the card above
+});
+test('outline: outer bullets are fronts and the bullets under them their backs', () => {
+  const spaces = 'Lecture 4: Memory\n\n• Working memory\n  • Limited capacity\n  • About 4 chunks\n• Long-term memory\n  • Episodic, semantic\n• Hippocampus = consolidation';
+  const want = [['Working memory', '- Limited capacity\n- About 4 chunks'], ['Long-term memory', 'Episodic, semantic'], ['Hippocampus', 'consolidation']];
+  assert.equal(parseText(spaces).format.id, 'outline');
+  assert.deepEqual(cards(spaces), want);
+  // copied from Word: every line has a mark and a tab, and only the mark tells the levels apart
+  assert.deepEqual(cards('•\tWorking memory\no\tLimited capacity\no\tAbout 4 chunks\n•\tLong-term memory\no\tEpisodic, semantic\n•\tHippocampus = consolidation'), want);
+});
+test('outline: a plain line with bullets under it is a front, and a title over those is not a card', () => {
+  assert.deepEqual(cards('## Photosynthesis\nLight reactions\n- Occur in the thylakoid\n- Produce ATP and NADPH\n\nCalvin cycle\n- Occurs in the stroma\n- Fixes CO2'),
+    [['Light reactions', '- Occur in the thylakoid\n- Produce ATP and NADPH'], ['Calvin cycle', '- Occurs in the stroma\n- Fixes CO2']]);
+  assert.deepEqual(cards('Mitosis\n1. Prophase\n2. Metaphase\nMeiosis\n1. Prophase I\n2. Metaphase I'), [['Mitosis', '1. Prophase\n2. Metaphase'], ['Meiosis', '1. Prophase I\n2. Metaphase I']]);
+});
+test('outline: lists with a separator, numbered questions and symbol cards are read as before', () => {
+  assert.deepEqual(cards('Unit 1\n- Osmosis: water\n- Diffusion: particles\nUnit 2\n- Mitosis: two cells\n- Meiosis: four cells\n- Prophase: first\n- Anaphase: third').filter(c => c[1]).length, 6);
+  assert.deepEqual(cards('1. Capital of France?\nParis\n2. Capital of Spain?\nMadrid'), [['Capital of France?', 'Paris'], ['Capital of Spain?', 'Madrid']]);
+  assert.deepEqual(cards('-\tdash\n*\tasterisk\n•\tbullet\no\tletter o'), [['-', 'dash'], ['*', 'asterisk'], ['•', 'bullet'], ['o', 'letter o']]);
+});
+test('other bullets, Markdown headings and arrows', () => {
+  assert.deepEqual(cards('● Osmosis - water\n○ Diffusion - particles\n➢ Endocytosis - taking in'), [['Osmosis', 'water'], ['Diffusion', 'particles'], ['Endocytosis', 'taking in']]);
+  assert.deepEqual(cards('## Osmosis - water\n# - number sign'), [['Osmosis', 'water'], ['#', 'number sign']]);
+  assert.deepEqual(cards('Dopamine → reward\nSerotonin → mood'), [['Dopamine', 'reward'], ['Serotonin', 'mood']]);
+  assert.deepEqual(cards('Dopamine -> reward\nSerotonin -> mood'), [['Dopamine', 'reward'], ['Serotonin', 'mood']]);
+  assert.deepEqual(cards('Glucose → pyruvate: glycolysis\nPyruvate → acetyl-CoA: link reaction')[0], ['Glucose → pyruvate', 'glycolysis']);
+});
+test('a table with more than two columns keeps the others by name, and its header row is not a card', () => {
+  const r = parseText('Drug\tMechanism\tSide effects\nAspirin\tCOX inhibitor\tGI bleeding\nMetformin\tLowers glucose output\tLactic acidosis');
+  assert.equal(r.headerSkipped, true);
+  assert.deepEqual(buildCards(r)[0], { front: 'Aspirin', back: 'COX inhibitor', noteFields: [{ name: 'Side effects', text: 'GI bleeding' }] });
+  const v = parseText('食べる\tたべる\tto eat\n飲む\tのむ\tto drink\n見る\tみる\tto see');
+  assert.equal(v.headerSkipped, false);
+  assert.deepEqual(buildCards(v)[0], { front: '食べる', back: 'たべる', noteFields: [{ name: 'Column 3', text: 'to eat' }] });
+});
+
+// ---------- pastes the new reading must leave alone (found in review) ----------
+test('wrapped: lines that are cards or terms of their own are never glued to the card above', () => {
+  const fronts = t => parseText(t).rows.map(r => r[0]);
+  assert.deepEqual(fronts('osmosis | water moves: from low solute to high solute regions in every one of the cells\ndiffusion | particles spread out from high to low'), ['osmosis', 'diffusion']);
+  assert.equal(parseText('mitosis,cell division: one cell makes two identical cells\nmeiosis,cell division that makes four different cells\ncytokinesis,the cytoplasm splits in two\nprophase,the first phase: chromosomes condense and show\nanaphase,the chromatids are pulled apart').rows.length, 5);
+  assert.deepEqual(fronts('well-being, a state of health - physical and mental\nstress, a response to demand'), ['well-being', 'stress']);
+  assert.deepEqual(cards('what is the main job of the heart: name one\npump blood\nwhat is the main job of the lungs: name one\nswap gases'), [['what is the main job of the heart: name one', 'pump blood'], ['what is the main job of the lungs: name one', 'swap gases']]);
+  assert.deepEqual(cards('abate - to become less intense or widespread over a long period of time\naberrant\nabhor - to hate\nabide - to accept')[1], ['aberrant', '']);
+  assert.ok(fronts('laufen: to run, to go, to walk quickly somewhere, or to be working as it should\ngehen, to go\nkommen: to come\nsehen: to see').some(f => /^gehen/.test(f)));
+  assert.equal(parseText('photosynthesis - the process plants use to make food from the light of the sun\nthe chloroplast is the part of the plant cell where photosynthesis takes place each day\nfermentation - making energy without oxygen\nglycolysis - splitting glucose').rows.length, 4);
+});
+test('a long paste with no pattern is read quickly', () => {
+  const lines = ['today we talk about cells: the basic unit of life and how they work together']; for (let i = 0; i < 20000; i++) lines.push('and then we go on to talk about the next thing in the line ' + i);
+  const t0 = Date.now(); const r = parseText(lines.join('\n'));
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+  assert.ok(r.rows.length > 10000);
+});
+test('a first row with one word that could name a column is a card', () => {
+  for (const t of ['answer\tAntwort\tdie\nbook\tBuch\tdas\ntree\tBaum\tder', 'notes,Notizen,plural\nbook,Buch,neuter\ntree,Baum,masculine', 'example\tejemplo\tnoun\nrun\tcorrer\tverb\nbig\tgrande\tadjective']) {
+    const r = parseText(t);
+    assert.equal(r.headerSkipped, false); assert.equal(r.rows.length, 3);
+  }
+  for (const t of ['kanji,reading,meaning\n猫,ねこ,cat\n犬,いぬ,dog', 'Drug,Mechanism,Side effects\nAspirin,COX inhibitor,GI bleeding\nMetformin,AMPK,Lactic acidosis']) assert.equal(parseText(t).headerSkipped, true);
+});
+test('tabs: a line without one does not spoil the others', () => {
+  assert.deepEqual(cards('greet\t"He said ""hi"""\nbye\t"She said ""bye"""\nExtra words\nyes\tsí\nno\tno')[0], ['greet', 'He said "hi"']);
+  assert.deepEqual(cards('ant\thormiga\nbee\nzebra\tcebra\nlion\tleón\ncat\tgato'), [['ant', 'hormiga'], ['bee', ''], ['zebra', 'cebra'], ['lion', 'león'], ['cat', 'gato']]);
+  const prose = 'Name\tvalue\n' + 'This is a paragraph of ordinary text that says something about the course.\n'.repeat(3) + 'last\tthing';
+  assert.ok(!cards(prose).some(c => /ordinary text/.test(c[1]) && c[0] === 'Name'));
+  assert.ok(!cards('•\tWorking memory\nLimited capacity\nAbout 4 chunks\n•\tLong-term memory\nUnlimited capacity').some(c => c[0] === '•'));
+});
+test('outline: word pairs under headings stay cards, and no line is dropped', () => {
+  const list = 'Animals\n- dog, perro\n- cat, gato\n- bird, pájaro\n- fish, pez\nFood\n- apple, manzana\n- bread, pan\n- milk, leche\n- egg, huevo';
+  assert.equal(cards(list).filter(c => c[1]).length, 8);
+  const plain = 'Mitosis\n- one division\n- two cells\nCytokinesis\n- splits the cell\nMeiosis\nMost likely on the exam\n- two divisions\n- four cells';
+  assert.ok(cards(plain).some(c => c[0] === 'Meiosis' && c[1] === ''));
+  assert.ok(cards('• Working memory\n  • Limited capacity\nAsk about this in class\n• Long-term memory\n  • Episodic').some(c => /Ask about/.test(c[0]) && c[1] === ''));
+});
+test('a "#" or a bullet that is the front itself stays', () => {
+  assert.deepEqual(cards('# of protons: atomic number\n# of nucleons: mass number'), [['# of protons', 'atomic number'], ['# of nucleons', 'mass number']]);
+  assert.deepEqual(cards('○ - circle\n● - filled circle\n■ - square'), [['○', 'circle'], ['●', 'filled circle'], ['■', 'square']]);
+  assert.deepEqual(cards('# ATP made in glycolysis - 2\n# NADH made - 2').map(c => c[0]), ['# ATP made in glycolysis', '# NADH made']);
+  assert.deepEqual(cards('# Cell biology\nOsmosis - water\nDiffusion - particles\nMitosis - division')[0][0], 'Cell biology');
+});
+
+test('a question with one bullet under it: the answer has no bullet of its own', () => {
+  const want = [['Chromosomes in a human cell?', '46'], ['Chromosomes in a sperm?', '23'], ['Resting potential?', '-70 mV']];
+  assert.deepEqual(cards('Chromosomes in a human cell?\n- 46\nChromosomes in a sperm?\n- 23\nResting potential?\n- -70 mV'), want);
+  assert.deepEqual(cards('Chromosomes in a human cell?\n1. 46\n\nChromosomes in a sperm?\n1. 23\n\nResting potential?\n1. -70 mV'), want);
+});
+test('a long question with ": " in it and its answer on the next line are not joined', () => {
+  const qa = ['Case: a 54 year old man has crushing chest pain that spreads to his left arm', 'blockage of the coronary artery', 'Case: a 20 year old woman has a stiff neck, fever and a rash that does not fade', 'infection of the meninges'];
+  const want = [[qa[0], qa[1]], [qa[2], qa[3]]];
+  assert.deepEqual(cards(qa.join('\n')), want);
+  assert.deepEqual(cards(`${qa[0]}\n${qa[1]}\n\n${qa[2]}\n${qa[3]}`), want);
+  const terms = 'photosynthesis - the process that plants use to make their food from the light of the sun\nlight dependent reactions\ncalvin cycle - fixes carbon dioxide\nglycolysis - splits glucose';
+  assert.deepEqual(cards(terms)[1], ['light dependent reactions', '']);
+});
+test('comma lists under headings stay cards; points with some commas stay points', () => {
+  const verbs = cards('Verbs\n- go, went, gone\n- see, saw, seen\n- eat, ate, eaten\nMore\n- be, was, been\n- do, did, done');
+  assert.equal(verbs.filter(c => c[1]).length, 5);
+  assert.equal(cards('Arm\n- humerus, the bone of the upper arm\n- ulna, the inner bone of the forearm\nLeg\n- femur, the bone of the thigh\n- tibia, the shin bone\n- fibula, the thin outer bone').filter(c => c[1]).length, 5);
+  assert.equal(parseText('Working memory\n- limited capacity, about 4 chunks\n- lasts seconds\nLong-term memory\n- no known limit\n- can last a lifetime').format.id, 'outline');
+});
+test('tabs: a line of words in a list with tabs is its own row', () => {
+  assert.deepEqual(cards('perro\tdog\ngato\tcat\nFood and drink words\npan\tbread\nagua\twater')[1], ['gato', 'cat']);
+});
+
+test('a lower-case question after a long bullet is a card of its own', () => {
+  assert.deepEqual(cards('well-being\n- lets ions pass through the membrane when it opens: voltage-gated or ligand-gated\nmitosis\n- house\nx-axis\n- the energy currency of the cell').map(c => c[0]), ['well-being', 'mitosis', 'x-axis']);
 });

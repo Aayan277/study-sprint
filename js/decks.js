@@ -1,7 +1,7 @@
 // The Decks tab: list of decks, one deck's cards, and the create / edit / delete sheet.
 
 import * as db from './db.js';
-import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, foldOpen, saveFold, showFieldError, clearFieldError, undoOpts } from './ui.js';
+import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, foldOpen, saveFold, showFieldError, clearFieldError, undoOpts, focusIfLost } from './ui.js';
 import { loadAll, countFor, liftReviewLimit, live } from './study-data.js';
 import { startStudy } from './today.js';
 import { dayEnd } from './days.js';
@@ -232,6 +232,8 @@ export async function renderLibrary(el) {
       <div class="deck-sort" role="group" aria-label="Sort decks">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${k === view.sort}">${l}</button>`).join('')}</div>
     </div>` : '';
 
+  // "Show 12 matching cards", right under the search box, above the decks
+  const hitsHTML = '<p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p>';
   el.innerHTML = `
     <div class="screen-head">
       <div><h1>Decks</h1>${modern && list.length ? `<span class="sh-sub">${plural(list.length, 'deck')} · ${plural(sum('total'), 'card')}</span>` : ''}</div>
@@ -247,13 +249,13 @@ export async function renderLibrary(el) {
       <span><b class="mono">${sum('total').toLocaleString('en')}</b> cards</span>
       <a class="link" href="#/today">Today ${icon('chevron')}</a>
     </div>`}
-    ${list.length ? (modern ? `<div class="mdecks-panel">${toolsHTML}<div class="mdecks" id="deckGrid"></div></div>` : `<div class="${'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div>`) + `<p id="cardHits"><span id="cardHitsLive" aria-live="polite"></span></p><p class="note" id="deckNone" hidden></p>`
+    ${list.length ? (modern ? `<div class="mdecks-panel">${toolsHTML}${hitsHTML}<div class="mdecks" id="deckGrid"></div></div>` : `${hitsHTML}<div class="${'decks' + (compact ? ' compact' : '')}" id="deckGrid"></div>`) + `<p class="note" id="deckNone" aria-hidden="true" hidden></p><p class="sr-only" id="deckNoneLive" role="status"></p>`
     : emptyStartHTML()}
     ${list.length && !modern ? `<p class="browse-all"><a href="#/browse">Browse all cards <span aria-hidden="true">→</span></a>${leeches ? ` <span aria-hidden="true">·</span> <a href="#/browse/leech" id="leechLink">${plural(leeches, 'card')} to fix</a>` : ''}</p>` : ''}
   `;
 
   // The tiles are drawn from the search text and the sort, so both just redraw this part.
-  const grid = $('deckGrid'), hitsLive = $('cardHitsLive'), noneP = $('deckNone');
+  const grid = $('deckGrid'), hitsLive = $('cardHitsLive'), noneP = $('deckNone'), noneLive = $('deckNoneLive');
   const drawGrid = () => {
     if (!grid?.isConnected) return;
     const { q, rows } = shown();
@@ -265,6 +267,7 @@ export async function renderLibrary(el) {
     const none = rows.length === 0 && !view.pending;
     noneP.hidden = !none;
     noneP.textContent = none ? `No decks or cards match “${view.query.trim()}”.` : '';
+    if (noneLive) noneLive.textContent = noneP.textContent;          // (read out: a live region has to be on the page before its text changes)
   };
   // The search also looks in the cards (front, back, tags) once you stop typing: one pass counts the matches per deck.
   const cardPass = q => {
@@ -494,7 +497,7 @@ export async function renderDeck(el, deckId) {
   $('shareDeck')?.addEventListener('click', async () => { (await import('./share-deck.js')).openShareDeck(deck, decks, cards); });
   $('reviewBtn')?.addEventListener('click', e => { e.preventDefault(); startStudy({ deckIds: [deck.id], deckId: deck.id }); });
   $('prepBtn')?.addEventListener('click', () => startStudy({ deckIds: [deck.id], deckId: deck.id, kind: 'prep' }));
-  $('addExam')?.addEventListener('click', () => openExamSheet(deck.id, () => renderDeck(el, deckId)));
+  $('addExam')?.addEventListener('click', () => openExamSheet(deck.id, async () => { await renderDeck(el, deckId); focusIfLost('#addExam', '#screen'); }));
   // A calm mock exam on this deck and its subdecks (js/mock-exam-sheet.js loads when first needed).
   $('testBtn')?.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(deck.id));
   $('mockBtn')?.addEventListener('click', async () => (await import('./mock-exam-sheet.js')).openTestSheet(deck.id, { mock: true }));
@@ -1019,14 +1022,11 @@ export async function openDeckEditor(deck, onDone, { parentId = '', welcomeGoal 
       drawSidebar(); onDone('deleted');
     };
     $('delYes').addEventListener('click', async () => {
-      const snaps = [];
-      for (const id of tree) snaps.push(await db.deleteDeck(id));
-      done(db.mergeSnapshots(...snaps));
+      done(await db.deleteDecks(tree));
     });
     $('delKeep')?.addEventListener('click', async () => {
       const moved = decks.filter(x => x.parentId === deck.id);
-      for (const d of moved) await db.saveDeck({ ...d, parentId: deck.parentId || '' });
-      const snap = await db.deleteDeck(deck.id);
+      const snap = await db.deleteDecks([deck.id], { moved: moved.map(d => ({ ...d, parentId: deck.parentId || '' })) });
       snap.decks.push(...moved);          // the subdecks as they were, so Undo puts them back inside
       done(snap, moved);
     });
