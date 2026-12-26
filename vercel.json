@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [],
+  "rewrites": [
+    { "source": "/:dir(docs|tests|supabase|\\.claude|\\.github)/:path*", "destination": "/404-not-here" },
+    { "source": "/:file(CLAUDE.md|PLAN.md|CHANGELOG.md)", "destination": "/404-not-here" }
+  ]
+}
