@@ -178,12 +178,13 @@ export function countFor(data, deckIds) {
 //             steps for today is in `left`, so it is not also counted as done.
 //   left      cards still to go           total  done + left (0 = nothing was due today)
 //   state     'todo' (work left), 'done' (finished today's work) or 'nothing' (nothing was due at all today)
-//   frac      the ring's fill: done / total, and full (1) when there was nothing to do
+//   frac      the ring's fill: a finished card counts 1, a card answered today but still in its steps counts half.
+//             At most .99 while cards are left, and full (1) when there was nothing to do
 //   n, of     the numbers the ring shows (n of 1 for 'nothing', so the ring is never 0/0)
 export function todayRing(data, deckIds, counts, now = Date.now()) {
   const ids = deckIds.length ? withSubdecks(data, deckIds) : null;
   const end = dayEnd(now);
-  const finished = new Set();
+  const finished = new Set(), started = new Set();
   const all = data.allCards || data.cards;
   let cardOf = null;       // (built only if a learning card due today needs it)
   for (const l of data.logs) {
@@ -192,12 +193,12 @@ export function todayRing(data, deckIds, counts, now = Date.now()) {
     const st = data.statesById.get(l.cardId);
     // Still to come back today: part of `left`. But a card suspended or buried since is out of the queue (so not in
     // `left`): it stays done, so the total does not shrink.
-    if (st && (st.state === LEARNING || st.state === RELEARNING) && st.due <= end && !isHidden((cardOf ||= new Map(all.map(c => [c.id, c]))).get(l.cardId) || {}, now)) continue;
+    if (st && (st.state === LEARNING || st.state === RELEARNING) && st.due <= end && !isHidden((cardOf ||= new Map(all.map(c => [c.id, c]))).get(l.cardId) || {}, now)) { started.add(l.cardId); continue; }
     finished.add(l.cardId);
   }
   const done = finished.size, left = counts.total, total = done + left;
   const state = left > 0 ? 'todo' : done > 0 ? 'done' : 'nothing';
-  return { done, left, total, state, frac: total ? done / total : 1, n: total ? done : 1, of: total || 1 };
+  return { done, left, total, state, frac: left ? Math.min(.99, (done + started.size / 2) / total) : 1, n: total ? done : 1, of: total || 1 };
 }
 
 // "The next card is due in 3h." (or '' when there's nothing scheduled), for cards that are all done today.

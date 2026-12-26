@@ -15,7 +15,7 @@ import { examInfo, countdown, badgeClass, newPerDayToFinish, MOCK_DAYS } from '.
 import { buildQueue, cleanLearnOrder, extraFor, addExtraNew, deckNewLimit, newPreset, NEW } from './queue.js';
 import { chainMap, summariesByDeck, deckCoverage, subtreeIds, ancestors, deckPath, effectiveDeck } from './deck-tree.js';
 import { $, esc, plural, toast, openSheet, closeSheet, icon, ring, streakHTML, weekDotsHTML, focusIfLost } from './ui.js';
-import { dueForecast } from './stats-calc.js';
+import { dueForecast, carriesOver } from './stats-calc.js';
 import { emptyStartHTML, wireEmptyStart, createFirstDeck } from './empty-state.js';
 import { drawCard as drawInstallCard } from './install.js';
 import { drawWhatsNew } from './whats-new.js';
@@ -446,8 +446,13 @@ export async function renderToday(el) {
     }
     const days = dueForecast([].concat(...statesBy.values()), now);
     const perDeck = top.map(d => ({ deck: d, days: dueForecast(statesBy.get(d.id) || [], now) }));
+    const total = days.reduce((n, d) => n + d.count, 0);          // each card once, so before the next line
+    // Half-learned cards are due today, and tomorrow as well if you stop now.
+    for (const row of [{ days, states: [].concat(...statesBy.values()) }, ...perDeck.map(p => ({ days: p.days, states: statesBy.get(p.deck.id) || [] }))]) {
+      row.days[1].count += row.states.filter(s => carriesOver(s, now)).length;
+    }
     fc = { days, perDeck, cardMs };
-    const total = days.reduce((n, d) => n + d.count, 0), max = Math.max(1, ...days.map(d => d.count));
+    const max = Math.max(1, ...days.map(d => d.count));
     const label = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short' });
     const full = i => i === 0 ? 'Today' : new Date(days[i].time).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     fc.full = full;
