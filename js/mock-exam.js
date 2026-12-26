@@ -9,7 +9,8 @@ import { diffAgainstBack, diffHTML, hasMarks } from './answer-diff.js';
 import { foldText } from './match.js';
 import { dayStart } from './days.js';
 import {
-  elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState
+  elapsedFor, UNTAGGED, scoreRun, isAnswered, reviewIndices, retryQuestions, byTag, byDeck, tagLabel, missedIds, navState, clock, timeLeft, correctText, retakeRun, newState,
+  needsMark,
 } from './mock-exam-logic.js';
 import { rememberTest, keepMissed, checkpoint, currentCopy, persistent, canMark, savedRunId, loadSaved, saveState, saveRun, clearSaved, saveResult, getHistory, KEYS } from './mock-exam-store.js';
 import { savePracticeAnswer, markLeechIfDue, practicedToday, scheduleSummaryHTML } from './practice-save.js';
@@ -506,7 +507,7 @@ async function submit({ auto = false }) {
   state.finished = Date.now(); state.auto = auto;
   releaseBack('session');
   setFocusMode(false);
-  if (run.questions.some((q, i) => q.kind === 'self' && isAnswered(q, state.answers[i]))) {
+  if (run.questions.some((q, i) => needsMark(q, state.answers[i]))) {
     state.marking = true;
     state.marks = run.questions.map(() => null);
     if (!checkpoint(run, state)) {
@@ -523,7 +524,7 @@ async function markNext() {
   const { run, state, el } = T;
   const pending = [];
   run.questions.forEach((q, i) => {
-    if (q.kind === 'self' && isAnswered(q, state.answers[i]) && ![0, 0.5, 1].includes(state.marks[i])) pending.push(i);
+    if (needsMark(q, state.answers[i]) && ![0, 0.5, 1].includes(state.marks[i])) pending.push(i);
   });
   if (!pending.length) return finishSubmission();
   const i = pending[0], x = run.questions[i];
@@ -534,10 +535,15 @@ async function markNext() {
       <h2>Your answer</h2><div class="t-response-text">${esc(state.answers[i])}</div>
       <h2>Card answer</h2><div class="m">${mathHTML(x.answer)}</div>
       <div class="t-marks">${['Incorrect', 'Partial · ½', 'Correct'].map((label, j) =>
-        `<button type="button" class="btn ${j === 2 ? 'primary' : 'ghost'}" data-mark="${j / 2}">${label}</button>`).join('')}</div>
+        `<button type="button" class="btn ${j === 2 ? 'primary' : 'ghost'}" data-mark="${j / 2}">${label}${keyHint(` <kbd class="key-hint" aria-hidden="true">${j + 1}</kbd>`)}</button>`).join('')}</div>
     </div></section>`;
   $('tMarkTitle').focus();
   scrollTo(0, 0);
+  // 1, 2 and 3 mark it, as in a review.
+  el.querySelector('.t-mark').addEventListener('keydown', e => {
+    const btn = !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && singleKeysOn() && el.querySelectorAll('[data-mark]')['123'.indexOf(e.key)];
+    if (btn) { e.preventDefault(); btn.click(); }
+  });
   for (const btn of el.querySelectorAll('[data-mark]')) btn.addEventListener('click', () => {
     if (T?.run !== run || !btn.isConnected) return;
     if (!currentCopy(state) || !canMark(run.id, i)) {

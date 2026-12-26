@@ -239,12 +239,15 @@ export function givenText(q, a) {
 // The correct answer, as text. A true or false question says what was shown too.
 export const correctText = q => (q.kind === 'tf' ? (q.truth ? 'True' : 'False') : q.answer);
 
+// Typed answers the matcher recognises are right. Anything else is marked by the student: "fear and emotions" is "emotional memory, fear".
+export const needsMark = (q, a) => isAnswered(q, a) && (q.kind === 'self' || (isWritten(q) && !gradeAnswer(q, a)));
+
 // The score. per[i] = { ok, answered, given }.
 export function scoreRun(questions, answers, marks = []) {
   let lookup;
   const per = questions.map((q, i) => {
     const a = answers[i], answered = isAnswered(q, a), given = givenText(q, a);
-    if (answered && q.kind === 'self') return { answered, given, ok: marks[i] === 1, partial: marks[i] === 0.5 };
+    if (answered && (q.kind === 'self' || (marks[i] != null && needsMark(q, a)))) return { answered, given, ok: marks[i] === 1, partial: marks[i] === 0.5 };
     if (!answered || !isWritten(q)) return { ok: gradeAnswer(q, a), answered, given };
     const result = writtenVerdict(q, a);
     if (result.exact) return { ok: true, answered, given };
