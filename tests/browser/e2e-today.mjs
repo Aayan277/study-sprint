@@ -32,6 +32,9 @@ await run(async () => {
   await db.saveDeck({ ...(await db.getDeck('B')), examDate: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` });
 });
 await page.reload(); await page.waitForSelector('.tdeck');
+ok(await page.locator('.tdeck').count() === 1 && (await page.getAttribute('#startBtn', 'aria-label')).includes('4 cards'), 'the untouched sample deck makes way for your own cards');
+await run(async () => { const db = await import('./js/db.js'); await db.saveDeck({ ...(await db.getDeck('sample')), name: 'Psychology' }); });      // renamed, it is an ordinary deck
+await page.reload(); await page.waitForSelector('.tdeck');
 ok(await page.locator('.tdeck').count() === 2, 'a row per deck');
 const rowB = await page.locator('.tdeck', { hasText: 'Second' }).textContent();
 // (UI audit L2, intended change: the exam countdown is said once, in Upcoming exams, so the deck row no longer repeats it)

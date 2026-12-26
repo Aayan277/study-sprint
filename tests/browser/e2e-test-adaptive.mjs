@@ -58,6 +58,9 @@ try {
       await p.click('#tNext');
     }
     await p.click('#tAskYes');
+    await p.waitForSelector('#tMarkTitle');                               // hypoglycemia for hyperglycemia: the student says it is wrong
+    assert.match(await p.innerText('.t-mark'), /1 left[^]*hypoglycemia[^]*hyperglycemia/);
+    await p.click('[data-mark="0"]');
     await p.waitForSelector('#tReview');
     assert.equal(await p.textContent('.res-n'), '6');
     await p.click('#tDone2');
