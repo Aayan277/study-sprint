@@ -349,8 +349,8 @@ did happen, the Actions tab shows a button to turn the job back on. If the repos
    manager**. Without it a backup can't be opened. Click **New repository secret** again. **Name:**
    `BACKUP_PASSPHRASE`, **Secret:** that password. Click **Add secret**.
 4. Open the **Actions** tab, click **Back up database**, then **Run workflow → Run workflow**. After a minute or
-   two it should show a green tick. Until both secrets exist the job does nothing and still shows a green tick;
-   click into the run and it says "No backup made yet". If the address is wrong the run turns red and says what to fix.
+   two it should show a green tick. Until both secrets exist the run is red and says "No backup was made". If
+   the address is wrong the run is red too and says what to fix.
 
 ### Get a backup and open it
 
@@ -392,6 +392,8 @@ back. In a new project people sign in again, which resets that bookmark, and eac
    The whole thing is one all-or-nothing step: **if anything goes wrong, nothing is changed and you can simply run it again.**
    It should end without any `ERROR`. If it says `permission denied` about `session_replication_role`, run the same
    line **without** the `-c "SET session_replication_role = replica"` part; that works too.
+   A backup made **before** `limits.sql` was run in the old project has no limits in it, so the new project's limits end up empty. Then run
+   `limits.sql` once more in the new project: it puts the normal limits back and changes no cards.
 4. Fix the counters. In the new project's **SQL Editor → New query** paste and click **Run**:
 
    ```sql
@@ -428,8 +430,8 @@ It only reads. The issue holds **totals only**: no emails, no names, nothing abo
 1. Make sure the secret `SUPABASE_DB_URL` exists. It is the same one the backup job uses (step 8b, "Turn it on", points 1 and 2).
    If you haven't made it yet, do those two points now. You don't need `BACKUP_PASSPHRASE` for this.
 2. Open the **Actions** tab, click **Watch free-plan space**, then **Run workflow → Run workflow**. After a few seconds
-   it should show a green tick. Until the secret exists the job does nothing and still shows a green tick (click into
-   the run: "No space check yet"). If the address is wrong the run turns red and says what to fix.
+   it should show a green tick. Until the secret exists the run is red and says
+   "No space check was made". If the address is wrong the run turns red and says what to fix.
 3. That's all. It then runs by itself every day. (Same note as the other jobs: GitHub can switch scheduled jobs off after 60 days
    with no activity in the repository; step 8d is there to stop that.)
 

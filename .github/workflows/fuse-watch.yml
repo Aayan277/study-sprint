@@ -13,7 +13,7 @@
 # The issue only ever holds totals, never emails or anyone's data (the repository may be public).
 #
 # Needs the repository secret SUPABASE_DB_URL, the same one the backup job uses (docs/sync-setup.md, "Back up the database").
-# Until it exists the job says so and finishes with a green tick. GitHub switches scheduled workflows off after 60 days
+# Until it exists the job fails on purpose: a skipped check must not look like a success. GitHub switches scheduled workflows off after 60 days
 # with no activity in a public repository; the weekly job in keep-workflows-enabled.yml prevents that (docs/sync-setup.md,
 # "Keep the scheduled jobs switched on").
 name: Watch free-plan space
@@ -47,9 +47,8 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::notice::No space check yet. Add the repository secret SUPABASE_DB_URL (docs/sync-setup.md, 'Get a warning when space runs low')."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::No space check was made. Add the repository secret SUPABASE_DB_URL (docs/sync-setup.md, 'Get a warning when space runs low')."
+            exit 1
           fi
           # Hide the database password in the log before anything else touches the address.
           rest="${SUPABASE_DB_URL#*://}"; userinfo="${rest%@*}"; pw="${userinfo#*:}"
