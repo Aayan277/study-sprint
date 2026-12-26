@@ -900,7 +900,7 @@ async function answer(el, rating) {
     R.statesById.set(id, next);
     // Still learning and due again today (in a few minutes)? It comes back this session.
     const requeued = (next.state === LEARNING || next.state === RELEARNING) && next.due <= dayEnd(now);
-    if (requeued) addWaiting(R.waiting, { card: item.card, kind: 'learn', due: next.due, seen: Date.now() });
+    if (requeued) addWaiting(R.waiting, { card: item.card, kind: 'learn', due: next.due });
     // Forgotten too many times? It becomes a leech: tagged, and suspended unless Settings says tag only.
     let cardBefore = null, leeched = false, dropped = false;
     const answeredBefore = R.answered.has(id), outcomesBefore = R.outcomes.has(id) ? [...R.outcomes.get(id)] : null;      // (a suspended leech drops earlier Undo records: Undo puts the counters back as they were)

@@ -438,17 +438,15 @@ export function shuffleQueue(queue, learnOrder = LEARN_ORDER_DEFAULT, rnd = Math
 }
 
 // Which card comes next? A waiting learning card whose time has come goes first, then the queue.
-// When only waiting cards are left, show one early instead of making you wait: the one you saw longest ago (seen, set when it was
-// answered), so a card you just missed doesn't come straight back while others wait. Its own time still brings it back first.
+// When only waiting cards are left, show the soonest one early instead of making you wait.
 // Takes the card off the list it came from.
 // With learnOrder 'after', a waiting card whose time has come also waits until the reviews and new cards are done (the learning
 // cards left in the queue are all at its end), so that "after reviews" holds for cards you press Again on during the session too.
 export function takeNext(queue, waiting, now = Date.now(), learnOrder = LEARN_ORDER_DEFAULT) {
   if (waiting.length && waiting[0].due <= now && !(learnOrder === 'after' && queue.length && queue[0].kind !== 'learn')) return waiting.shift();
   if (queue.length) return queue.shift();
-  if (!waiting.length) return null;
-  const at = waiting.reduce((best, w, i) => ((w.seen || 0) < (waiting[best].seen || 0) ? i : best), 0);
-  return waiting.splice(at, 1)[0];
+  if (waiting.length) return waiting.shift();
+  return null;
 }
 
 // Put a learning card back in the waiting list, keeping the list in due order.
