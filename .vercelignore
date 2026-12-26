@@ -1,0 +1,24 @@
+# What Vercel puts on the web: only the app. Everything is left out first ("/*"), then the app's own files are let back in with "!".
+# A new top-level file or folder therefore stays private until it is added here. tests/hosting.test.js checks this list.
+/*
+!/index.html
+!/privacy.html
+!/terms.html
+!/manifest.webmanifest
+!/sw.js
+!/js
+!/css
+!/fonts
+!/icons
+!/LICENSE
+!/THIRD-PARTY-NOTICES.md
+!/vercel.json
+# The four pictures the browser's install window shows (manifest.webmanifest).
+!/docs
+/docs/*
+!/docs/screenshots
+/docs/screenshots/*
+!/docs/screenshots/today.png
+!/docs/screenshots/review.png
+!/docs/screenshots/play.png
+!/docs/screenshots/desktop.png
