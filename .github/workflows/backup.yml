@@ -12,7 +12,7 @@
 # Needs two repository secrets (Settings → Secrets and variables → Actions → New repository secret):
 #   SUPABASE_DB_URL     the database address: Supabase dashboard → Connect → Session pooler → URI (with your database password in it)
 #   BACKUP_PASSPHRASE   a long password you make up and keep somewhere safe (a password manager). Lose it and the backups can't be opened.
-# Until both exist, the job says so and finishes with a green tick (so no failure emails before you set it up).
+# Until both exist, the job fails on purpose: a night without a backup must not look like a success.
 #
 # Backups are kept 30 days. GitHub switches scheduled workflows off after 60 days with no activity in a public repository;
 # the backups then stop, and the last copies expire 30 days later. The weekly job in keep-workflows-enabled.yml prevents
@@ -41,9 +41,8 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "::notice::No backup made yet. Add the repository secrets SUPABASE_DB_URL and BACKUP_PASSPHRASE (docs/sync-setup.md)."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::No backup was made. Add the repository secrets SUPABASE_DB_URL and BACKUP_PASSPHRASE (docs/sync-setup.md, step 8b)."
+            exit 1
           fi
           # Hide the database password in the log before anything else touches the address (the whole secret is hidden
           # already; this also hides the password on its own). It sits between "://user:" and the last "@".
