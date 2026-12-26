@@ -2,6 +2,7 @@
 
 One entry per release, newest first. Up to v4.58 these are the detailed notes that used to live in PLAN.md; from v4.59 they are the short notes from `js/whats-new.js` (the app shows those under Settings → About → See what’s new). Versions before v4.8.1 have no entry here; see docs/plan-history.md.
 
+- **v4.87:** Practice tests no longer call a right answer wrong because you worded it differently. When a typed answer doesn’t match the card, you mark it yourself. Once you have your own cards, Start skips the sample deck, unless you have already studied it. Due tomorrow now includes the cards you leave unfinished today, and the ring on Today moves while you learn new cards.
 - **v4.86:** Corrected the v4.85 note about half-typed cards: they are kept when you switch apps, not after closing the app fully.
 - **v4.85:** Pasted notes with nested bullets, wrapped lines or table columns now make the right cards, and so do Quizlet sets with longer definitions. Typed answers are fairer: “hypotension” no longer passes for “hypertension”, while “eat” passes for “to eat”. Review now notices when you mix up two cards. Missed test questions wait on Today until you drill them. A half-typed card stays when you switch to another app. Undo now works for changes to several cards.
 - **v4.84:** Pasted notes that mix dashes, colons and equals signs now make the right cards. Review is at the top of a deck’s page on phones. Play no longer marks a second right answer wrong. Practice tests include cards that are too long to type: you mark those yourself.

@@ -8,6 +8,11 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.87', items: [
+    'Practice tests no longer call a right answer wrong because you worded it differently. When a typed answer doesn’t match the card, you mark it yourself.',
+    'Once you have your own cards, Start skips the sample deck, unless you have already studied it.',
+    'Due tomorrow now includes the cards you leave unfinished today, and the ring on Today moves while you learn new cards.',
+  ] },
   { version: '4.86', items: [] },
   { version: '4.85', items: [
     'Pasted notes with nested bullets, wrapped lines or table columns now make the right cards, and so do Quizlet sets with longer definitions.',
