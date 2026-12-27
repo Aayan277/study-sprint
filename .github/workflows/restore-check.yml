@@ -1,0 +1,54 @@
+# Proves that the newest backup can really be restored. Run it by hand: Actions → Check a backup restores → Run workflow.
+# It opens the newest file made by backup.yml, restores it into a throwaway database on GitHub's computer, compares every row, and
+# deletes everything again. The live database is only read. The log shows totals only (.github/restore-check.sh).
+# Needs the same two secrets as the backup job.
+name: Check a backup restores
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read             # to download the backup file
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Get the newest backup and open it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow backup.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          mkdir -m 700 "$RUNNER_TEMP/work"
+          gh run download "$run" --pattern 'study-sprint-db-*' --dir "$RUNNER_TEMP/get"
+          file=$(find "$RUNNER_TEMP/get" -name '*.sql.gz.gpg' | head -1)
+          [ -n "$file" ] || { echo "::error::The newest backup run has no backup file."; exit 1; }
+          echo "Checking $(basename "$file")"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt "$file" 2> /dev/null \
+            | gunzip > "$RUNNER_TEMP/work/backup.sql" || { echo "::error::The backup did not open. Is BACKUP_PASSPHRASE still the one it was made with?"; exit 1; }
+
+      # The same pinned postgres 17 image as backup.yml. The throwaway database has no network port: only this job can reach it.
+      - name: Restore it into a throwaway database and compare
+        env:
+          LIVE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          docker run -d --name testdb -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/work:/work:ro" postgres:17@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3 > /dev/null
+          for i in $(seq 1 30); do docker exec testdb pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 1; done
+          docker exec -e LIVE_URL -e TEST_URL=postgresql://postgres@127.0.0.1/postgres -e BACKUP=/work/backup.sql -e REPO=/repo testdb bash /repo/.github/restore-check.sh
+
+      - name: Delete the opened copy
+        if: always()
+        run: |
+          docker rm -f -v testdb > /dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/work" "$RUNNER_TEMP/get"
