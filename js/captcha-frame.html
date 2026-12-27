@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <!-- This page's own Content-Security-Policy (the app's, in index.html, does not reach into a frame loaded from an address). It runs one inline
      script (allowed by its fingerprint: tests/csp.test.js checks it) and the provider's script, and lets the box talk to its provider. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZQU9tGRDGN/IZPEHn7XPOP7Zi0T+AtriYER2Vtf/JJg=' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; connect-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; style-src 'unsafe-inline' https://*.hcaptcha.com https://hcaptcha.com; img-src data: https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6UJB9lL1HwORiKL7lkvZhp0uG8ulDeHWuXCIPr6inVs=' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; connect-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; style-src 'unsafe-inline' https://*.hcaptcha.com https://hcaptcha.com; img-src data: https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; base-uri 'none'; form-action 'none'">
 <title>Check</title>
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; }
@@ -16,13 +16,14 @@
 <body>
 <!--
   The "are you a person?" box (Cloudflare Turnstile or hCaptcha) for sign-up, sign-in and password reset.
-  js/captcha.js puts this page in a sandboxed iframe (sandbox="allow-scripts", no allow-same-origin), so the
-  provider's script runs in a page with no access to the app's data or sign-in. It can only post the
+  js/captcha.js puts this page in a sandboxed iframe on its own web address (check.studysprint.ca, js/sync-config.js), so the
+  provider's script runs in a page with no access to the app's data or sign-in. (On the app's own address it gets no
+  allow-same-origin, for the same reason, but Cloudflare's box doesn't work there.) It can only post the
   one-time token back. Opened by captcha.js with ?p=turnstile|hcaptcha&k=SITE_KEY.
 
   Why no integrity fingerprint (like the import map in index.html gives the libraries): Cloudflare and hCaptcha
   change their script without a version number, and say it must be loaded from their address as it is, so a
-  fingerprint would break the box as soon as they update it. The sandbox is the protection instead.
+  fingerprint would break the box as soon as they update it. The separate address is the protection instead.
 -->
 <div id="box"></div>
 <script>
@@ -33,11 +34,12 @@
     turnstile: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ssCaptchaReady',
     hcaptcha: 'https://js.hcaptcha.com/1/api.js?render=explicit&onload=ssCaptchaReady'
   };
-  // This page is sandboxed (its own origin is opaque), but it was loaded from the app's address, so that is where
-  // the app is. It only talks to a parent at that address, and does nothing at all if it was embedded anywhere else.
-  var APP = new URL(location.href).origin;
-  var from = location.ancestorOrigins && location.ancestorOrigins[0];
-  if (from && from !== APP) return;
+  // The app's addresses, and this page's own. It only talks to a parent at one of them, and does nothing at all if it
+  // was embedded anywhere else. (The same list is in vercel.json, frame-ancestors: tests/csp.test.js compares them.)
+  var APPS = ['https://studysprint.ca', 'https://study-sprint-psi.vercel.app', 'https://aayan277.github.io'];
+  var APP = '';
+  try { APP = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin; } catch (e) { /* unknown parent */ }
+  if (APPS.indexOf(APP) < 0 && APP !== new URL(location.href).origin) return;
   var tell = function (type, extra) {
     parent.postMessage(Object.assign({ from: 'study-sprint-captcha', type: type }, extra || {}), APP);
   };

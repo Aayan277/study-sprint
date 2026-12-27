@@ -140,7 +140,7 @@ const start = async (fake, o) => { const A = await device('A', fake, o); await s
   const routeProvider = ctx => ctx.route('https://challenges.cloudflare.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: fakeProvider }));
   const fake = fakeSupabase({ captcha: true });
   const C = await device('C', fake, { route: routeProvider });
-  await run(C, async () => { (await import('./js/sync-config.js')).CAPTCHA.siteKey = 'test-site-key-123'; });
+  await run(C, async () => { Object.assign((await import('./js/sync-config.js')).CAPTCHA, { siteKey: 'test-site-key-123', frame: '' }); });      // (the frame's own address: e2e-captcha-frame.mjs)
   await signInUI(C, { create: true }); await waitSynced(C);
   ok(fake.captchaTokens.includes('real-frame-token'), 'the real frame page hands the token to the app');
   await C.context().close();

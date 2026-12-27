@@ -1,19 +1,32 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {"source": "/((?!js/captcha-frame\\.html$).*)", "has": [{"type": "host", "value": "check.studysprint.ca"}], "destination": "https://studysprint.ca/", "permanent": false}
+  ],
   "rewrites": [
-    { "source": "/privacy", "destination": "/privacy.html" },
-    { "source": "/terms", "destination": "/terms.html" }
+    {"source": "/privacy", "destination": "/privacy.html"},
+    {"source": "/terms", "destination": "/terms.html"}
   ],
   "headers": [
     {
       "source": "/(.*)",
+      "missing": [{"type": "host", "value": "check.studysprint.ca"}],
       "headers": [
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
-        { "key": "Permissions-Policy", "value": "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)" }
+        {"key": "Content-Security-Policy", "value": "frame-ancestors 'self'"},
+        {"key": "X-Frame-Options", "value": "SAMEORIGIN"},
+        {"key": "X-Content-Type-Options", "value": "nosniff"},
+        {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"},
+        {"key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups"},
+        {"key": "Permissions-Policy", "value": "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"}
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{"type": "host", "value": "check.studysprint.ca"}],
+      "headers": [
+        {"key": "Content-Security-Policy", "value": "frame-ancestors https://studysprint.ca https://study-sprint-psi.vercel.app https://aayan277.github.io"},
+        {"key": "X-Content-Type-Options", "value": "nosniff"},
+        {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"}
       ]
     }
   ]

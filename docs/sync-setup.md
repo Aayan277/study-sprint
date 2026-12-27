@@ -259,7 +259,7 @@ and password. A reset link opens a screen to set a new password.
 
 ## 6. Block robots: Cloudflare Turnstile (optional but recommended)
 
-**Not yet (2026-12-27): don't do steps 4 to 6. The box doesn't work in the app's locked-down frame, so sign-in would stop (`docs/backlog.md`, item 17).**
+**Not yet (2026-12-27): don't do steps 4 to 6 until the box is proven on `check.studysprint.ca` (`docs/backlog.md`, item 17), or sign-in would stop.** That address must be added to the Vercel project (**Settings → Domains**).
 
 Without it, a robot can make thousands of accounts, and each one is a way to fill your project. Turnstile is
 Cloudflare's free "are you a person?" box (it's usually invisible). **Do the steps in this order**, or sign-in
@@ -271,15 +271,15 @@ will stop working until the app is updated.
    `studysprint.ca` (just the host name, no `https://` and no path). **Widget Mode:** *Managed*.
    Click **Create**.
 3. Copy the **Site Key** and the **Secret Key**.
-4. In the app's code, open `js/sync-config.js` and fill in the site key:
-   `export const CAPTCHA = { provider: 'turnstile', siteKey: 'PASTE-THE-SITE-KEY' };`
+4. In the app's code, open `js/sync-config.js`, find `CAPTCHA`, and put the site key between the quotes after
+   `siteKey:`. Leave `provider` and `frame` as they are: without `frame` the box can't work and nobody can sign in.
    Commit it and let the site publish (the version of the app people have must update before step 6).
    The site key is public by design. **Never put the secret key in the code.**
 5. **Mandatory check, before you touch Supabase:** open the live site (after it has updated, and with a hard
    refresh), go to Settings → Sync, type your email and password and tap **Sign in**. A box should appear and
    you should be signed in a few seconds later: that proves a token comes back from Cloudflare. If the box never
    appears, or you see *"The bot check didn't load"*, **do not go to step 6**: set `siteKey` back to `''`, publish,
-   and tell the developer (the check runs in a locked-down frame, and some setups may need a change). Turning on
+   and tell the developer (first check that `https://check.studysprint.ca/js/captcha-frame.html` opens a blank page, not an error). Turning on
    step 6 without this check would stop every sign-in, sign-up and password reset.
 6. In Supabase open **Authentication → Attack Protection**, turn on **Enable Captcha protection**, choose
    **Cloudflare Turnstile**, paste the **Secret Key**, and click **Save**.
