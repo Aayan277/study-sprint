@@ -54,7 +54,7 @@ Supabase's built-in email only reaches your own team and is very limited, so you
 - [ ] **Authentication → Rate Limits**: set emails per hour to **30 to 60**. Save.
 - [ ] **Authentication → Emails → Templates**: open **Confirm signup**. Make the subject say "Study Sprint" (for example "Confirm your Study Sprint account") and add one friendly line, such as "Thanks for trying Study Sprint. One tap and you're in." Keep the confirmation link in the body. Save.
 - [ ] Do the same for **Reset password** (for example "Reset your Study Sprint password").
-- [ ] **REQUIRED before you invite anyone: tell the developer the new email address.** They put it in `js/sync-config.js` (`SITE.contactEmail`) and publish. Check it on the live site (Settings → About, and the Privacy page). Until they do, those pages only say "Contact: open an issue on the project page (please don't post personal details there)", which is not a good way for people to reach you about their data.
+- [x] The public contact email is set (`SITE.contactEmail` in `js/sync-config.js`, `privacy.html` and `terms.html`).
 
 ## 4. URL configuration
 
@@ -154,7 +154,7 @@ Count how many people finished unaided and how many returned. Fix any data loss 
 
 Not needed now. When you buy a domain:
 
-- [ ] Buy the domain, then point GitHub Pages at it (**Settings → Pages → Custom domain**, plus the DNS records GitHub shows; tick **Enforce HTTPS**).
+- [x] The domain is `studysprint.ca`, bought at Vercel and connected to the project there.
 - [ ] Supabase: change the **Site URL** and **Redirect URLs** to the new address.
 - [ ] Cloudflare Turnstile: add the new hostname to the widget.
 - [ ] Ask the developer to check `start_url` and `scope` in `manifest.webmanifest` (they are relative today, so they probably need no change) and the address in `index.html`.

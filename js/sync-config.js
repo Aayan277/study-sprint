@@ -7,8 +7,9 @@ export const SUPABASE_KEY = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWHPL9r';
 // "Are you a person?" check for sign-up, sign-in and password reset (optional; see docs/sync-setup.md).
 // Leave siteKey empty and the app asks for nothing. To use one: set provider to 'turnstile' (Cloudflare) or
 // 'hcaptcha', paste its SITE key here, and turn on Captcha protection in Supabase with the matching SECRET key.
+// Not yet: Cloudflare's box gives no answer in our locked-down frame, so a key here would stop every sign-in (docs/backlog.md item 17).
 // The site key is public by design; the secret key goes only in Supabase, never here.
-export const CAPTCHA = { provider: 'turnstile', siteKey: '0x4AAAAAAHB9fHw1bwD1zvvU' };
+export const CAPTCHA = { provider: 'turnstile', siteKey: '' };
 
 // Where people can reach the app's developer (used by privacy.html, terms.html and Settings → About).
 // contactEmail: the Study Sprint email address (the same text is in privacy.html and terms.html). If it is empty,

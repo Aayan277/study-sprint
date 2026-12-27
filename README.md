@@ -45,7 +45,7 @@ Read the full [Privacy](https://studysprint.ca/privacy.html) and [Terms](https:/
 
 - [Changelog](CHANGELOG.md): what changed in each release
 - [Developer guide](docs/DEVELOPING.md): how the app is built, running it locally, releases and tests
-- Questions or problems: [open an issue](https://github.com/Aayan277/study-sprint/issues) and please leave out personal details
+- Questions or problems: studysprint.ca@gmail.com
 
 ## Licence
 

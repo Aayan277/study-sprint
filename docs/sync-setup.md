@@ -259,6 +259,8 @@ and password. A reset link opens a screen to set a new password.
 
 ## 6. Block robots: Cloudflare Turnstile (optional but recommended)
 
+**Not yet (2026-12-27): don't do steps 4 to 6. The box doesn't work in the app's locked-down frame, so sign-in would stop (`docs/backlog.md`, item 17).**
+
 Without it, a robot can make thousands of accounts, and each one is a way to fill your project. Turnstile is
 Cloudflare's free "are you a person?" box (it's usually invisible). **Do the steps in this order**, or sign-in
 will stop working until the app is updated.

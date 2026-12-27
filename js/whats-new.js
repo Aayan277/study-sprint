@@ -10,6 +10,7 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 export const NOTES = [
   { version: '4.87', items: [
     'Study Sprint has a new address: studysprint.ca. Sign in there to find your synced cards.',
+    'No account? Export a backup at the old address, then import it at studysprint.ca.',
     'Questions or problems? The contact email is now in Settings, under About.',
   ] },
   { version: '4.86', items: [] },
