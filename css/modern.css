@@ -1976,10 +1976,9 @@ html[data-ui="modern"] main[data-route="settings"] #syncBox .field input{backgro
 html[data-ui="modern"] .pw-show{color:var(--accent-text);font-weight:var(--m-w-strong)}
 html[data-ui="modern"] .pw-rules{font-size:var(--m-fs-small)}
 html[data-ui="modern"] .pend-box{background:var(--surface-sunken);border:1px solid var(--line-strong);border-radius:var(--r-lg)}
-html[data-ui="modern"] main[data-route="settings"] #syncBox :is(.sheet-actions,.btn.primary,.btn.ghost):not(.small){min-height:46px}
-html[data-ui="modern"] main[data-route="settings"] #syncBox :is(#legalNote,.sheet-actions){margin-top:var(--s-3)}
-html[data-ui="modern"] main[data-route="settings"] #syncBox .sheet-actions{margin-bottom:var(--s-2)}
-html[data-ui="modern"] main[data-route="settings"] #syncBox .inline-btn{min-height:44px;padding:0 4px}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .auth-tabs{background:var(--surface-sunken);border:1px solid var(--m-edge);border-radius:11px;padding:4px;box-shadow:none;gap:4px}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .auth-tabs button{border-radius:var(--r-sm);font-weight:var(--m-w-strong);font-size:var(--m-fs-small)}
+html[data-ui="modern"] main[data-route="settings"] #syncBox .auth-tabs button[aria-selected="true"]{background:var(--m-nav-active-bg);color:var(--m-nav-active);box-shadow:inset 0 0 0 1px rgb(var(--acc) / .14)}
 /* a danger button reads as a warning in both modes (the confirm boxes and the account deletion rows) */
 html[data-ui="modern"] .btn.danger{border-color:var(--again-line);color:var(--again)}
 html[data-ui="modern"] .btn.danger.solid:not(.armed){color:var(--on-role,#fff)}

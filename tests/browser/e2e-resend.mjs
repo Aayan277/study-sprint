@@ -1,6 +1,6 @@
 // Settings → Sync → "Re-upload everything" (for a lost or restored server), a card with an over-long id being named
 // separately from a too-big one, and the editor refusing a card that is too big to sync. Uses the fake Supabase.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch();
@@ -27,7 +27,7 @@ const myCard = (page, id) => run(page, async id => (await (await import('./js/db
 
 const fake = fakeSupabase();
 const A = await device('A', fake);
-await openSettings(A); await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await A.click('#syncCreate'); await waitSynced(A);
+await openSettings(A); await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await authSubmit(A, 'create'); await waitSynced(A);
 
 // ---- a lost server: nothing is sent again by itself ----
 await run(A, async () => {

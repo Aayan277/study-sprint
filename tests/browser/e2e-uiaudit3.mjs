@@ -3,7 +3,7 @@
 // image-occlusion cards and editor, signed-in Sync, Suggest tags with results) do not scroll sideways at 320 and 390px.
 // Run with: node tests/browser/run.mjs uiaudit3
 import fs from 'node:fs';
-import { chromium, sheetSettled } from './pw.mjs';
+import { chromium, sheetSettled, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const APP = 'http://localhost:8123/';
 const browser = await chromium.launch({ autoAddCards: true });
@@ -134,7 +134,7 @@ for (const width of [390, 320]) {
   await p.click('#atCancel'); await sheetSettled(p);
   // signed-in Sync
   await go(p, '#/settings', '#syncEmail');
-  await p.fill('#syncEmail', `me${width}@example.com`); await p.fill('#syncPw', 'secret123'); await p.click('#syncCreate');
+  await p.fill('#syncEmail', `me${width}@example.com`); await p.fill('#syncPw', 'secret123'); await authSubmit(p, 'create');
   await p.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 20000 });
   await noSideways(p, `${width}px: Settings, signed in`);
   await go(p, '#/settings/sync', '#syncStatus'); await noSideways(p, `${width}px: Sync section, signed in`);

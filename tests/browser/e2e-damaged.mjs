@@ -1,7 +1,7 @@
 // One malformed row from the server must not stop that account's sync for good (audit: DataError rolled the whole page back and the
 // bookmark never moved). Bad rows are skipped, counted in a small local log, and told once in Settings → Sync; good rows on the same
 // page are applied; a record's key always comes from the row id, so data naming another record can't overwrite it.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -20,7 +20,7 @@ const run = (page, fn, arg) => page.evaluate(fn, arg);
 const settings = async page => { await page.goto(APP + '#/decks'); await page.waitForSelector('.deck, .empty'); await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])'); };
 const signIn = async (page, create) => {
   await settings(page);
-  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, create ? 'create' : 'in');
   await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 };
 const NOW = Date.now();

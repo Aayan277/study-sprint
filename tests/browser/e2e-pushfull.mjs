@@ -2,7 +2,7 @@
 // the first refusal for space stops the sending (one write request), the rest is held, deletes still go, and automatic syncs then
 // stay quiet (no pushing, pulling goes on) for 15 minutes, doubling up to 6 hours. A person's Sync now pushes once; a push that
 // goes through clears the wait. The wait survives a reload.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -22,7 +22,7 @@ async function device(name, fake) {
 const run = (page, fn, arg) => page.evaluate(fn, arg);
 const signUp = async page => {
   await page.goto(APP + '#/decks'); await page.waitForSelector('.deck, .empty'); await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])');
-  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
   await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 };
 const person = page => run(page, async () => { const s = await import('./js/sync.js'); await s.syncNow(); return s.lastStatus(); });

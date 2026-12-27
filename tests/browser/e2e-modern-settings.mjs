@@ -31,7 +31,7 @@ const visible = (p, id) => p.evaluate(id => { const e = document.getElementById(
   const cols = await p.evaluate(() => getComputedStyle(document.querySelector('main[data-route="settings"] > .view')).gridTemplateColumns.split(' ').length);
   ok(cols === 2, 'Settings is two columns of panels on a computer');
   const ids = ['skins', 'oled', 'alignChips', 'compactDecks', 'ratingFeedback', 'smoothMotion', 'statsReadiness', 'glossaryUnderline', 'uiChips', 'npd', 'rpd', 'playCounts', 'ret', 'retHelp', 'learnOrderChips', 'singleKeys', 'glossBtn',
-    'advanced', 'lsteps', 'rsteps', 'maxDays', 'fuzz', 'fsrsChips', 'ownSection', 'optOpen', 'healthOpen', 'ignoreBefore', 'timerSec', 'leech', 'schedReset', 'syncBox', 'syncEmail', 'syncPw', 'syncCreate',
+    'advanced', 'lsteps', 'rsteps', 'maxDays', 'fuzz', 'fsrsChips', 'ownSection', 'optOpen', 'healthOpen', 'ignoreBefore', 'timerSec', 'leech', 'schedReset', 'syncBox', 'syncEmail', 'syncPw', 'tabIn', 'tabCreate', 'authGo',
     'installRow', 'trashBtn', 'exportBtn', 'importIn', 'dangerZone', 'resetBtn', 'newBtn', 'aboutRow', 'setNav', 'helpTop',
     'largeCardText', 'shuffleCards', 'showIntervals'];
   const missing = [];

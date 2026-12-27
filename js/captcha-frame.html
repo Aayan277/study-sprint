@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<!-- No color-scheme here: with one, Safari paints a dark strip behind the box when the computer is in dark mode. -->
 <!-- This page's own Content-Security-Policy (the app's, in index.html, does not reach into a frame loaded from an address). It runs one inline
      script (allowed by its fingerprint: tests/csp.test.js checks it) and the provider's script, and lets the box talk to its provider. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6UJB9lL1HwORiKL7lkvZhp0uG8ulDeHWuXCIPr6inVs=' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; connect-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; style-src 'unsafe-inline' https://*.hcaptcha.com https://hcaptcha.com; img-src data: https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0XEAjKA2+t2UaHhMlvF/XxM+6j/xg7Oj8n1vHURrBP4=' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; connect-src https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; style-src 'unsafe-inline' https://*.hcaptcha.com https://hcaptcha.com; img-src data: https://challenges.cloudflare.com https://*.hcaptcha.com https://hcaptcha.com; base-uri 'none'; form-action 'none'">
 <title>Check</title>
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; }
-  #box { min-height: 70px; display: flex; align-items: center; justify-content: center; }
+  #box { min-height: 70px; padding: 1px; }
 </style>
 </head>
 <body>
@@ -29,7 +29,7 @@
 <script>
 (function () {
   var q = new URLSearchParams(location.search);
-  var provider = q.get('p'), key = q.get('k') || '';
+  var provider = q.get('p'), key = q.get('k') || '', theme = q.get('t') === 'light' ? 'light' : 'dark';
   var SCRIPTS = {
     turnstile: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ssCaptchaReady',
     hcaptcha: 'https://js.hcaptcha.com/1/api.js?render=explicit&onload=ssCaptchaReady'
@@ -49,6 +49,8 @@
     try {
       api.render('#box', {
         sitekey: key,
+        theme: theme,
+        size: provider === 'turnstile' ? 'flexible' : 'normal',      // flexible: as wide as the form
         callback: function (token) { tell('token', { token: token }); },
         'error-callback': function () { tell('error'); },
         'expired-callback': function () { tell('expired'); }

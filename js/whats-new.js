@@ -8,6 +8,10 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.91', items: [
+    'Signing in, creating an account and resetting your password are now separate, simpler screens in Settings, under Sync.',
+    'The “are you a person?” box now matches light and dark, and no longer sits on a grey strip in Safari.',
+  ] },
   { version: '4.90', items: [
     'A quick “are you a person?” check now runs when you create an account, sign in or reset your password. It keeps robots out.',
   ] },

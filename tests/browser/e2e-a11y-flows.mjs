@@ -1,6 +1,6 @@
 // Keyboard and screen-reader flows (WCAG 2.2): Play focus and announcements, form errors, single-key shortcuts, Browse select,
 // Review headings and rating names, the Stats day picker, and the formatting toolbar. Everything here is driven with the keyboard.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
 const page = await ctx.newPage();
@@ -284,11 +284,16 @@ await page.focus('#syncForm button[type=submit]'); await page.keyboard.press('En
 await page.waitForFunction(() => document.getElementById('syncPw').getAttribute('aria-invalid') === 'true');
 ok(await active() === 'syncPw' && (await page.textContent('#syncErr')).includes('password'), 'Sign-in: then the password box is flagged');
 await page.fill('#syncPw', 'short');
-await page.focus('#syncCreate');
-ok(await attr('#syncPw', 'autocomplete') === 'new-password', 'Sign-in: focusing Create account already marks the password as new-password');
-await page.focus('#syncForm button[type=submit]');
-ok(await attr('#syncPw', 'autocomplete') === 'current-password', 'Sign-in: focusing Sign in puts it back');
-await page.click('#syncCreate'); await page.waitForTimeout(200);
+await page.focus('#tabIn'); await page.keyboard.press('ArrowRight');
+ok(await active() === 'tabCreate' && await attr('#tabCreate', 'aria-selected') === 'true' && await page.isVisible('#syncRules'), 'Sign-in: the arrow keys move to the Create account tab, which shows the password rules');
+ok(await attr('#syncPw', 'autocomplete') === 'new-password', 'Sign-in: Create account marks the password as new-password');
+await page.keyboard.press('ArrowLeft');
+ok(await active() === 'tabIn' && await attr('#syncPw', 'autocomplete') === 'current-password' && !(await page.isVisible('#syncRules')), 'Sign-in: the Sign in tab puts it back, without the rules');
+await page.click('#forgotBtn');
+ok(await active() === 'syncEmail' && !(await page.isVisible('#syncPw')) && await page.textContent('#authGo') === 'Send reset link', 'Forgot password: its own screen, with only the email');
+await page.click('#authBack');
+ok(await page.isVisible('#syncPw') && await page.inputValue('#syncEmail') === 'a@b.co', 'Back to sign in keeps the email');
+await authSubmit(page, 'create'); await page.waitForTimeout(200);
 ok(await attr('#syncPw', 'autocomplete') === 'new-password' && await attr('#syncPw', 'aria-invalid') === 'true', 'Sign-in: Create account marks the password as new-password and checks the rules');
 
 // ---------- 10. Stats: pick a day ----------

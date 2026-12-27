@@ -36,7 +36,7 @@ export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
     const sender = locked ? 'null' : page.origin;            // the address its messages come from (a fully locked frame has none: 'null')
     frame.setAttribute('referrerpolicy', 'origin');          // the provider checks the site's address
     frame.style.cssText = 'border:0;width:100%;height:76px;color-scheme:normal';
-    frame.src = `${page.href}?p=${encodeURIComponent(CAPTCHA.provider)}&k=${encodeURIComponent(CAPTCHA.siteKey)}`;
+    frame.src = `${page.href}?p=${encodeURIComponent(CAPTCHA.provider)}&k=${encodeURIComponent(CAPTCHA.siteKey)}&t=${document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}`;
     let done = false;
     const finish = (fn, value) => {
       if (done) return;

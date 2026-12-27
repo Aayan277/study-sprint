@@ -2,7 +2,7 @@
 // picked sound, and it plays in Review, survives a reload, goes into an Anki deck and back, and syncs. Also: the microphone is let go on
 // Stop / Cancel / close, a take is kept when the form is saved, and what happens when the microphone is refused or the page is not secure.
 // (Headless Chromium has no AAC encoder, so only the webm path is recorded here; the mp4 choice is in tests/recorder-logic.test.js.)
-import { chromium, deckMenu, sheetSettled } from './pw.mjs';
+import { chromium, deckMenu, sheetSettled, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch({ autoAddCards: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
@@ -189,7 +189,7 @@ ok(copy?.n === 1 && copy.size === size1 && copy.type === (await mediaOf(kept.id)
 
 // ---------- 7. sync ----------
 await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])');
-await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
 await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 20000 });
 const uid = [...fake.users.values()][0].id;
 const up = fake.files.get(`${uid}/${kept.id}`);

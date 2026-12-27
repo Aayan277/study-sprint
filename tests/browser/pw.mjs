@@ -117,3 +117,12 @@ export async function deckMenu(page) {
 // After a sheet closes, nav takes its history entry off with history.go(-1), which lands a moment later. A raw reload() or
 // goto(hash) in that moment is aborted (net::ERR_ABORTED) or lands on the wrong entry, so tests wait for the entry to go first.
 export const sheetSettled = (page, timeout = 8000) => page.waitForFunction(() => history.state?.k !== 'ov', null, { timeout });
+
+// The sign-in form (Settings → Sync): picks the job ('in', 'create' or 'forgot') the way a person does, then sends the form.
+// The email and password are filled in before or after; switching keeps them.
+export async function authSubmit(page, job) {
+  if (await page.isVisible('#authBack') && job !== 'forgot') await page.click('#authBack');
+  if (job === 'forgot') { if (!(await page.isVisible('#authBack'))) { if (!(await page.isVisible('#forgotBtn'))) await page.click('#tabIn'); await page.click('#forgotBtn'); } }
+  else await page.click(job === 'create' ? '#tabCreate' : '#tabIn');
+  await page.click('#authGo');
+}

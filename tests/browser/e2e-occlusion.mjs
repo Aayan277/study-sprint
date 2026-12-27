@@ -1,7 +1,7 @@
 // Image occlusion (stage 1) in a real browser: the 2048px picture, saving a note, Review (front, zoom, flip, peek, typing),
 // Browse (badge, editing a label), Play, importing Anki's occlusion notes, export and back, backups and syncing.
 // Run with: node tests/browser/run.mjs occlusion
-import { chromium, deckMenu } from './pw.mjs';
+import { chromium, deckMenu, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch({ autoAddCards: true })      // builds devices with cards, then signs in on purpose to merge them (pw.mjs);
@@ -345,7 +345,7 @@ async function device(name) {
 const signIn = async (p, create) => {
   await p.goto(URL + '#/settings'); await p.waitForSelector('#syncEmail');
   await p.fill('#syncEmail', 'occ@example.com'); await p.fill('#syncPw', 'secret123');
-  await p.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(p, create ? 'create' : 'in');
   await p.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 };
 const syncNow = p => p.evaluate(async () => { const s = await import('./js/sync.js'); await s.syncNow(); return s.lastStatus(); });

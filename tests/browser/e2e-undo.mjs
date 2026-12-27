@@ -1,6 +1,6 @@
 // Undo after deleting cards, a deck, or saving an import (offline/signed-out, and with sync): everything comes back exactly
 // (ids, tags, flags, schedules, review history, picture links, exam date, subdecks), and other devices get it back too.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -201,7 +201,7 @@ const undoClick = async page => { await page.waitForSelector('#toast:not([hidden
   const A = await open(fake), B = await open(fake);
   const sync = p => p.evaluate(async () => { await (await import('./js/sync.js')).syncNow(); });
   await A.goto(APP + '#/settings'); await A.waitForSelector('#syncEmail');
-  await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await A.click('#syncCreate');
+  await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await authSubmit(A, 'create');
   await A.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   const id = await A.evaluate(async () => {
     const db = await import('./js/db.js');
@@ -225,7 +225,7 @@ const undoClick = async page => { await page.waitForSelector('#toast:not([hidden
   ok(fake.userRows('me@example.com').some(r => r.store === 'cardStates' && r.id === id && !r.deleted) && fake.userRows('me@example.com').some(r => r.store === 'reviewLog' && !r.deleted && r.data.cardId === id), 'sync: its schedule and review history are back on the server too');
   // device B signs in and gets the card, including its history
   await B.goto(APP + '#/settings'); await B.waitForSelector('#syncEmail');
-  await B.fill('#syncEmail', 'me@example.com'); await B.fill('#syncPw', 'secret123'); await B.click('#syncForm button[type=submit]');
+  await B.fill('#syncEmail', 'me@example.com'); await B.fill('#syncPw', 'secret123'); await authSubmit(B, 'in');
   await B.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   ok(await B.evaluate(async cid => !!(await (await import('./js/db.js')).get('cards', cid)) && !!(await (await import('./js/db.js')).get('cardStates', cid)), id), 'sync: device B has the restored card and schedule');
   // B deletes, syncs; A undoes after B's delete arrived at A: A's restored card wins on B

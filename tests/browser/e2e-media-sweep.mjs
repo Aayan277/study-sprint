@@ -1,7 +1,7 @@
 // The 30-day wait before pictures are deleted from the account (js/media-sweep.js), with two devices and the fake server:
 // a device that still uses a marked picture un-marks it, a device that still has a swept picture sends it again, and a
 // retry of a picture the account already holds counts as done even when the account is full.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const fake = fakeSupabase();
@@ -23,7 +23,7 @@ const syncNow = p => run(p, async () => { const s = await import('./js/sync.js')
 const waitSynced = p => p.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 20000 });
 const signIn = async (p, create) => {
   await p.goto(APP + '#/decks'); await p.waitForSelector('.deck'); await p.goto(APP + '#/settings'); await p.waitForSelector('#syncEmail');
-  await p.fill('#syncEmail', 'me@example.com'); await p.fill('#syncPw', 'secret123'); await p.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await p.fill('#syncEmail', 'me@example.com'); await p.fill('#syncPw', 'secret123'); await authSubmit(p, create ? 'create' : 'in');
   await waitSynced(p);
 };
 const DAY = 86400000;

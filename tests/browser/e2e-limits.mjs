@@ -1,7 +1,7 @@
 // Account limits and open sign-ups: the full-account message, the usage line (amber at 80%), pictures over 1.5 MB,
 // "Delete my account" (type DELETE), sign-up with email confirmation pending, rate limits, the captcha box, and
 // the Anki import warning for a long history. Uses the fake Supabase (tests/browser/fake-supabase.mjs).
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch({ autoAddCards: true })      // builds devices with cards, then signs in on purpose to merge them (pw.mjs);
@@ -25,7 +25,7 @@ async function device(name, fake, { stub } = {}) {
 const run = (page, fn, arg) => page.evaluate(fn, arg);
 const openSettings = async page => { await page.goto(APP + '#/decks'); await page.waitForSelector('.deck, .empty'); await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])'); };
 const fill = async (page, { email = 'me@example.com', pw = 'secret123' } = {}) => { await page.fill('#syncEmail', email); await page.fill('#syncPw', pw); };
-const signInUI = async (page, o = {}) => { await openSettings(page); await fill(page, o); await page.click(o.create ? '#syncCreate' : '#syncForm button[type=submit]'); };
+const signInUI = async (page, o = {}) => { await openSettings(page); await fill(page, o); await authSubmit(page, o.create ? 'create' : 'in'); };
 const waitSynced = page => page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 const syncNow = page => run(page, async () => { const s = await import('./js/sync.js'); await s.syncNow(); return s.lastStatus(); });
 const addPictures = (page, sizes) => run(page, async sizes => {
@@ -166,7 +166,7 @@ const unsent = page => run(page, async () => (await (await import('./js/db.js'))
   const left = await run(A, async () => { const db = await import('./js/db.js'); const s = await db.getSettings(); return { decks: (await db.getDecks()).map(d => d.name), cards: (await db.getAll('cards')).length, auth: !!s.syncAuth, state: s.syncState }; });
   ok(left.decks.includes('Biology') && left.cards >= 1 && !left.auth && !left.state, 'this device is signed out and keeps its decks and cards');
   ok((await A.textContent('#toast')).includes('Your data is still on this device'), 'a message says so');
-  await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await A.click('#syncForm button[type=submit]');
+  await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await authSubmit(A, 'in');
   await A.waitForFunction(() => /Wrong email or password/.test(document.querySelector('#syncErr')?.textContent || ''));
   ok(true, 'signing in to the deleted account fails');
 
@@ -193,11 +193,11 @@ const unsent = page => run(page, async () => (await (await import('./js/db.js'))
   await A.screenshot({ path: SP + '/limits-confirm.png' });
   await A.click('#pendOk');
   // signing in before confirming
-  await A.click('#syncForm button[type=submit]');
+  await authSubmit(A, 'in');
   await A.waitForFunction(() => /Confirm your email first/.test(document.querySelector('#syncErr')?.textContent || ''));
   ok(true, 'signing in before confirming says it is waiting for the email: ' + await A.textContent('#syncErr'));
   // asking again sends it again
-  await A.click('#syncCreate'); await A.waitForSelector('#pendOk');
+  await authSubmit(A, 'create'); await A.waitForSelector('#pendOk');
   ok(fake.confirmations.length === 2, 'Create account again sends the link again');
   await A.click('#pendOk');
   // opening the link
@@ -206,7 +206,7 @@ const unsent = page => run(page, async () => (await (await import('./js/db.js'))
   ok(new URL(A.url()).hash === '#/settings', 'the confirm link: the sign-in is taken out of the address');
   await A.click('#cfLater');
   ok(!(await run(A, async () => !!(await (await import('./js/db.js')).getSettings()).syncAuth)), 'and it does not sign this device in by itself');
-  await A.waitForSelector('#syncEmail'); await fill(A); await A.click('#syncForm button[type=submit]'); await waitSynced(A);
+  await A.waitForSelector('#syncEmail'); await fill(A); await authSubmit(A, 'in'); await waitSynced(A);
   ok(true, 'after confirming, signing in works');
   await A.context().close();
 
@@ -238,10 +238,10 @@ const unsent = page => run(page, async () => (await (await import('./js/db.js'))
   // sign-in and reset also need it
   await C.click('#signOutBtn'); await C.click('#soKeep'); await C.waitForSelector('#syncEmail');
   fake.captchaTokens.length = 0;
-  await fill(C); await C.click('#syncForm button[type=submit]'); await waitSynced(C);
+  await fill(C); await authSubmit(C, 'in'); await waitSynced(C);
   ok(fake.captchaTokens.length === 1, 'sign-in carries a token too');
   await C.click('#signOutBtn'); await C.click('#soKeep'); await C.waitForSelector('#syncEmail');
-  await C.fill('#syncEmail', 'me@example.com'); await C.click('#forgotBtn'); await C.waitForSelector('#fpOk');
+  await C.fill('#syncEmail', 'me@example.com'); await authSubmit(C, 'forgot'); await C.waitForSelector('#fpOk');
   ok(fake.recoveries.at(-1)?.email === 'me@example.com' && fake.captchaTokens.length === 2, 'and so does the password reset email');
   await C.context().close();
 
@@ -252,17 +252,17 @@ const unsent = page => run(page, async () => (await (await import('./js/db.js'))
   await signInUI(D, { create: true });
   await D.waitForFunction(() => !document.querySelector('#syncErr')?.hidden);
   ok(/The “are you a person\?” check didn’t load\. Check your connection and try again/.test(await D.textContent('#syncErr')), 'if the box cannot load, a clear message appears: ' + await D.textContent('#syncErr'));
-  ok(!(await D.$eval('#syncCreate', b => b.disabled)), 'and the buttons work again');
+  ok(!(await D.$eval('#authGo', b => b.disabled)), 'and the buttons work again');
   await D.context().close();
 
   // a message from some other page can't pass for the box
   const E = await device('E', fakeSupabase({ captcha: true }), { stub: '<!doctype html><p>waiting</p>' });
   await run(E, async () => { (await import('./js/sync-config.js')).CAPTCHA.siteKey = 'test-site-key-123'; });
-  await openSettings(E); await fill(E); await E.click('#syncCreate');
+  await openSettings(E); await fill(E); await authSubmit(E, 'create');
   await E.waitForSelector('#captchaBox iframe');
   await E.evaluate(() => postMessage({ from: 'study-sprint-captcha', type: 'token', token: 'forged' }, '*'));
   await E.waitForTimeout(400);
-  ok(await E.evaluate(() => !!document.querySelector('#captchaBox iframe')) && !(await E.$eval('#syncCreate', b => !b.disabled)), 'a forged message from the app page itself is ignored');
+  ok(await E.evaluate(() => !!document.querySelector('#captchaBox iframe')) && !(await E.$eval('#authGo', b => !b.disabled)), 'a forged message from the app page itself is ignored');
   await E.context().close();
 }
 

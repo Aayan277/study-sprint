@@ -1,6 +1,6 @@
 // Nothing may put an old copy of a card back: a correction made on one device stays when another device, holding the card from before the
 // sync, suspends, flags, tags, edits or rates it. Also: a backup restored while signed out, and "Delete everywhere" when the send fails.
-import { chromium, sheetSettled } from './pw.mjs';
+import { chromium, sheetSettled, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const URL0 = 'http://localhost:8123/';
 const ok = (cond, msg) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + msg); if (!cond) process.exitCode = 1; };
@@ -17,7 +17,7 @@ async function device() {
 async function signIn(p, create = false) {
   await p.goto(URL0 + '#/settings'); await p.waitForSelector('#syncEmail', { state: 'attached' });
   await p.fill('#syncEmail', 'me@example.com'); await p.fill('#syncPw', 'secret123');
-  await p.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(p, create ? 'create' : 'in');
   await p.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''));
 }
 const sync = p => p.evaluate(async () => (await import('./js/sync.js')).syncNow());

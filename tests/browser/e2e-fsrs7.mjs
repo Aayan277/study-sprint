@@ -1,7 +1,7 @@
 // FSRS-7 (beta): the Scheduler switch in Settings → Study → Advanced scheduling, reviewing under FSRS-7, switching back and on again,
 // and the new card-state field going through sync (with the fake Supabase) between two devices. Plan: docs/design/fsrs7-plan.md.
 // Run with: node tests/browser/run.mjs fsrs7
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const URL = 'http://localhost:8123/';
@@ -159,7 +159,7 @@ const syncNow = p => run(p, async () => { await (await import('./js/sync.js')).s
 const signIn = async (p, create) => {
   await p.goto(URL + '#/settings'); await p.waitForSelector('#syncEmail');
   await p.fill('#syncEmail', 'f7@example.com'); await p.fill('#syncPw', 'secret123');
-  await p.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(p, create ? 'create' : 'in');
   await p.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 };
 await run(A, async () => {

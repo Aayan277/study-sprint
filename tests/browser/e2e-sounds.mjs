@@ -1,6 +1,6 @@
 // Sounds on cards (item 3) and "N sounds not imported" (item B): importing from Anki, playing in Review and Play, the card editor,
 // exporting to Anki and back, backups, and syncing sounds like pictures (with the old file-type list rejecting them).
-import { chromium, deckMenu } from './pw.mjs';
+import { chromium, deckMenu, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch({ autoAddCards: true })      // builds devices with cards, then signs in on purpose to merge them (pw.mjs);
@@ -544,7 +544,7 @@ const seed = await A.evaluate(async () => {
   return { pic, s1, s2 };
 });
 await A.goto(APP + '#/settings'); await A.waitForSelector('#syncBox > :not([hidden])');
-await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await A.click('#syncCreate');
+await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await authSubmit(A, 'create');
 await A.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 ok(fake.files.has(`${[...fake.users.values()][0].id}/${seed.pic}`), 'Sync with the old file-type list: the picture still goes up');
 ok(![...fake.files.keys()].some(k => k.endsWith(seed.s1) || k.endsWith(seed.s2)), 'Sync with the old file-type list: the sounds are turned away');
@@ -567,7 +567,7 @@ const ab = await A.evaluate(async id => (await (await import('./js/db.js')).getM
 ok(ab.uploaded === true && !('blocked' in ab), 'Sync: the sound is marked uploaded and not blocked any more');
 // a second device downloads them
 await B.goto(APP + '#/settings'); await B.waitForSelector('#syncBox > :not([hidden])');
-await B.fill('#syncEmail', 'me@example.com'); await B.fill('#syncPw', 'secret123'); await B.click('#syncForm button[type=submit]');
+await B.fill('#syncEmail', 'me@example.com'); await B.fill('#syncPw', 'secret123'); await authSubmit(B, 'in');
 await B.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 await B.waitForFunction(async ([a, b]) => { const db = await import('./js/db.js'); return !!(await db.getMedia(a)) && !!(await db.getMedia(b)); }, [seed.s1, seed.s2], { timeout: 15000 });
 const got = await B.evaluate(async ([a, b, p]) => { const db = await import('./js/db.js'); const [x, y, z] = await Promise.all([a, b, p].map(id => db.getMedia(id))); return [x.type, x.data.byteLength, y.type, y.data.byteLength, z.type]; }, [seed.s1, seed.s2, seed.pic]);

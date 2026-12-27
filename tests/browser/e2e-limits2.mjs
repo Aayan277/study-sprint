@@ -2,7 +2,7 @@
 // server's own size refusal is worked around; the synced-data limit and the whole-project ceilings hold rows back
 // without losing them (and deletes always go); the real captcha frame (sandboxed, talking only to the app's address);
 // and the captcha giving up with a message instead of hanging.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch();
@@ -25,7 +25,7 @@ const run = (page, fn, arg) => page.evaluate(fn, arg);
 const openSettings = async page => { await page.goto(APP + '#/decks'); await page.waitForSelector('.deck, .empty'); await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])'); };
 const signInUI = async (page, { create = false, email = 'me@example.com', pw = 'secret123' } = {}) => {
   await openSettings(page); await page.fill('#syncEmail', email); await page.fill('#syncPw', pw);
-  await page.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(page, create ? 'create' : 'in');
 };
 const waitSynced = page => page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 const syncNow = page => run(page, async () => { const s = await import('./js/sync.js'); await s.syncNow(); return s.lastStatus(); });
@@ -156,31 +156,32 @@ const start = async (fake, o) => { const A = await device('A', fake, o); await s
   await signInUI(D, { create: true });
   await D.waitForFunction(() => !document.querySelector('#syncErr')?.hidden, null, { timeout: 8000 });
   ok(await D.textContent('#syncErr') === 'The “are you a person?” check didn’t load. Check your connection and try again.', 'no token in time: ' + await D.textContent('#syncErr'));
-  ok(!(await D.$eval('#syncCreate', b => b.disabled)) && !(await D.$('#captchaBox iframe')), 'the buttons work again and the box is gone');
+  ok(!(await D.$eval('#authGo', b => b.disabled)) && !(await D.$('#captchaBox iframe')), 'the buttons work again and the box is gone');
   await D.context().close();
 
-  // Asking twice (Forgot password tapped again): the newer box stays, the older one ends quietly, and one email is sent.
+  // Asking twice (Send the link again, then Forgot password): the newer box stays, the older one ends quietly, and one email is sent.
   let answer = false;
   const slow = ctx => ctx.route('**/js/captcha-frame.html*', r => r.fulfill({ status: 200, contentType: 'text/html',
     body: `<!doctype html><script>${answer ? "setTimeout(() => parent.postMessage({ from: 'study-sprint-captcha', type: 'token', token: 'second-box' }, '*'), 2500)" : ''}</script>` }));
   const fakeT = fakeSupabase({ captcha: true });
   const T = await device('T', fakeT, { route: slow });
+  await run(T, async () => { await (await import('./js/db.js')).setSetting('pendingSignup', { email: 'me@example.com', at: Date.now() }); });
   await openSettings(T);
   await run(T, async () => { const c = (await import('./js/sync-config.js')).CAPTCHA; c.siteKey = 'test-site-key-123'; c.waitMs = 4000; });
   await T.fill('#syncEmail', 'me@example.com');
-  await T.click('#forgotBtn'); await T.waitForSelector('#captchaBox iframe');
+  await T.click('#pendResend'); await T.waitForSelector('#captchaBox iframe');
   await T.waitForTimeout(2500);
   answer = true;
-  await T.click('#forgotBtn');
+  await authSubmit(T, 'forgot');
   await T.waitForTimeout(2000);           // the first box's time is up now
-  ok(await T.$('#captchaBox iframe') && await T.$eval('#syncErr', e => e.hidden), 'a second tap: the newer box is still there and no error shows');
+  ok(await T.$('#captchaBox iframe') && await T.$eval('#syncErr', e => e.hidden), 'a second request: the newer box is still there and no error shows');
   await T.waitForSelector('#fpOk', { timeout: 6000 });
   ok(fakeT.captchaTokens.join() === 'second-box' && fakeT.recoveries.length === 1, 'and one reset email is sent, with the newer box\u2019s token');
   await T.click('#fpOk');
 
   // Offline: say so at once, without waiting for the box.
   await T.context().setOffline(true);
-  await T.fill('#syncPw', 'secret123'); await T.click('#syncForm button[type=submit]');
+  await T.fill('#syncPw', 'secret123'); await authSubmit(T, 'in');
   await T.waitForFunction(() => !document.querySelector('#syncErr')?.hidden, null, { timeout: 2000 });
   ok(/offline/i.test(await T.textContent('#syncErr')) && !(await T.$('#captchaBox iframe')), 'offline: ' + await T.textContent('#syncErr'));
   await T.context().close();

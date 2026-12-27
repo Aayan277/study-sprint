@@ -1,6 +1,6 @@
 // The forced-update screen: the server's app_config() names a minimum version. Older than that, a signed-in app shows "needs an update to keep
 // syncing safely" with Update now / Keep using offline; no answer, an error or no function means no minimum. Uses the fake server.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 import fs from 'node:fs';
 const APP_VERSION = fs.readFileSync(new URL('../../js/app.js', import.meta.url), 'utf8').match(/const APP_VERSION = '([^']+)'/)[1];
@@ -20,7 +20,7 @@ async function device() {
 const signIn = async page => {
   await page.goto('http://localhost:8123/#/settings'); await page.waitForSelector('#syncEmail');
   await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123');
-  await page.click('#syncCreate');
+  await authSubmit(page, 'create');
   await page.waitForFunction(() => /Synced|Signed in|Syncing/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 };
 const reopen = async page => { await page.goto(HOME); await page.reload(); await page.waitForSelector('.tdeck, .empty'); };

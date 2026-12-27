@@ -1539,9 +1539,9 @@ main[data-route="stats"] .card.section > .note:last-child{margin-top:auto;paddin
 .pw-wrap input{padding-right:72px}
 .pw-show{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;min-width:60px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--accent-text);font:600 var(--fs-sm) var(--f-ui);cursor:pointer}
 .pw-show:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
-.pw-rules-title{margin:8px 0 2px;font-size:var(--fs-sm);color:var(--text-2)}
 .pw-rules{list-style:none;margin:4px 0 10px;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-sm);color:var(--text-2)}
-.pw-rules li span[aria-hidden]{display:inline-block;width:1em;text-align:center}
+.pw-rules li{display:inline-flex;align-items:center;gap:5px}
+.pw-rules li span[aria-hidden]{display:inline-flex}
 .pw-rules li.ok{color:var(--good)}
 
 /* Export (deck page) */
@@ -2909,6 +2909,18 @@ main[data-route="settings"] .h-row + .set-sub{margin-top:var(--s-2)}
 .usage-line.warn{color:var(--exam)}
 .usage-line.full{color:var(--again)}
 #captchaBox{margin:var(--s-3) 0 0}
+/* The sign-in form (Settings → Sync): a narrow column, one full-width button */
+.auth,#syncBox .pend-box{max-width:26rem;margin-inline:auto}
+.auth{padding:var(--s-2) 0 var(--s-3)}
+.auth [hidden]{display:none!important}
+.auth .auth-tabs{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:var(--s-4)}
+.auth .auth-tabs button{min-height:44px;font-weight:600}
+.auth .auth-title{margin:var(--s-2) 0 var(--s-4);font-size:var(--fs-lg);font-weight:600}
+.auth .field{margin-bottom:var(--s-3)}
+.auth-forgot{display:flex;justify-content:flex-end;margin-top:calc(-1*var(--s-2))}
+.auth-back{display:flex;justify-content:center;margin-top:var(--s-2)}
+.auth .inline-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
+.auth .auth-go{width:100%;min-height:48px;margin-top:var(--s-3)}
 .hard-fix .link{color:var(--accent-text);text-decoration:underline}
 
 /* ---- Retention helper ("Help me choose", js/retention-sheet.js) ---- */
@@ -3331,7 +3343,6 @@ a.back{text-decoration:none}
   :root:not([data-ui="modern"]) .set-nav a[aria-current]::before{content:"";position:absolute;top:9px;bottom:9px;left:0;width:2px;border-radius:0 2px 2px 0;background:var(--accent)}
 }
 main h2[tabindex="-1"]{outline:none}
-#syncForm > .field:first-of-type{margin-top:var(--s-3)}
 .fin-links .link{color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
 :root:not([data-ui="modern"]) .fin-links .link{text-decoration:none;color:var(--text-2)}
 @media (hover:hover) and (pointer:fine){:root:not([data-ui="modern"]) .fin-links .link:hover{color:var(--text)}}

@@ -1,6 +1,6 @@
 // Signed in, re-importing a deck with its history: if the sync before the fill can't finish, cards you already had get no Anki history
 // (their reviews from another device may not be here yet) and the toast says so. Once sync works, importing again adds it.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const APP = 'http://localhost:8123/';
@@ -36,7 +36,7 @@ const pickBio = async () => {
 // sign in (fake server)
 await page.goto(APP + '#/decks'); await page.waitForSelector('.deck, .empty');
 await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])');
-await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
 await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 ok(true, 'signed in to the fake server');
 
