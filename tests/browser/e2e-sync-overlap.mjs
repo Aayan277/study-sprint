@@ -1,7 +1,7 @@
 // Pulling re-reads a short stretch behind the bookmark, so a change the server numbered earlier but made visible later
 // (several devices sending at once) is not missed. Uses the fake Supabase; the late row is put in with a number below
 // the device's bookmark, like a slow transaction committing after a faster one.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -27,7 +27,7 @@ const pending = () => run(async () => (await import('./js/sync.js')).pendingChan
 const settle = async () => { for (let i = 0; i < 6; i++) { const l = await syncNow(); if (l.state === 'done' && !l.sent && !l.applied) return l; } return syncNow(); };
 
 await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])');
-await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
 await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 await settle();
 

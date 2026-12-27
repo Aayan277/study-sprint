@@ -68,10 +68,10 @@ function explain(status, code, raw) {
   const wait = /only request this after (\d+) seconds/.exec(raw || '');
   if (wait) return `Wait ${wait[1]} seconds, then try again.`;
   const known = {
-    invalid_credentials: 'Wrong email or password. Check both, or tap Forgot password? below.',
-    invalid_grant: 'Wrong email or password. Check both, or tap Forgot password? below.',
-    user_already_exists: 'There’s already an account with that email. Tap Sign in instead, or Forgot password? if you don’t remember the password.',
-    email_exists: 'There’s already an account with that email. Tap Sign in instead, or Forgot password? if you don’t remember the password.',
+    invalid_credentials: 'Wrong email or password. Check both, or tap Forgot password?',
+    invalid_grant: 'Wrong email or password. Check both, or tap Forgot password?',
+    user_already_exists: 'There’s already an account with that email. Tap Sign in instead. You can reset your password there.',
+    email_exists: 'There’s already an account with that email. Tap Sign in instead. You can reset your password there.',
     signup_disabled: 'New accounts can’t be made right now. Sign in with your existing account.',
     captcha_failed: 'The “are you a person?” check didn’t go through. Try again.',
     email_address_not_authorized: 'Study Sprint can’t send emails to that address yet. Please tell the person who shared the app with you.',

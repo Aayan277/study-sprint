@@ -2,7 +2,7 @@
 // a fresh device syncs without a bulk download, opening a card fetches its picture, offline shows a quiet placeholder that fills in
 // when the connection is back, the 30-day sweep and "Re-upload everything" do not treat a file this device lacks as unused or lost,
 // and exports fetch what is missing first (or say what could not be included).
-import { chromium, deckMenu } from './pw.mjs';
+import { chromium, deckMenu, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 import { execFileSync } from 'node:child_process';
 const SP = process.argv[2];
@@ -31,7 +31,7 @@ const syncNow = p => run(p, async () => { const s = await import('./js/sync.js')
 const waitSynced = p => p.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 20000 });
 const signIn = async (p, create) => {
   await p.goto(APP + '#/decks'); await p.waitForSelector('.deck, .empty'); await p.goto(APP + '#/settings'); await p.waitForSelector('#syncEmail');
-  await p.fill('#syncEmail', 'me@example.com'); await p.fill('#syncPw', 'secret123'); await p.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await p.fill('#syncEmail', 'me@example.com'); await p.fill('#syncPw', 'secret123'); await authSubmit(p, create ? 'create' : 'in');
   await waitSynced(p);
 };
 const held = p => run(p, async () => (await import('./js/db.js')).mediaKeys());

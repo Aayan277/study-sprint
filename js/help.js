@@ -20,7 +20,7 @@ export const SECTIONS = [
   { title: 'Getting started', items: [
     { id: 'account', q: 'Do I need an account?', a: `
       <p>No. Study Sprint works fully without one, including offline. An account is free and keeps the same cards on all your devices: Settings → Sync → <b>Create account</b>. We email you a link to confirm it.</p>
-      <p>If the email doesn’t arrive, check your spam folder, then tap <b>Send the link again</b> in Settings → Sync. Forgotten password? Enter your email there and tap <b>Forgot password?</b></p>` },
+      <p>If the email doesn’t arrive, check your spam folder, then tap <b>Send the link again</b> in Settings → Sync. Forgotten password? Tap <b>Forgot password?</b> there, enter your email, then tap <b>Send reset link</b>.</p>` },
     { id: 'adding', q: 'How do I add cards?', a: `
       <p>Tap <b>Import</b> on the Decks screen, or <b>Add cards</b> in the sidebar on a computer. Paste one card per line, with the front and back separated by a dash, tab, colon, <code>|</code>, <code>=</code> or comma, for example ${code('Mitosis - cell division into 2 identical cells')}.</p>
       <p>You can also import files (.csv, .xlsx, Anki .apkg), a Google Sheet, or notes in paragraphs: <b>Suggest cards</b> finds definitions, lists and key terms on your device for you to tick. <b>Make cards with Claude</b> does the same with AI.</p>` },

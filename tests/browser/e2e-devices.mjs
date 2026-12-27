@@ -1,7 +1,7 @@
 // Shared device: signing in must never put the last person's cards into the next person's account (audit finding), and never
 // pull a stranger's cards into a new account without asking. Same account and the sample deck alone: no question.
 // Uses the real browser launcher (not the one that taps "Add these cards" by itself), so the question is seen.
-import { realChromium } from './pw.mjs';
+import { realChromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await realChromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -24,7 +24,7 @@ const openSettings = async page => { await page.goto(APP + '#/decks'); await pag
 const fillForm = async (page, { email, create = false, pw = 'secret123' }) => {
   await openSettings(page);
   await page.fill('#syncEmail', email); await page.fill('#syncPw', pw);
-  await page.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(page, create ? 'create' : 'in');
 };
 const waitSynced = page => page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 const asked = page => page.waitForSelector('#sheet[open] #sheetTitle', { timeout: 5000 }).then(() => page.textContent('#sheetTitle')).catch(() => null);
@@ -71,12 +71,12 @@ await A.waitForSelector('#sheet:not([open])', { state: 'attached' });
 let st = await state(A);
 ok(st.user === null && st.decks.includes('anndeck') && st.cards >= 4, "Cancel: still signed out, Ann's cards untouched");
 ok(logouts() >= 1 && fake.userRows('bob@example.com').length === bobRows && serverCards('bob@example.com', 'anndeck') === 0, "and nothing of Ann's reached Bob's account");
-ok(!(await A.isDisabled('#syncCreate')), 'the sign-in form works again');
-await A.click('#syncForm button[type=submit]');
+ok(!(await A.isDisabled('#authGo')), 'the sign-in form works again');
+await authSubmit(A, 'in');
 await A.waitForSelector('#sheet[open] #devRemove');
 await A.click('#sheet .sheet-x'); await A.waitForSelector('#sheet:not([open])', { state: 'attached' });
 ok((await state(A)).user === null && (await state(A)).decks.includes('anndeck'), 'closing the question counts as Cancel');
-await A.click('#syncForm button[type=submit]');
+await authSubmit(A, 'in');
 await A.waitForSelector('#sheet[open] #devRemove');
 await A.click('#devRemove');
 await waitSynced(A);
@@ -95,7 +95,7 @@ ok(!fake.users.has('cat@example.com') || serverCards('cat@example.com', 'local')
 await L.click('#devCancel'); await L.waitForSelector('#sheet:not([open])', { state: 'attached' });
 ok((await state(L)).user === null && (await state(L)).decks.includes('local'), 'Cancel: nothing changed, still signed out');
 // (Cat's account now exists from the sign-up; sign in to it from the same form)
-await L.click('#syncForm button[type=submit]');
+await authSubmit(L, 'in');
 await L.waitForSelector('#sheet[open] #devFresh');
 await L.click('#devFresh');
 await waitSynced(L);

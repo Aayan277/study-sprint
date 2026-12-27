@@ -8,9 +8,10 @@ const file = p => fs.readFileSync(new URL('../..' + p, import.meta.url), 'utf8')
 const fake = `window.turnstile = { render: (sel, o) => setTimeout(() => {
   let reach = 'blocked'; try { reach = parent.document.title === undefined ? 'blocked' : 'reached'; } catch { /* blocked */ }
   let own = 'none'; try { localStorage.setItem('x', '1'); own = location.origin; } catch { /* no address of its own */ }
+  console.log('LOOK ' + o.theme + '|' + o.size);
   o.callback([reach, own].join('|')); }, 20) }; window.ssCaptchaReady();`;
 const browser = await realChromium.launch();
-async function ask(app, frame) {
+async function ask(app, frame, theme) {
   const ctx = await browser.newContext();
   await ctx.route(/./, r => {
     const u = new URL(r.request().url());
@@ -20,8 +21,11 @@ async function ask(app, frame) {
     return r.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : 'text/html', body: file(path) });
   });
   const page = await ctx.newPage();
+  let look = '';
+  page.on('console', m => { if (m.text().startsWith('LOOK ')) look = m.text().slice(5); });
   await page.goto(app);
-  const res = await page.evaluate(async frame => {
+  const res = await page.evaluate(async ({ frame, theme }) => {
+    if (theme) document.documentElement.dataset.theme = theme;
     const { CAPTCHA } = await import('./js/sync-config.js');
     CAPTCHA.siteKey = 'test-site-key-123';
     if (frame !== undefined) CAPTCHA.frame = frame;
@@ -29,9 +33,9 @@ async function ask(app, frame) {
     const wait = askCaptcha(document.getElementById('c'), { wait: 1500 }).catch(e => 'error: ' + e.message);
     const sandbox = document.querySelector('iframe').getAttribute('sandbox');
     return { sandbox, answer: await wait };
-  }, frame);
+  }, { frame, theme });
   await ctx.close();
-  return res;
+  return { ...res, look };
 }
 for (const app of ['https://studysprint.ca/', 'https://study-sprint-psi.vercel.app/', 'https://aayan277.github.io/study-sprint/']) {
   const r = await ask(app);
@@ -41,4 +45,8 @@ const other = await ask('https://someone-else.example/');
 ok(/^error: /.test(other.answer), 'on anyone else’s page the frame stays silent: ' + other.answer);
 const same = await ask('https://studysprint.ca/', '');
 ok(same.sandbox === 'allow-scripts' && same.answer === 'blocked|none', 'a frame on the app’s own address stays fully locked down: ' + same.sandbox + ', ' + same.answer);
+for (const theme of ['light', 'dark']) {
+  const r = await ask('https://studysprint.ca/', 'https://check.studysprint.ca/js/captcha-frame.html', theme);
+  ok(r.look === `${theme}|flexible`, 'the box follows the app’s ' + theme + ' theme and fills the form: ' + r.look);
+}
 await browser.close();

@@ -808,21 +808,41 @@ export async function drawSync() {
   if (!acct) {
     box.innerHTML = `
       <div class="pend-box" id="pendBox" hidden></div>
-      <form id="syncForm" novalidate>
-        <label class="field"><span>Email</span>
-          <input id="syncEmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
-        ${passwordField('syncPw', 'Password', 'current-password')}
-        <p class="pw-rules-title">New accounts need:</p>
-        ${rulesList('syncRules')}
-        <div id="captchaBox" hidden></div>
-        <p class="err" id="syncErr" role="alert" hidden></p>
-        <p class="note" id="legalNote">By creating an account you agree to the ${legalLinksHTML()}. Your cards are stored on Supabase servers, managed by the app’s developer.</p>
-        <div class="sheet-actions">
-          <button class="btn ghost" type="button" id="syncCreate" aria-describedby="legalNote">Create account</button>
-          <button class="btn primary" type="submit">Sign in</button>
+      <form id="syncForm" class="auth" novalidate>
+        <div class="seg auth-tabs" id="authTabs" role="tablist" aria-label="Sign in or create an account">
+          <button type="button" role="tab" id="tabIn" data-mode="in" aria-controls="authPanel">Sign in</button>
+          <button type="button" role="tab" id="tabCreate" data-mode="create" aria-controls="authPanel">Create account</button>
         </div>
-      </form>
-      <p class="note"><button class="link inline-btn" type="button" id="forgotBtn">Forgot password?</button></p>`;
+        <h3 class="auth-title" id="authTitle" hidden>Reset your password</h3>
+        <div id="authPanel" role="tabpanel">
+          <label class="field"><span>Email</span>
+            <input id="syncEmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+          <div data-for="in create">${passwordField('syncPw', 'Password', 'current-password')}</div>
+          <div class="auth-forgot" data-for="in"><button class="link inline-btn" type="button" id="forgotBtn">Forgot password?</button></div>
+          <div data-for="create">${rulesList('syncRules')}
+            <p class="note" id="legalNote">By creating an account you agree to the ${legalLinksHTML()}. Your cards are stored on Supabase servers, managed by the app’s developer.</p></div>
+          <div id="captchaBox" hidden></div>
+          <p class="err" id="syncErr" role="alert" hidden></p>
+          <button class="btn primary auth-go" type="submit" id="authGo"></button>
+          <div class="auth-back" data-for="forgot"><button class="link inline-btn" type="button" id="authBack">Back to sign in</button></div>
+        </div>
+      </form>`;
+    // One form, three jobs: 'in' (sign in), 'create' (new account) and 'forgot' (ask for a reset email). Each shows only its own parts
+    // (data-for); what is typed stays when you switch.
+    let mode;
+    const GO = { in: 'Sign in', create: 'Create account', forgot: 'Send reset link' };
+    const setMode = m => {
+      mode = m;
+      clearFieldError($('syncEmail'), $('syncErr')); clearFieldError($('syncPw'), $('syncErr'));
+      box.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(m); });
+      $('authTabs').hidden = m === 'forgot'; $('authTitle').hidden = m !== 'forgot';
+      for (const t of $('authTabs').children) { const on = t.dataset.mode === m; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }
+      $('authPanel').setAttribute('aria-labelledby', { in: 'tabIn', create: 'tabCreate', forgot: 'authTitle' }[m]);
+      $('authGo').textContent = GO[m];
+      if (m === 'create') $('authGo').setAttribute('aria-describedby', 'legalNote'); else $('authGo').removeAttribute('aria-describedby');
+      $('syncPw').autocomplete = m === 'create' ? 'new-password' : 'current-password';      // a new account's password is saved as new, not filled from an old one
+    };
+    setMode('in');
     // A sign-up waiting for its email link (kept on this device for 7 days): the address comes back filled in, with a way to ask again.
     const wait = (await db.getSettings()).pendingSignup;
     if (!box.isConnected) return;
@@ -839,7 +859,6 @@ export async function drawSync() {
       const email = $('syncEmail').value.trim(), pw = $('syncPw').value;
       const err = $('syncErr'), emailF = $('syncEmail'), pwF = $('syncPw');
       clearFieldError(emailF, err); clearFieldError(pwF, err);
-      pwF.autocomplete = create ? 'new-password' : 'current-password';      // a new account's password is saved as new, not filled from an old one
       if (!/^\S+@\S+\.\S+$/.test(email)) { showFieldError(emailF, err, 'Type your email address.'); return; }
       // New accounts follow the password rules; signing in doesn't check them (older passwords still work).
       if (!pw) { showFieldError(pwF, err, 'Type your password.'); return; }
@@ -856,6 +875,7 @@ export async function drawSync() {
           await db.setSetting('pendingSignup', { email, at: Date.now() });
           resendRestUntil = Date.now() + 60000;          // an email was just sent: the server allows the next one in a minute
           fillPending(email);
+          setMode('in');                        // the next step here is signing in, once the link is opened
           openSheet(`
             <h2 id="sheetTitle">Check your email</h2>
             <p>We sent a link to <b>${esc(email)}</b>. Open it to confirm your account, then come back here and <b>sign in</b> with your email and password.</p>
@@ -885,19 +905,16 @@ export async function drawSync() {
       }
     };
     wireRules('syncPw', 'syncRules');
-    $('syncForm').addEventListener('submit', e => { e.preventDefault(); go(false); });
-    $('syncCreate').addEventListener('click', () => go(true));
-    // The password box is told which kind of password it holds as soon as a button is aimed at (focus or press), not only when the form is sent.
-    const kind = v => () => { $('syncPw').autocomplete = v; };
-    for (const [btn, v] of [[$('syncCreate'), 'new-password'], [$('syncForm').querySelector('button[type=submit]'), 'current-password']]) {
-      for (const ev of ['focus', 'pointerdown']) btn.addEventListener(ev, kind(v));
-    }
-    $('forgotBtn').addEventListener('click', async () => {
+    const forgot = async () => {
       const email = $('syncEmail').value.trim(), err = $('syncErr');
-      clearFieldError($('syncPw'), err); clearFieldError($('syncEmail'), err);
-      if (!/^\S+@\S+\.\S+$/.test(email)) { showFieldError($('syncEmail'), err, 'Type your email above first, then tap Forgot password.'); return; }
+      clearFieldError($('syncEmail'), err);
+      if (!/^\S+@\S+\.\S+$/.test(email)) { showFieldError($('syncEmail'), err, 'Type your email address.'); return; }
+      const lock = on => box.querySelectorAll('button').forEach(b => { b.disabled = on; });
+      lock(true);
       try {
         await sync.sendPasswordReset(email, await captchaToken());
+        lock(false);
+        setMode('in');
         openSheet(`
           <h2 id="sheetTitle">Check your email</h2>
           <p>If there's an account for <b>${esc(email)}</b>, we've sent it a password reset link.</p>
@@ -905,11 +922,22 @@ export async function drawSync() {
           <div class="sheet-actions"><button class="btn primary" type="button" id="fpOk">OK</button></div>`);
         $('fpOk').addEventListener('click', closeSheet);
       } catch (e) {
-        if (e.code === 'cancelled') return;           // (tapped again, or another button: the newer check carries on)
+        lock(false);
+        if (e.code === 'cancelled') return;           // (another button asked for a newer check: that one carries on)
         // (not the password box: nothing was typed wrong there)
         showFieldError(authErrorField(e.code) === 'email' ? $('syncEmail') : null, err, authMessage(e, { online: navigator.onLine !== false }));
       }
+    };
+    $('syncForm').addEventListener('submit', e => { e.preventDefault(); if (mode === 'forgot') forgot(); else go(mode === 'create'); });
+    $('authTabs').addEventListener('click', e => { const t = e.target.closest('[data-mode]'); if (t) setMode(t.dataset.mode); });
+    $('authTabs').addEventListener('keydown', e => {          // two tabs: either arrow goes to the other one
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      setMode(mode === 'in' ? 'create' : 'in');
+      $(mode === 'in' ? 'tabIn' : 'tabCreate').focus();
     });
+    $('forgotBtn').addEventListener('click', () => { setMode('forgot'); $('syncEmail').focus(); });
+    $('authBack').addEventListener('click', () => { setMode('in'); $('syncEmail').focus(); });
     return;
   }
   box.innerHTML = `

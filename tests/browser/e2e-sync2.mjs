@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch({ autoAddCards: true })      // builds devices with cards, then signs in on purpose to merge them (pw.mjs);
@@ -24,7 +24,7 @@ const snapshot = page => run(page, async () => {
 const signInUI = async (page, { create = false, email = 'me@example.com', pw = 'secret123' } = {}) => {
   await page.goto('http://localhost:8123/#/settings'); await page.waitForSelector('#syncEmail');
   await page.fill('#syncEmail', email); await page.fill('#syncPw', pw);
-  await page.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(page, create ? 'create' : 'in');
 };
 const waitSynced = page => page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 
@@ -59,10 +59,10 @@ await signInUI(B, { pw: 'wrongpass' });
 await B.waitForSelector('#syncErr:not([hidden])');
 ok((await B.textContent('#syncErr')).startsWith('Wrong email or password.'), 'wrong password explained');
 await B.screenshot({ path: SP + '/sync-signin.png', fullPage: true });
-await B.fill('#syncPw', 'secret123'); await B.click('#syncCreate');
+await B.fill('#syncPw', 'secret123'); await authSubmit(B, 'create');
 await B.waitForFunction(() => document.querySelector('#syncErr')?.textContent.includes('already an account'));
 ok(true, 'creating the same account twice explained');
-await B.click('#syncForm button[type=submit]');
+await authSubmit(B, 'in');
 await waitSynced(B);
 let b = await snapshot(B);
 ok(b.decks.join('|') === 'Biology|Chemistry|Sample deck', 'B merged: both devices\' decks, one sample deck: ' + b.decks.join('|'));

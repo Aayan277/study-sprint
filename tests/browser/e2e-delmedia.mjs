@@ -1,7 +1,7 @@
 // Delete account / Delete my synced data must not leave pictures behind (audit: storage delete errors were swallowed, so an account
 // could be deleted with its files still on the server). The folder is emptied through the Storage API, listed again to check, and if
 // anything is left the deletion stops before anything irreversible, with a plain message.
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -18,7 +18,7 @@ async function setup() {
   page.on('console', m => { if (m.type() === 'error' && !/status of (400|401|422|429|404)|Sync failed|Failed to load resource|Could not remove/.test(m.text())) errors.push(`console ${m.text()}`); });
   await page.goto(APP + '#/decks'); await page.waitForSelector('.deck');
   await page.goto(APP + '#/settings'); await page.waitForSelector('#syncBox > :not([hidden])');
-  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
   await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   await page.evaluate(async () => {
     const db = await import('./js/db.js');

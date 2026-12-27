@@ -258,7 +258,7 @@ export const GROUPS = [
   ['Own scheduler change notice on Today', 'Today › Own notice', 'js/today-own.js', 'id="ownNoticeOk"', 'No mockup: Today banner', 'e2e-own-fixes.mjs', 'N', ''],
 ]],
 ['Settings › Sync and account', [
-  ['Create account / sign in with captcha', 'Sync › form', 'js/settings.js', 'id="syncCreate"', '12-settings › Account & sync (only a preview pictured)', 'sync.test.js auth-errors.test.js e2e-sync1.mjs', 'N', ''],
+  ['Create account / sign in with captcha', 'Sync › form', 'js/settings.js', 'id="tabCreate"', '12-settings › Account & sync (only a preview pictured)', 'sync.test.js auth-errors.test.js e2e-sync1.mjs', 'N', ''],
   ['Email confirm / resend link / pending sign-up', 'Sync › Check your email', 'js/settings.js', 'id="pendResend"', 'No mockup: form dialog', 'e2e-resend.mjs e2e-launch-auth.mjs', 'N', 'sheet:Check your email sheet:Email confirmed set:pendingSignup'],
   ['Forgot / change password', 'Sync › password sheet', 'js/settings.js', 'export function openPasswordSheet', 'No mockup: form dialog', 'e2e-pw.mjs sync.test.js', 'N', ''],
   ['Sync now and last-sync status', 'Sync › Sync now', 'js/settings.js', 'id="syncNowBtn"', '12-settings › Account & sync status line', 'e2e-sync1.mjs e2e-sync2.mjs', 'P', ''],

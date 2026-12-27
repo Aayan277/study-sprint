@@ -1,6 +1,6 @@
 // Recently deleted (Settings → Your data → More settings): every delete is kept on this device for 30 days and can be restored
 // exactly (ids, schedules, review rows), by hand and through sync; Undo removes the entry; purge, wipes, accounts and big decks.
-import { chromium, realChromium } from './pw.mjs';
+import { chromium, realChromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const browser = await chromium.launch();
 const realBrowser = await realChromium.launch();      // taps nothing by itself: the sign-in question is answered by the test
@@ -383,7 +383,7 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   const fake = fakeSupabase();
   const page = await open(fake);
   await page.goto(APP + '#/settings'); await page.waitForSelector('#syncEmail');
-  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+  await page.fill('#syncEmail', 'me@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
   await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   const uid = await page.evaluate(async () => (await (await import('./js/sync-state.js')).account()).id);
   await page.evaluate(async uid => {
@@ -421,7 +421,7 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   const fake = fakeSupabase();
   const page = await open(fake);
   await page.goto(APP + '#/settings'); await page.waitForSelector('#syncEmail');
-  await page.fill('#syncEmail', 'wipe@example.com'); await page.fill('#syncPw', 'secret123'); await page.click('#syncCreate');
+  await page.fill('#syncEmail', 'wipe@example.com'); await page.fill('#syncPw', 'secret123'); await authSubmit(page, 'create');
   await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   const keepOne = () => page.evaluate(async () => { const db = await import('./js/db.js'); const t = await import('./js/trash-lazy.js'); const id = 'w' + Math.random().toString(36).slice(2, 7); await db.addDeckWithCards({ id: 'wd' + id, name: 'W', color: '#46A758', created: Date.now() }, [{ id, deckId: 'wd' + id, front: 'W', back: 'b', tags: [], created: 1 }]); await t.keepDeleted(await db.deleteCards([id])); });
   await keepOne();
@@ -470,7 +470,7 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   const signIn = async (p, email, create) => {
     await p.goto(APP + '#/decks'); await p.waitForSelector('.deck, .empty'); await p.goto(APP + '#/settings'); await p.waitForSelector('#syncEmail');
     await p.fill('#syncEmail', email); await p.fill('#syncPw', 'secret123');
-    await p.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+    await authSubmit(p, create ? 'create' : 'in');
   };
   const seed = p => p.evaluate(async () => {
     const db = await import('./js/db.js'); const t = await import('./js/trash-lazy.js'); const now = Date.now();
@@ -484,7 +484,7 @@ const review = (page, id, n = 2) => page.evaluate(async ([cid, k]) => {
   await L.waitForSelector('#sheet[open] #devCancel');
   await L.click('#devCancel'); await L.waitForSelector('#sheet:not([open])', { state: 'attached' });
   ok((await entries(L)).length === 1 && (await allEntries(L))[0].userId === null, 'Cancel: still signed out, the entry is unclaimed and still shows');
-  await L.click('#syncForm button[type=submit]');
+  await authSubmit(L, 'in');
   await L.waitForSelector('#sheet[open] #devAdd');
   await L.click('#devAdd');
   await L.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 20000 });
@@ -617,13 +617,13 @@ for (const mode of ['fails', 'hangs']) {
   const sync = p => p.evaluate(async () => { await (await import('./js/sync.js')).syncNow(); });
   const get = (p, id) => p.evaluate(async id => { const db = await import('./js/db.js'); return { card: await db.get('cards', id), state: await db.get('cardStates', id), logs: (await db.getCardLogs(id)).length }; }, id);
   await A.goto(APP + '#/settings'); await A.waitForSelector('#syncEmail');
-  await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await A.click('#syncCreate');
+  await A.fill('#syncEmail', 'me@example.com'); await A.fill('#syncPw', 'secret123'); await authSubmit(A, 'create');
   await A.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   const [c1, c2] = await A.evaluate(async () => { const db = await import('./js/db.js'); return (await db.getAll('cards')).slice(0, 2).map(c => c.id); });
   await review(A, c1, 2); await review(A, c2, 2);
   await sync(A);
   await B.goto(APP + '#/settings'); await B.waitForSelector('#syncEmail');
-  await B.fill('#syncEmail', 'me@example.com'); await B.fill('#syncPw', 'secret123'); await B.click('#syncForm button[type=submit]');
+  await B.fill('#syncEmail', 'me@example.com'); await B.fill('#syncPw', 'secret123'); await authSubmit(B, 'in');
   await B.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
   await sync(B);
   ok((await get(B, c1)).card && (await get(B, c1)).state && (await get(B, c1)).logs === 2, 'set up: device B has the card, its schedule and 2 reviews');

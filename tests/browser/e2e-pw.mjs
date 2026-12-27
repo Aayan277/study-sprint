@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch();
@@ -16,7 +16,7 @@ ok((await ticks()).join() === 'false,false,false' && (await page.textContent('#s
 await page.fill('#syncEmail', 'new@example.com');
 await page.fill('#syncPw', 'abcdefgh');
 ok((await ticks()).join() === 'true,true,false', 'ticks update as you type');
-await page.click('#syncCreate');
+await authSubmit(page, 'create');
 ok((await page.textContent('#syncErr')) === 'Your password needs a number.', 'create account blocked: ' + await page.textContent('#syncErr'));
 ok(!fake.users.has('new@example.com'), 'nothing sent to the server');
 // Show / Hide
@@ -31,7 +31,7 @@ ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 await page.evaluate(async () => { const s = await import('./js/sync.js'); try { await s.createAccount('x@example.com', 'abc'); } catch (e) { window.__err = e.message; } });
 ok((await page.evaluate(() => window.__err)).includes('at least 8 characters, with a letter and a number'), "server's weak-password error explained");
 // a good one
-await page.fill('#syncPw', 'goodpass1'); await page.click('#syncCreate');
+await page.fill('#syncPw', 'goodpass1'); await authSubmit(page, 'create');
 await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''));
 ok(fake.users.get('new@example.com')?.password === 'goodpass1', 'account created with a good password');
 // change password: same rules
@@ -45,7 +45,7 @@ ok(fake.users.get('new@example.com').password === 'better2pass', 'changed');
 // an older, short password can still sign in (rules only apply to new passwords)
 fake.users.set('old@example.com', { id: 'user-old', password: 'abc123' });
 await page.click('#signOutBtn'); await page.click('#soKeep'); await page.waitForSelector('#syncEmail');
-await page.fill('#syncEmail', 'old@example.com'); await page.fill('#syncPw', 'abc123'); await page.click('#syncForm button[type=submit]');
+await page.fill('#syncEmail', 'old@example.com'); await page.fill('#syncPw', 'abc123'); await authSubmit(page, 'in');
 await page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''));
 ok(true, 'an existing account with an older short password still signs in');
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');

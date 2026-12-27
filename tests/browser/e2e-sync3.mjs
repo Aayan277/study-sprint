@@ -1,4 +1,4 @@
-import { chromium } from './pw.mjs';
+import { chromium, authSubmit } from './pw.mjs';
 import { fakeSupabase } from './fake-supabase.mjs';
 const SP = process.argv[2];
 const browser = await chromium.launch({ autoAddCards: true })      // builds devices with cards, then signs in on purpose to merge them (pw.mjs);
@@ -34,7 +34,7 @@ const openSettings = async page => { await page.goto(APP + '#/decks'); await pag
 const signInUI = async (page, { create = false, email = 'me@example.com', pw = 'secret123' } = {}) => {
   await openSettings(page);
   await page.fill('#syncEmail', email); await page.fill('#syncPw', pw);
-  await page.click(create ? '#syncCreate' : '#syncForm button[type=submit]');
+  await authSubmit(page, create ? 'create' : 'in');
 };
 const waitSynced = page => page.waitForFunction(() => /^Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
 const toastText = page => page.textContent('#toast');
@@ -52,9 +52,9 @@ await signInUI(B); await waitSynced(B);
 // ---- forgot password ----
 const C = await device('C');
 await openSettings(C);
-await C.click('#forgotBtn');
-ok((await C.textContent('#syncErr')).includes('Type your email above first'), 'forgot password needs the email first');
-await C.fill('#syncEmail', 'me@example.com'); await C.click('#forgotBtn');
+await authSubmit(C, 'forgot');
+ok((await C.textContent('#syncErr')).includes('Type your email address'), 'forgot password needs the email first');
+await C.fill('#syncEmail', 'me@example.com'); await authSubmit(C, 'forgot');
 await C.waitForSelector('#fpOk');
 ok(fake.recoveries.at(-1)?.email === 'me@example.com' && fake.recoveries.at(-1).redirectTo === APP, 'reset email requested, linking back to the app: ' + fake.recoveries.at(-1)?.redirectTo);
 await C.screenshot({ path: SP + '/s3-forgot.png' });
