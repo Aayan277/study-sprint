@@ -10,7 +10,7 @@ export const SUPABASE_KEY = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWHPL9r';
 // The site key is public by design; the secret key goes only in Supabase, never here.
 // frame: the page the box runs in (js/captcha-frame.html). It has its own web address, because Cloudflare's box needs an address to work
 // and must not share the app's, where people's cards and sign-in are. Empty: the copy next to the app, fully locked down (the tests use it).
-export const CAPTCHA = { provider: 'turnstile', siteKey: '', frame: 'https://check.studysprint.ca/js/captcha-frame.html' };
+export const CAPTCHA = { provider: 'turnstile', siteKey: '0x4AAAAAAHB9fHw1bwD1zvvU', frame: 'https://check.studysprint.ca/js/captcha-frame.html' };
 
 // Where people can reach the app's developer (used by privacy.html, terms.html and Settings → About).
 // contactEmail: the Study Sprint email address (the same text is in privacy.html and terms.html). If it is empty,

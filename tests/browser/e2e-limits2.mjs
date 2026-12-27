@@ -158,6 +158,32 @@ const start = async (fake, o) => { const A = await device('A', fake, o); await s
   ok(await D.textContent('#syncErr') === 'The “are you a person?” check didn’t load. Check your connection and try again.', 'no token in time: ' + await D.textContent('#syncErr'));
   ok(!(await D.$eval('#syncCreate', b => b.disabled)) && !(await D.$('#captchaBox iframe')), 'the buttons work again and the box is gone');
   await D.context().close();
+
+  // Asking twice (Forgot password tapped again): the newer box stays, the older one ends quietly, and one email is sent.
+  let answer = false;
+  const slow = ctx => ctx.route('**/js/captcha-frame.html*', r => r.fulfill({ status: 200, contentType: 'text/html',
+    body: `<!doctype html><script>${answer ? "setTimeout(() => parent.postMessage({ from: 'study-sprint-captcha', type: 'token', token: 'second-box' }, '*'), 2500)" : ''}</script>` }));
+  const fakeT = fakeSupabase({ captcha: true });
+  const T = await device('T', fakeT, { route: slow });
+  await openSettings(T);
+  await run(T, async () => { const c = (await import('./js/sync-config.js')).CAPTCHA; c.siteKey = 'test-site-key-123'; c.waitMs = 4000; });
+  await T.fill('#syncEmail', 'me@example.com');
+  await T.click('#forgotBtn'); await T.waitForSelector('#captchaBox iframe');
+  await T.waitForTimeout(2500);
+  answer = true;
+  await T.click('#forgotBtn');
+  await T.waitForTimeout(2000);           // the first box's time is up now
+  ok(await T.$('#captchaBox iframe') && await T.$eval('#syncErr', e => e.hidden), 'a second tap: the newer box is still there and no error shows');
+  await T.waitForSelector('#fpOk', { timeout: 6000 });
+  ok(fakeT.captchaTokens.join() === 'second-box' && fakeT.recoveries.length === 1, 'and one reset email is sent, with the newer box\u2019s token');
+  await T.click('#fpOk');
+
+  // Offline: say so at once, without waiting for the box.
+  await T.context().setOffline(true);
+  await T.fill('#syncPw', 'secret123'); await T.click('#syncForm button[type=submit]');
+  await T.waitForFunction(() => !document.querySelector('#syncErr')?.hidden, null, { timeout: 2000 });
+  ok(/offline/i.test(await T.textContent('#syncErr')) && !(await T.$('#captchaBox iframe')), 'offline: ' + await T.textContent('#syncErr'));
+  await T.context().close();
 }
 
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');

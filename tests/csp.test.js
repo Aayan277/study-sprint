@@ -82,3 +82,8 @@ test('the captcha frame has its own address, which the app may frame and which a
   const redirect = vercel.redirects.find(r => on(r.has)), skip = new RegExp('^' + redirect.source + '$');
   assert.ok(!skip.test('/js/captcha-frame.html') && skip.test('/') && skip.test('/index.html') && skip.test('/js/app.js'));   // the app itself is never served there
 });
+
+test('the bot check ships with a real key or none (off), never one of Cloudflare\u2019s always-pass test keys, and the privacy page names Cloudflare', () => {
+  assert.match(read('js/sync-config.js'), /siteKey: '(0x4[A-Za-z0-9_-]{15,})?'/);
+  assert.match(read('privacy.html'), /Cloudflare Turnstile/);
+});

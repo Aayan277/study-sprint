@@ -27,6 +27,13 @@ const server = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const file = path.join(ROOT, p.endsWith('/') ? p + 'index.html' : p);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  // Tests never call Cloudflare: the app is served without the real bot-check key (e2e-limits*.mjs switch the check on with a fake one).
+  if (p === '/js/sync-config.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
+    const text = fs.readFileSync(file, 'utf8');
+    if (!/siteKey: '[^']*'/.test(text)) { console.error("sync-config.js has no siteKey: '...' to empty: fix tests/browser/run.mjs"); process.exit(1); }
+    res.end(text.replace(/siteKey: '[^']*'/, "siteKey: ''")); return;
+  }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(file).pipe(res);
 });
