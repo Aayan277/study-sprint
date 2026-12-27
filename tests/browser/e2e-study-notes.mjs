@@ -23,7 +23,7 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
     await db.addDeckWithCards({ id: 'an', name: 'Anatomy', color: '#529DFF', created: now, typeAnswers: true },
       [['Last part of the small intestine', 'ileum'], ['Largest hip bone', 'ilium'], ['High blood pressure', 'hypertension']].map(([front, back], i) => ({ id: 'an' + i, deckId: 'an', front, back, tags: [], created: i })));
     await db.addDeckWithCards({ id: 'ex', name: 'Exam course', color: '#46A758', created: now, examDate: new Date(now + 30 * DAY).toISOString().slice(0, 10) },
-      Array.from({ length: 30 }, (_, i) => ({ id: 'ex' + i, deckId: 'ex', front: 'Q' + i, back: 'A' + i, tags: [], created: i })));
+      Array.from({ length: 30 }, (_, i) => ({ id: 'ex' + i, deckId: 'ex', front: 'Q' + i, back: 'fact ' + 'pqrstuvwxy'[i / 10 | 0] + 'abcdefghij'[i % 10], tags: [], created: i })));
   }, { ui, mode, DAY });
   await p.reload();
 
@@ -58,8 +58,7 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
   const mixedUp = await p.waitForSelector('#tInput').then(() => p.evaluate(() => JSON.parse(localStorage.getItem('study-sprint-test-run')).questions[2].answer));
   for (let i = 0; i < 3; i++) {
     await p.waitForSelector('#tInput');
-    const q = (await p.textContent('main')).match(/Q(\d+)/)[1];
-    await p.fill('#tInput', i === 0 ? mixedUp : i === 1 ? 'zzz' : 'A' + q);
+    await p.fill('#tInput', i === 1 ? 'zzz' : mixedUp);       // the third question's answer: wrong for the first, right for the third
     if (i < 2) await p.click('#tNext');
   }
   await p.click('#tSubmit'); await p.waitForTimeout(200);
