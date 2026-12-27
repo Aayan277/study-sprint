@@ -18,9 +18,12 @@ const WAIT = 20 * 1000;           // the frame should say "ready" within seconds
 const SOLVE = 5 * 60 * 1000;      // once it is ready, the person gets this long to solve it (a visible puzzle can take a while)
 export const CAPTCHA_FAILED = 'The “are you a person?” check didn’t load. Check your connection and try again.';
 
+let cancelCurrent = null;         // only one check at a time: asking again (a second tap, another button) ends the one before it
+
 // Show the check inside `container` and give back its token (a string, good for one request).
-// Rejects with an Error whose message is ready to show.
+// Rejects with an Error whose message is ready to show, or with code 'cancelled' (say nothing) when a newer check took its place.
 export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
+  cancelCurrent?.();
   return new Promise((resolve, reject) => {
     container.replaceChildren();
     container.hidden = false;
@@ -38,6 +41,7 @@ export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
     const finish = (fn, value) => {
       if (done) return;
       done = true;
+      cancelCurrent = null;
       clearTimeout(timer);
       removeEventListener('message', onMessage);
       container.replaceChildren();
@@ -52,6 +56,7 @@ export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
     };
     let timer = setTimeout(() => finish(reject, new Error(CAPTCHA_FAILED)), wait);
     addEventListener('message', onMessage);
+    cancelCurrent = () => finish(reject, Object.assign(new Error('Cancelled.'), { code: 'cancelled' }));
     container.append(frame);
   });
 }

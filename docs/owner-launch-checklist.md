@@ -67,13 +67,13 @@ Supabase's built-in email only reaches your own team and is very limited, so you
 
 **Steps 0 to 3 are done (v4.90). Leave Captcha protection off in Supabase until step 4 works, or nobody can sign in.**
 
-0. - [ ] Vercel → the `study-sprint` project → **Settings → Domains** → add `check.studysprint.ca` (Production, no redirect). The box runs on that address.
-1. - [ ] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `studysprint.ca`. Mode: **Managed**. Create.
-2. - [ ] Cloudflare shows two keys. Give the developer the **SITE key** (it is public by design; it goes in `js/sync-config.js` as `CAPTCHA.siteKey`). Keep the **SECRET key** private: it goes only into Supabase in 5.5.
-3. - [ ] Wait until the developer says the new version is **published** (the live site shows the version in **Settings → About**).
-4. - [ ] On the live site, do a **hard refresh** (on a computer: Ctrl+Shift+R, or Cmd+Shift+R on a Mac; on a phone, close the app completely and open it again). Then go to **Settings → Sync** and check the "are you a person?" box **appears**, and that signing in with an existing account **completes**. If the box never appears, or says "The bot check didn't load": **do not turn on Captcha in Supabase**, and tell the developer to set `siteKey` back to `''`.
+0. - [x] Vercel → the `study-sprint` project → **Settings → Domains** → add `check.studysprint.ca` (Production, no redirect). The box runs on that address.
+1. - [x] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `studysprint.ca`. Mode: **Managed**. Create.
+2. - [x] Cloudflare shows two keys. Give the developer the **SITE key** (it is public by design; it goes in `js/sync-config.js` as `CAPTCHA.siteKey`). Keep the **SECRET key** private: it goes only into Supabase in 5.5.
+3. - [x] Wait until the developer says the new version is **published** (the live site shows the version in **Settings → About**).
+4. - [ ] On the live site, open `studysprint.ca` in a **private window** (so you stay signed in elsewhere). Then go to **Settings → Sync** and check the "are you a person?" box **appears**, and that signing in with an existing account **completes**. If the box never appears, or says "The “are you a person?” check didn’t load": **do not turn on Captcha in Supabase**, and tell the developer to set `siteKey` back to `''`.
 5. - [ ] **Only now:** Supabase → **Authentication → Attack Protection** → enable **Captcha** → provider **Turnstile** → paste the **SECRET** key → Save.
-6. - [ ] Test sign-in once more on the live site. It should still work.
+6. - [ ] Test sign-in once more, again in a private window. Every device needs version 4.90 or later to sign in from now on. It should still work.
 
 **To switch it off later:** turn Captcha off in Supabase **first**, and only then ask the developer to clear the site key (`siteKey: ''`). Doing it the other way round locks everyone out.
 

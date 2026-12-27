@@ -262,7 +262,7 @@ and password. A reset link opens a screen to set a new password.
 The box runs on `check.studysprint.ca`, which must be added to the Vercel project (**Settings → Domains**). **Steps 1 to 4 are done (v4.90). Do step 5 before step 6.**
 
 Without it, a robot can make thousands of accounts, and each one is a way to fill your project. Turnstile is
-Cloudflare's free "are you a person?" box (it's usually invisible). **Do the steps in this order**, or sign-in
+Cloudflare's free "are you a person?" box (a small "Verify you are human" box that often passes by itself). **Do the steps in this order**, or sign-in
 will stop working until the app is updated.
 
 1. Go to [dash.cloudflare.com](https://dash.cloudflare.com) and sign up (free). In the left menu open **Turnstile**
@@ -275,13 +275,13 @@ will stop working until the app is updated.
    `siteKey:`. Leave `provider` and `frame` as they are: without `frame` the box can't work and nobody can sign in.
    Commit it and let the site publish (the version of the app people have must update before step 6).
    The site key is public by design. **Never put the secret key in the code.**
-5. **Mandatory check, before you touch Supabase:** open the live site (after it has updated, and with a hard
-   refresh), go to Settings → Sync, type your email and password and tap **Sign in**. A box should appear and
+5. **Mandatory check, before you touch Supabase:** open the live site in a **private window** (so you stay signed in elsewhere), go to Settings → Sync, type your email and password and tap **Sign in**. A box should appear and
    you should be signed in a few seconds later: that proves a token comes back from Cloudflare. If the box never
-   appears, or you see *"The bot check didn't load"*, **do not go to step 6**: set `siteKey` back to `''`, publish,
+   appears, or you see *"The “are you a person?” check didn’t load"*, **do not go to step 6**: set `siteKey` back to `''`, publish,
    and tell the developer (first check that `https://check.studysprint.ca/js/captcha-frame.html` opens a blank page, not an error). Turning on
    step 6 without this check would stop every sign-in, sign-up and password reset.
-6. In Supabase open **Authentication → Attack Protection**, turn on **Enable Captcha protection**, choose
+6. Every device that will sign in must have version 4.90 or later first (**Settings → About**): older ones can't sign in after this step.
+   In Supabase open **Authentication → Attack Protection**, turn on **Enable Captcha protection**, choose
    **Cloudflare Turnstile**, paste the **Secret Key**, and click **Save**.
 
 From then on, every sign-up, sign-in and password reset needs the check (Supabase insists on it for all

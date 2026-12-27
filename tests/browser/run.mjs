@@ -30,7 +30,9 @@ const server = http.createServer((req, res) => {
   // Tests never call Cloudflare: the app is served without the real bot-check key (e2e-limits*.mjs switch the check on with a fake one).
   if (p === '/js/sync-config.js') {
     res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
-    res.end(fs.readFileSync(file, 'utf8').replace(/siteKey: '[^']*'/, "siteKey: ''")); return;
+    const text = fs.readFileSync(file, 'utf8');
+    if (!/siteKey: '[^']*'/.test(text)) { console.error("sync-config.js has no siteKey: '...' to empty: fix tests/browser/run.mjs"); process.exit(1); }
+    res.end(text.replace(/siteKey: '[^']*'/, "siteKey: ''")); return;
   }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(file).pipe(res);

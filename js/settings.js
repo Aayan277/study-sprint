@@ -905,6 +905,7 @@ export async function drawSync() {
           <div class="sheet-actions"><button class="btn primary" type="button" id="fpOk">OK</button></div>`);
         $('fpOk').addEventListener('click', closeSheet);
       } catch (e) {
+        if (e.code === 'cancelled') return;           // (tapped again, or another button: the newer check carries on)
         // (not the password box: nothing was typed wrong there)
         showFieldError(authErrorField(e.code) === 'email' ? $('syncEmail') : null, err, authMessage(e, { online: navigator.onLine !== false }));
       }
@@ -980,6 +981,7 @@ function wireResend(btn, email, errEl) {
       resendRestUntil = Date.now() + 60000;
       toast('Sent. Check your inbox and spam folder.');
     } catch (e) {
+      if (e.code === 'cancelled') { restResend(); return; }
       const text = authMessage(e, { online: navigator.onLine !== false });
       if (e.retryAfter) resendRestUntil = Date.now() + e.retryAfter * 1000;
       if (errEl?.isConnected) showFieldError(null, errEl, text); else toast(text);
@@ -1078,7 +1080,9 @@ async function captchaToken() {
   try { mod = await import('./captcha.js'); }
   catch { throw Object.assign(new Error('network'), { code: 'network' }); }   // offline: the module was never cached
   const { captchaOn, askCaptcha } = mod;
-  return captchaOn() ? askCaptcha($('captchaBox')) : undefined;
+  if (!captchaOn()) return undefined;
+  if (navigator.onLine === false) throw Object.assign(new Error('network'), { code: 'network' });      // say "offline" at once, not after waiting for the box
+  return askCaptcha($('captchaBox'));
 }
 
 // A password box with a Show / Hide button (handy on phones).
