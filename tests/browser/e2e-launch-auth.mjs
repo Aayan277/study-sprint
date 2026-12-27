@@ -67,7 +67,7 @@ ok(/already an account/.test(s.text) && s.email && !s.pw && !(await A.isVisible(
 await clear(); await A.fill('#syncEmail', ''); await authSubmit(A, 'forgot'); await settle();
 s = await state();
 ok(s.email && !s.pw && /Type your email/.test(s.text), 'Forgot password with no email marks only the email box');
-await A.fill('#syncPw', 'x'); await fill('', 'x'); await authSubmit(A, 'in'); await settle();
+await A.click('#authBack'); await fill('', 'x'); await authSubmit(A, 'in'); await settle();
 await authSubmit(A, 'forgot');
 s = await state();
 ok(s.pw === false, 'Forgot password clears an old password error');
