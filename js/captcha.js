@@ -7,7 +7,7 @@
 // The provider's script is never loaded into the app's own page. askCaptcha() opens captcha-frame.html in a
 // sandboxed iframe on another web address (no access to the app's data or sign-in), only while someone is signing up / in, and gets back
 // just the one-time token. That script can't be given an integrity fingerprint (the providers change it without
-// a version number), so keeping it in the sandbox is the protection. See the comments in captcha-frame.html.
+// a version number), so keeping it on another address, in a sandbox, is the protection. See the comments in captcha-frame.html.
 
 import { CAPTCHA } from './sync-config.js';
 
@@ -28,7 +28,9 @@ export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
     frame.title = 'Check that you are a person';
     const page = new URL(CAPTCHA.frame || 'captcha-frame.html', import.meta.url);
     // On its own address the frame may keep that address (Cloudflare's box needs one). On the app's address it never may: it could then reach the app.
-    frame.setAttribute('sandbox', page.origin === location.origin ? 'allow-scripts' : 'allow-scripts allow-same-origin');
+    const locked = page.origin === location.origin;
+    frame.setAttribute('sandbox', locked ? 'allow-scripts' : 'allow-scripts allow-same-origin');
+    const sender = locked ? 'null' : page.origin;            // the address its messages come from (a fully locked frame has none: 'null')
     frame.setAttribute('referrerpolicy', 'origin');          // the provider checks the site's address
     frame.style.cssText = 'border:0;width:100%;height:76px;color-scheme:normal';
     frame.src = `${page.href}?p=${encodeURIComponent(CAPTCHA.provider)}&k=${encodeURIComponent(CAPTCHA.siteKey)}`;
@@ -43,7 +45,7 @@ export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
       fn(value);
     };
     const onMessage = e => {
-      if (e.source !== frame.contentWindow || e.data?.from !== 'study-sprint-captcha') return;
+      if (e.source !== frame.contentWindow || e.origin !== sender || e.data?.from !== 'study-sprint-captcha') return;
       if (e.data.type === 'token' && typeof e.data.token === 'string' && e.data.token) finish(resolve, e.data.token);
       else if (e.data.type === 'error') finish(reject, new Error(CAPTCHA_FAILED));
       else if (e.data.type === 'ready' && !done) { clearTimeout(timer); timer = setTimeout(() => finish(reject, new Error(CAPTCHA_FAILED)), Math.max(wait, SOLVE)); }

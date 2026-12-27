@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Up to v4.58 these are the detailed notes that used to live in PLAN.md; from v4.59 they are the short notes from `js/whats-new.js` (the app shows those under Settings → About → See what’s new). Versions before v4.8.1 have no entry here; see docs/plan-history.md.
 
-- **v4.89:** Getting ready for a quick “are you a person?” check when you sign in.
+- **v4.89:** Moved the “are you a person?” check to its own address, check.studysprint.ca. It is still switched off.
 - **v4.88:** Practice tests no longer call a right answer wrong because you worded it differently. When a typed answer doesn’t match the card, you mark it yourself. Start skips the sample deck once you have your own cards, unless you have studied it. Due tomorrow now includes cards you leave unfinished today.
 - **v4.87:** Study Sprint has a new address: studysprint.ca. Sign in there to find your synced cards. No account? Export a backup at the old address, then import it at studysprint.ca. Questions or problems? The contact email is now in Settings, under About.
 - **v4.86:** Corrected the v4.85 note about half-typed cards: they are kept when you switch apps, not after closing the app fully.
