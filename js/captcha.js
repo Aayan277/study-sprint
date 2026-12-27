@@ -5,7 +5,7 @@
 // key set, none of this runs and the app asks for nothing.
 //
 // The provider's script is never loaded into the app's own page. askCaptcha() opens captcha-frame.html in a
-// sandboxed iframe (no access to the app's data or sign-in), only while someone is signing up / in, and gets back
+// sandboxed iframe on another web address (no access to the app's data or sign-in), only while someone is signing up / in, and gets back
 // just the one-time token. That script can't be given an integrity fingerprint (the providers change it without
 // a version number), so keeping it in the sandbox is the protection. See the comments in captcha-frame.html.
 
@@ -26,10 +26,12 @@ export function askCaptcha(container, { wait = CAPTCHA.waitMs || WAIT } = {}) {
     container.hidden = false;
     const frame = document.createElement('iframe');
     frame.title = 'Check that you are a person';
-    frame.setAttribute('sandbox', 'allow-scripts');          // no allow-same-origin: it can't reach the app
+    const page = new URL(CAPTCHA.frame || 'captcha-frame.html', import.meta.url);
+    // On its own address the frame may keep that address (Cloudflare's box needs one). On the app's address it never may: it could then reach the app.
+    frame.setAttribute('sandbox', page.origin === location.origin ? 'allow-scripts' : 'allow-scripts allow-same-origin');
     frame.setAttribute('referrerpolicy', 'origin');          // the provider checks the site's address
     frame.style.cssText = 'border:0;width:100%;height:76px;color-scheme:normal';
-    frame.src = `${new URL('captcha-frame.html', import.meta.url).href}?p=${encodeURIComponent(CAPTCHA.provider)}&k=${encodeURIComponent(CAPTCHA.siteKey)}`;
+    frame.src = `${page.href}?p=${encodeURIComponent(CAPTCHA.provider)}&k=${encodeURIComponent(CAPTCHA.siteKey)}`;
     let done = false;
     const finish = (fn, value) => {
       if (done) return;

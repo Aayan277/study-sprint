@@ -69,3 +69,16 @@ test('no inline event handlers or javascript: links in the page or in HTML the c
   assert.ok(!/<[a-z][^>]*\son(click|load|error|change|input|submit|focus|blur|key\w+|mouse\w+)\s*=/i.test(html + sources));
   assert.ok(!/href\s*=\s*["']javascript:/i.test(html + sources));
 });
+
+test('the captcha frame has its own address, which the app may frame and which answers only the app', () => {
+  const src = read('js/sync-config.js').match(/frame: '([^']+)'/)[1], host = new URL(src).host;
+  assert.ok(parse(cspOf(html))['frame-src'].includes('https://' + host));
+  assert.notEqual(host, 'studysprint.ca');                                    // never the app's own address
+  const apps = [...read('js/captcha-frame.html').match(/var APPS = \[(.*?)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  const vercel = JSON.parse(read('vercel.json')), on = r => r.some(x => x.type === 'host' && x.value === host);
+  const own = vercel.headers.find(h => h.has && on(h.has)), rest = vercel.headers.find(h => h.missing && on(h.missing));
+  assert.equal(own.headers.find(h => h.key === 'Content-Security-Policy').value, 'frame-ancestors ' + apps.join(' '));
+  assert.ok(!own.headers.some(h => h.key === 'X-Frame-Options') && rest.headers.some(h => h.key === 'X-Frame-Options'));
+  const redirect = vercel.redirects.find(r => on(r.has)), skip = new RegExp('^' + redirect.source + '$');
+  assert.ok(!skip.test('/js/captcha-frame.html') && skip.test('/') && skip.test('/index.html') && skip.test('/js/app.js'));   // the app itself is never served there
+});
