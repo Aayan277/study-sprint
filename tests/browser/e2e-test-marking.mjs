@@ -1,6 +1,6 @@
 // Marking typed answers after a practice test: which ones are asked about, keys and Previous, what is saved while you mark (answers counting
 // as reviews), leaving and coming back, replacing the test, and time running out in the middle of an answer.
-import { chromium } from './pw.mjs';
+import { chromium, sheetSettled } from './pw.mjs';
 import assert from 'node:assert/strict';
 
 const URL = 'http://localhost:8123/';
@@ -159,6 +159,24 @@ try {
     assert.equal((await logs()).length, before);
     await p.goto(URL + '#/deck/mk');
     await p.click('#testBtn');
+    // The review log cannot be written: neither Discard nor Replace may lose the marks.
+    await p.evaluate(() => {
+      const add = IDBObjectStore.prototype.add, put = IDBObjectStore.prototype.put;
+      window.repair = () => { IDBObjectStore.prototype.add = add; IDBObjectStore.prototype.put = put; };
+      for (const [k, real] of [['add', add], ['put', put]]) IDBObjectStore.prototype[k] = function (...a) {
+        if (this.name === 'reviewLog') throw new DOMException('Full', 'QuotaExceededError');
+        return real.apply(this, a);
+      };
+    });
+    for (const button of ['#ptStart', '#ptDiscard']) {
+      await p.click(button);
+      await p.click('#ptConfirm');
+      await p.waitForFunction(() => document.body.textContent.includes('so the test is kept'));
+      assert.equal((await state()).marking, true);
+      assert.equal((await state()).marks.filter(m => m !== null).length, 1);
+      await p.waitForFunction(() => { const t = [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.includes('so the test is kept')); t.forEach(e => { e.textContent = ''; }); return !document.getElementById('ptForm').inert; });
+    }
+    await p.evaluate(() => window.repair());
     await p.click('#ptDiscard');
     assert.match(await p.innerText('.confirm'), /It will get no score/);
     await p.click('#ptConfirm');
@@ -168,6 +186,7 @@ try {
 
     // ---------- storage full at Submit, then a reload: the old copy comes back, and nothing is saved twice ----------
     before = (await logs()).length;
+    await sheetSettled(p);
     await p.reload();
     await p.goto(URL + '#/deck/mk');
     await p.click('#testBtn');

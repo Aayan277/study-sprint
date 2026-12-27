@@ -157,7 +157,7 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   if (changed(replacing)) return false;
   if (replacing?.marking) {                  // the marks already given still count: save them while the old test is still there
     const marked = await saveMarks();
-    if (!active() || changed(marked?.state)) return false;
+    if (marked === false || !active() || changed(marked?.state)) return false;
   }
   const started = Date.now();
   const run = newRun(cfg, questions, deckId, started);
@@ -168,9 +168,14 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
 }
 
 // A half-marked test is given up: with answers counting as reviews, the ones already decided are saved, the last mark too.
+// false: that failed, so the test must stay.
 async function saveMarks() {
   try { return await (await import('./mock-exam.js')).finishSavedTest({ giveUp: true }); }
-  catch (err) { console.error('Could not save answers', err); return null; }
+  catch (err) {
+    console.error('Could not save answers', err);
+    toast('Couldn’t save your marks, so the test is kept. Your device may be out of space.', { ms: 5000 });
+    return false;
+  }
 }
 
 // The setup sheet for a deck. mock: opened as a mock exam (exam week). onStart: what to do after a test was built, instead of going to it.
@@ -437,9 +442,12 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
       const latest = inProgress();
       if (latest?.run.id !== saved.run.id) { draw(); return; }
       confirmLoss(latest, false, async () => {
-        if (latest.state.marking) await saveMarks();
-        if (store.savedRunId() === latest.run.id) clearSaved();
-        draw();
+        const form = $('ptForm');
+        form.inert = true;
+        const kept = latest.state.marking && await saveMarks() === false;
+        if (!kept && store.savedRunId() === latest.run.id) clearSaved();
+        form.inert = false;
+        if (form.isConnected && $('sheet').open && location.hash === route) draw();      // (the sheet may have been closed meanwhile)
       });
     });
     $('ptForm').addEventListener('submit', e => {

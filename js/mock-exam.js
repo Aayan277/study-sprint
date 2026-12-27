@@ -575,6 +575,7 @@ addEventListener('keydown', e => {
 
 async function finishSubmission() {
   const { run, state } = T;
+  if (state.marking) state.markedAt = Date.now();
   state.marking = false;
   state.done = true;
   startSaving(run, state);
@@ -632,13 +633,16 @@ const recordAnswers = (run, state) => {
 };
 // The app closed while a submitted test's answers were being saved: save the rest. Called at start (app.js) and before another test takes its
 // place (mock-exam-sheet.js); the results screen does it for itself.
-// giveUp: the test being marked is about to be discarded or replaced, so its last mark is final too. Returns the test as it is saved then.
+// giveUp: the test being marked is about to be discarded or replaced, so its last mark is final too. Returns the test as it is saved then;
+// throws when an answer could not be saved, so that the test is kept.
 export async function finishSavedTest({ giveUp = false } = {}) {
   if (giveUp) await saving;
   const saved = loadSaved();
   if (!saved || (giveUp ? !saved.state.marking : T?.run.id === saved.run.id)) return saved;
   if (giveUp) saved.state.lastMark = null;
-  if (pendingAnswers(saved.run, saved.state).length) await recordAnswers(saved.run, saved.state);
+  if (!pendingAnswers(saved.run, saved.state).length) return saved;
+  const { failed } = await recordAnswers(saved.run, saved.state);
+  if (giveUp && failed) throw new Error('Not every answer could be saved');
   return saved;
 }
 async function recordAnswersNow(run, state) {

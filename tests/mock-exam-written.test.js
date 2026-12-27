@@ -133,4 +133,8 @@ test('a submitted test waits for its marks, however long; one never submitted is
   const state = { ...newState(run, 1000), answers: ['y'] };
   assert.equal(parseRun(run, state, late), null);
   assert.ok(parseRun(run, { ...state, marking: true, marks: [null] }, late));
+  // just marked: its results and unsaved answers are kept for two days from then
+  const marked = { ...state, done: true, marks: [1], markedAt: late };
+  assert.ok(parseRun(run, marked, late + 86400000));
+  assert.equal(parseRun(run, marked, late + 3 * 86400000), null);
 });
