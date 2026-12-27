@@ -1167,6 +1167,7 @@ main[data-route="test"] fieldset{margin-bottom:var(--s-4)}
 .t-response-text{white-space:pre-wrap}
 .t-marks{display:flex;flex-wrap:wrap;gap:8px;margin-top:var(--s-5)}
 .t-marks .btn{flex:1 1 auto;min-height:44px}
+.t-marks + .t-step{margin-top:var(--s-5)}      /* Previous: well away from the three marks */
 .t-focus{max-width:100%;overflow-wrap:anywhere;white-space:normal;margin-block:var(--s-3)}
 .t-type input{width:100%;min-height:52px}
 .t-step{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}

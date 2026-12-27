@@ -23,7 +23,7 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
     await db.addDeckWithCards({ id: 'an', name: 'Anatomy', color: '#529DFF', created: now, typeAnswers: true },
       [['Last part of the small intestine', 'ileum'], ['Largest hip bone', 'ilium'], ['High blood pressure', 'hypertension']].map(([front, back], i) => ({ id: 'an' + i, deckId: 'an', front, back, tags: [], created: i })));
     await db.addDeckWithCards({ id: 'ex', name: 'Exam course', color: '#46A758', created: now, examDate: new Date(now + 30 * DAY).toISOString().slice(0, 10) },
-      Array.from({ length: 30 }, (_, i) => ({ id: 'ex' + i, deckId: 'ex', front: 'Q' + i, back: 'A' + i, tags: [], created: i })));
+      Array.from({ length: 30 }, (_, i) => ({ id: 'ex' + i, deckId: 'ex', front: 'Q' + i, back: 'fact ' + 'pqrstuvwxy'[i / 10 | 0] + 'abcdefghij'[i % 10], tags: [], created: i })));
   }, { ui, mode, DAY });
   await p.reload();
 
@@ -55,16 +55,20 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
   // ----- a practice test: accept a right answer, leave with a miss -----
   await p.goto(base + 'deck/ex'); await p.click('#testBtn'); await p.waitForSelector('#ptStart');
   await p.fill('#ptCount', '3'); await p.click('#ptStart');
+  const mixedUp = await p.waitForSelector('#tInput').then(() => p.evaluate(() => JSON.parse(localStorage.getItem('study-sprint-test-run')).questions[2].answer));
   for (let i = 0; i < 3; i++) {
     await p.waitForSelector('#tInput');
-    const q = (await p.textContent('main')).match(/Q(\d+)/)[1];
-    await p.fill('#tInput', i === 0 ? 'another way to say it' : i === 1 ? 'zzz' : 'A' + q);
+    await p.fill('#tInput', i === 1 ? 'zzz' : mixedUp);       // the third question's answer: wrong for the first, right for the third
     if (i < 2) await p.click('#tNext');
   }
   await p.click('#tSubmit'); await p.waitForTimeout(200);
   if (await p.locator('#tAskYes').count()) await p.click('#tAskYes');
+  // The app calls the first one wrong itself (another card's answer); "zzz" is the student's to mark.
+  await p.waitForSelector('#tMarkTitle');
+  ok(await p.textContent('.t-response-text') === 'zzz' && (await p.textContent('#tMarkTitle')).includes('1 left'), `${tag}: only the answer it does not know is asked about`);
+  await p.click('[data-mark="0"]');
   await p.waitForSelector('#tReview');
-  ok(await p.locator('[data-accept]').count() === 2, `${tag}: both wrong typed answers can be accepted`);
+  ok(await p.locator('[data-accept]').count() === 1, `${tag}: the answer the app called wrong can be accepted, the one marked Incorrect not`);
   if (phone) ok((await p.locator('[data-accept]').first().boundingBox()).height >= 44, `${tag}: Accept is a full-size touch target`);
   await p.screenshot({ path: `${SP}/notes-results-${ui}-${w}.png`, fullPage: true });
   await p.click('#tWrong');
@@ -76,7 +80,7 @@ for (const { ui, mode, w } of [{ ui: 'modern', mode: 'light', w: 390 }, { ui: 'o
     const db = await import('./js/db.js'), h = (await db.getSettings()).testHistory.ex;
     return { cards: (await db.getAll('cards')).filter(c => c.acceptAnswers?.length).map(c => c.acceptAnswers[0]), pct: h.map(r => r.pct) };
   });
-  ok(kept.cards.join() === 'another way to say it' && kept.pct.join() === '67', `${tag}: the card keeps the answer and the saved result has the new score (${JSON.stringify(kept)})`);
+  ok(kept.cards.join() === mixedUp && kept.pct.join() === '67', `${tag}: the card keeps the answer and the saved result has the new score (${JSON.stringify(kept)})`);
   await p.reload(); await p.waitForSelector('#tReview');
   ok(await p.textContent('.res-n') === '2', `${tag}: the corrected score is still there after a reload`);
   await p.click('#tDone2'); await p.waitForSelector('#testBtn');

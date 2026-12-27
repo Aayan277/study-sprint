@@ -239,18 +239,25 @@ export function givenText(q, a) {
 // The correct answer, as text. A true or false question says what was shown too.
 export const correctText = q => (q.kind === 'tf' ? (q.truth ? 'True' : 'False') : q.answer);
 
-// The score. per[i] = { ok, answered, given }.
+// The score. per[i] = { ok, answered, given, … }.
+//   byHand  only the student can say if it is right: a self-marked answer, or a typed one the app does not recognise ("fear and
+//           emotions" for "emotional memory, fear"). marks[i] (0, ½ or 1) decides; without a mark it counts as wrong.
+//           Not an answer the app knows is wrong, because it is exactly another card's answer.
+//   marked  it has that mark
 export function scoreRun(questions, answers, marks = []) {
   let lookup;
   const per = questions.map((q, i) => {
     const a = answers[i], answered = isAnswered(q, a), given = givenText(q, a);
-    if (answered && q.kind === 'self') return { answered, given, ok: marks[i] === 1, partial: marks[i] === 0.5 };
+    const byHand = () => ({ answered, given, byHand: true, marked: marks[i] != null, ok: marks[i] === 1, partial: marks[i] === 0.5 });
+    if (answered && q.kind === 'self') return byHand();
     if (!answered || !isWritten(q)) return { ok: gradeAnswer(q, a), answered, given };
     const result = writtenVerdict(q, a);
     if (result.exact) return { ok: true, answered, given };
     lookup ||= writtenMatches(questions);
     const other = lookup(given);
     const conflict = other !== undefined && other !== i;
+    // (A mark already given stands, also when Accept has since made the same words another card's answer.)
+    if (!result.correct && !result.mixup && (!conflict || marks[i] != null)) return byHand();
     const typo = result.correct && !conflict;
     return { ok: typo, answered, given, typo, target: result.target,
       ...(conflict && result.correct ? { mixup: true } : {}),
@@ -259,6 +266,9 @@ export function scoreRun(questions, answers, marks = []) {
   const total = questions.length, full = per.filter(p => p.ok).length, correct = full + per.filter(p => p.partial).length / 2, answered = per.filter(p => p.answered).length;
   return { total, correct, wrong: total - full, answered, unanswered: total - answered, pct: total ? Math.round(100 * correct / total) : 0, per };
 }
+
+// The questions the student has to mark, in test order.
+export const toMark = (questions, answers) => scoreRun(questions, answers).per.flatMap((r, i) => (r.byHand ? [i] : []));
 
 // Score by group: keysOf(q) gives the groups a question counts in. Weakest first (lowest percentage, then the most questions).
 function groupScores(questions, per, keysOf) {
@@ -304,7 +314,7 @@ export function retryQuestions(questions, indices, rnd = Math.random, per = [], 
     else if (per[i]) q.previousMiss = missWeight(q, per[i]);
     // Keep a known mix-up wrong even if the competing prompt is left out
     // of this retry. This belongs to the test only, never the deck.
-    if (isWritten(q) && per[i]?.mixup) {
+    if (isWritten(q) && (per[i]?.mixup || per[i]?.other !== undefined)) {
       const prior = Array.isArray(q.mixups) ? q.mixups : [];
       return { ...q, mixups: [...new Set([...prior, per[i].given])] };
     }
@@ -358,13 +368,14 @@ const okQuestion = q => q && typeof q === 'object' && typeof q.cardId === 'strin
   && typeof q.prompt === 'string' && typeof q.answer === 'string' && Array.isArray(q.tags)
   && (q.kind !== 'mc' || (Array.isArray(q.options) && q.options.length >= 2 && q.options.every(o => typeof o === 'string')))
   && (q.kind !== 'tf' || (typeof q.shown === 'string' && typeof q.truth === 'boolean'));
-// A saved run and state back, or null when they are missing, damaged, don't belong together or are too old.
+// A saved run and state back, or null when they are missing, damaged, don't belong together or are too old
+// (a submitted test waits for its marks however long it takes, and the two days start again after the last one).
 export function parseRun(rawRun, rawState, now = Date.now()) {
   try {
     const run = typeof rawRun === 'string' ? JSON.parse(rawRun) : rawRun, st = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
     if (!run || !st || run.v !== RUN_VERSION || st.v !== RUN_VERSION || run.id !== st.id) return null;
     if (!Array.isArray(run.questions) || !run.questions.length || !run.questions.every(okQuestion)) return null;
-    if (!(now - run.created < RUN_MAX_AGE) || typeof run.deckId !== 'string') return null;
+    if (!(st.marking || now - (Number.isFinite(st.markedAt) ? st.markedAt : run.created) < RUN_MAX_AGE) || typeof run.deckId !== 'string') return null;
     const n = run.questions.length;
     if ((st.marking || st.marks !== undefined) && (!Array.isArray(st.marks) || st.marks.length !== n || !st.marks.every(m => [null, 0, 0.5, 1].includes(m)))) return null;
     const arr = (a, ok) => Array.isArray(a) && a.length === n && a.every(ok);

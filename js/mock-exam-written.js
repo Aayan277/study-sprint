@@ -65,8 +65,9 @@ export function writtenVerdict(q, value) {
       }
     }
   }
-  if (near && Array.isArray(q.mixups) && q.mixups.some(s => typeof s === 'string' && answerKey(s) === compact)) near = null;
-  return near || { correct: false, exact: false, target: q.answer };
+  // (mixup: an answer mixed up with another card's earlier, in the test this one repeats)
+  const mixup = Array.isArray(q.mixups) && q.mixups.some(s => typeof s === 'string' && answerKey(s) === compact);
+  return near && !mixup ? near : { correct: false, exact: false, target: q.answer, ...(mixup ? { mixup } : {}) };
 }
 
 // A near miss that exactly names another answer (e.g. lactose vs lactase)

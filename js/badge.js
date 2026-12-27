@@ -10,7 +10,7 @@
 // The number cannot change while the app is closed (a web page cannot run then), so it is as of the last time you used the app.
 
 import * as db from './db.js';
-import { loadAll, countFor } from './study-data.js';
+import { loadAll, countFor, studyDeckIds } from './study-data.js';
 import { dayStart } from './days.js';
 import { isIOS, isInstalled } from './install.js';
 import { supported, applyBadge, makeRefresher } from './badge-logic.js';
@@ -29,7 +29,7 @@ export function initBadge() {
     compute: async () => {
       const data = await loadAll();
       const all = data.decks.map(d => d.id), chosen = data.settings.reviewDecks.filter(id => all.includes(id));
-      return countFor(data, chosen.length ? chosen : all).total;
+      return countFor(data, chosen.length ? chosen : studyDeckIds(data)).total;
     },
     key: () => `${db.dataVersion()}|${dayStart()}|${Math.floor(Date.now() / 600000)}`,
     apply: n => applyBadge(navigator, n),

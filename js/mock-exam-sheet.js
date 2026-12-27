@@ -125,7 +125,8 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   const cfg = cleanCfg({ ...cfgIn, counts: playCountsAsReviews(data.settings) });
   prepared ||= await preparePool(loaded, deckId, active, cfg);
   if (!prepared || !active()) return false;
-  await (await import('./mock-exam.js')).finishSavedTest();          // (this test takes the place of the last one)
+  const { finishSavedTest } = await import('./mock-exam.js');
+  if (!replacing) await finishSavedTest();          // (this test takes the place of the last one)
   // The user may have turned on generated options after the sheet opened.
   if (!prepared.dirs && usesOptions(cfg)) {
     prepared = await runSteps(prepareSteps(prepared.cards, prepared.groups), active);
@@ -148,16 +149,33 @@ export async function beginTest(deckId, cfgIn, { stay = false, data: loaded = nu
   try { await savePrefs(deckId, cfg); }
   catch { toast('Could not remember these settings for next time.'); }
   if (!active()) return false;
+  const changed = copy => {
+    if (store.savedRunId() === expected && (!copy || store.currentCopy(copy))) return false;
+    toast('The saved test changed. Reopen Practice test to continue.');
+    return true;
+  };
+  if (changed(replacing)) return false;
+  if (replacing?.marking) {                  // the marks already given still count: save them while the old test is still there
+    const marked = await saveMarks();
+    if (marked === false || !active() || changed(marked?.state)) return false;
+  }
   const started = Date.now();
   const run = newRun(cfg, questions, deckId, started);
-  if (store.savedRunId() !== expected || (replacing && !store.currentCopy(replacing))) {
-    toast('The saved test changed. Reopen Practice test to continue.');
-    return false;
-  }
   saveRun(run, newState(run, started));
   if (!store.persistent) toast('This browser blocks storage, so a reload would end this test.', { ms: 5000 });
   if (!stay) navGo(`#/test/${encodeURIComponent(deckId)}`);
   return true;
+}
+
+// A half-marked test is given up: with answers counting as reviews, the ones already decided are saved, the last mark too.
+// false: that failed, so the test must stay.
+async function saveMarks() {
+  try { return await (await import('./mock-exam.js')).finishSavedTest({ giveUp: true }); }
+  catch (err) {
+    console.error('Could not save answers', err);
+    toast('Couldn’t save your marks, so the test is kept. Your device may be out of space.', { ms: 5000 });
+    return false;
+  }
 }
 
 // The setup sheet for a deck. mock: opened as a mock exam (exam week). onStart: what to do after a test was built, instead of going to it.
@@ -352,7 +370,7 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     ask.setAttribute('role', 'alertdialog');
     ask.setAttribute('aria-labelledby', 'ptLossTitle');
     ask.innerHTML = `<p id="ptLossTitle"><b>${replace ? 'Replace' : 'Discard'} your unfinished test?</b>
-      ${esc(deckPath(data.decks, saved.run.deckId))} · ${store.progressLabel(saved)}. Your answers will be lost.</p>
+      ${esc(deckPath(data.decks, saved.run.deckId))} · ${store.progressLabel(saved)}. ${saved.state.marking ? 'It will get no score.' : 'Your answers will be lost.'}</p>
       <div class="pt-resume-b"><button type="button" class="btn ghost" id="ptKeep">Cancel</button>
       <button type="button" class="btn primary" id="ptConfirm">${replace ? 'Replace test' : 'Discard test'}</button></div>`;
     form.before(ask);
@@ -423,7 +441,14 @@ export async function openTestSheet(deckId, { mock = false, onStart = null } = {
     $('ptDiscard')?.addEventListener('click', () => {
       const latest = inProgress();
       if (latest?.run.id !== saved.run.id) { draw(); return; }
-      confirmLoss(latest, false, () => { clearSaved(); draw(); });
+      confirmLoss(latest, false, async () => {
+        const form = $('ptForm');
+        form.inert = true;
+        const kept = latest.state.marking && await saveMarks() === false;
+        if (!kept && store.savedRunId() === latest.run.id) clearSaved();
+        form.inert = false;
+        if (form.isConnected && $('sheet').open && location.hash === route) draw();      // (the sheet may have been closed meanwhile)
+      });
     });
     $('ptForm').addEventListener('submit', e => {
       e.preventDefault();

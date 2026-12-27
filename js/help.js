@@ -80,7 +80,7 @@ export const SECTIONS = [
     { id: 'compare', q: 'What is Compare?', a: `
       <p>When two cards keep getting mixed up, Compare shows them side by side and can add a card that sets them apart. It is offered at the end of a session, in the leech helper and on a card’s page in Browse. <b>Not confused</b> hides the pair until you mix them up twice more.</p>` },
     { id: 'shortcuts', q: 'What are the keyboard shortcuts?', a: `
-      <p>In Review: Space shows the answer, 1 to 4 rate it, D opens the scratchpad and Z undoes the last answer. Other single keys, such as E (edit) and R (read aloud), work in Review, Play and the card sheet.</p>
+      <p>In Review: Space shows the answer, 1 to 4 rate it, D opens the scratchpad and Z undoes the last answer. When you mark a practice test, 1 is Incorrect, 2 is Partial, 3 is Correct and P goes back one answer. Other single keys, such as E (edit) and R (read aloud), work in Review, Play and the card sheet.</p>
       <p>If voice control or a switch triggers them by accident, turn off <b>Single-key shortcuts</b> in Settings → Study. This setting applies to this device only.</p>` },
     { id: 'stats-terms', q: 'What do the numbers in Stats mean?', a: `
       <ul>
@@ -91,7 +91,7 @@ export const SECTIONS = [
         <li><b>Hardest cards</b> prioritises repeated misses on separate days. Tap to reveal an answer. Review includes up to ten cards. <b>Most improved</b> shows cards recalled on two or more later study days after repeated misses.</li>
         <li><b>Cards learned</b> counts the first successful due recall on a later study day after starting a new card. This and interval stats use up to 110 days of history. <b>Due over 4 weeks</b> includes overdue cards today and only counts currently scheduled dates.</li>
         <li><b>Difficulty</b>: the scheduler’s estimate for each card, from 1 (easy) to 10 (hard).</li>
-        <li><b>Accuracy</b> on the finish screen counts every rating except Again.</li>
+        <li><b>Accuracy</b> on the finish screen counts every rating except Again. <b>Due tomorrow</b> is what will be waiting if you stop now, including cards you haven’t finished today.</li>
         <li><b>Seen</b> on a deck (Modern) counts cards you have started. Classic shows “N% learned”, the share of young or mature cards.</li>
         <li><b>Exam readiness</b>: the share of a deck you would still remember on exam day if you stopped now. Without an exam date it shows <b>Readiness today</b>. It is an estimate.</li>
       </ul>
@@ -99,7 +99,7 @@ export const SECTIONS = [
   ] },
   { title: 'Play and practice tests', items: [
     { id: 'play', q: 'What are Play and Practice test?', a: `
-      <p><b>Play</b> turns a deck into timed rounds for quick practice. <b>Practice test</b>, on Play or a deck’s page, is a marked test with typed or multiple-choice questions. Choose <b>Customise</b> to set question types, tags, order and a timer. Written answers can be self-marked.</p>
+      <p><b>Play</b> turns a deck into timed rounds for quick practice. <b>Practice test</b>, on Play or a deck’s page, is a marked test with typed or multiple-choice questions. Choose <b>Customise</b> to set question types, tags, order and a timer. When a typed answer doesn’t match the card, you mark it Incorrect, Partial or Correct after the test.</p>
       <p>Unfinished tests can be resumed from Today or Play in the same browser. After a test, <b>Drill missed</b> opens a study session with the cards you got wrong. If you leave without drilling them, Today offers them for 3 days.</p>` },
     { id: 'test-counts', q: 'Do Play and test answers count as reviews?', a: `
       <p>Not by default: they do not change your schedule, stats or streak. To count them, turn on <b>Count Play and test answers as reviews</b> in Settings → Study. Due cards are then graded by your answers, and missed cards come back sooner.</p>` },

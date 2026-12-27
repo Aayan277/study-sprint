@@ -53,7 +53,8 @@ try {
     await p.waitForSelector('#showBtn');
     await p.click('#endBtn');
     await p.waitForSelector('.finish-next');
-    assert.equal(await p.locator('.stats4 > div').filter({ hasText: 'Due tomorrow' }).locator('.v').textContent(), '1');
+    // The card scheduled for tomorrow, and the review left undone today, which will be waiting too.
+    assert.equal(await p.locator('.stats4 > div').filter({ hasText: 'Due tomorrow' }).locator('.v').textContent(), '2');
     assert.deepEqual(errors, []);
     console.log('PASS', ui, mode, width, 'sample, exact search, deck game, held Enter and tomorrow count');
     await p.close();

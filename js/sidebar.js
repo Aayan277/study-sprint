@@ -10,7 +10,7 @@
 // Changing screens only moves aria-current (markCurrent), called from route() in app.js.
 // Collapsed, the sidebar is a 72px icon rail; the choice is kept per device and applied from index.html's head script.
 
-import { loadAll, countFor, loadStreak, todayRing } from './study-data.js';
+import { loadAll, countFor, studyDeckIds, loadStreak, todayRing } from './study-data.js';
 import { streakText } from './stats-calc.js';
 import { examInfo, badgeClass, countdown } from './exam.js';
 import { esc, icon, ring, plural, foldOpen, saveFold, toast } from './ui.js';
@@ -76,7 +76,7 @@ async function paint(loaded) {
   if (!shouldDraw()) return;
   const allIds = data.decks.map(d => d.id);
   const chosen = loaded?.chosen || data.settings.reviewDecks.filter(id => allIds.includes(id));
-  const counts = countFor(data, chosen.length ? chosen : allIds);
+  const counts = countFor(data, chosen.length ? chosen : studyDeckIds(data));
   const total = counts.total;
   const tr = todayRing(data, chosen, counts);            // the same helper and decks as Today's ring
   const ringText = tr.state === 'nothing' ? 'Nothing due today' : `${tr.done.toLocaleString('en')} of ${tr.total.toLocaleString('en')} today`;
