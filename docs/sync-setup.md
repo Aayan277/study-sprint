@@ -565,7 +565,7 @@ Two rules when you raise it:
 ## Good to know
 
 - **Project paused?** Open the project in Supabase and click **Restore**. The app keeps working offline meanwhile and catches up afterwards.
-- **Forgot your password?** On the Sync sign-in form, type your email and tap **Forgot password?**. Open the link in the email: it opens Study Sprint in your browser, where you set a new one. Then sign in with it on your other devices.
+- **Forgot your password?** On the Sync sign-in form, tap **Forgot password?**, enter your email, then tap **Send reset link**. Open the link in the email: it opens Study Sprint in your browser, where you set a new one. Then sign in with it on your other devices.
 - **Friends:** they open the app, tap **Settings → Sync → Create account**, open the link in the confirmation email, and sign in. Everyone's data stays separate.
 - **Delete my account** (Settings → Sync) removes the account, everything stored in it and its pictures from the server (the app deletes the pictures through Supabase Storage first; if some can't be deleted the server refuses with `media_left` and nothing is removed). The device keeps its own copy of the cards. **Delete my synced data** removes the data but keeps the account.
 - **Space:** a 2,000-card deck with a year of daily reviews uses about 20–30 MB of the free 500 MB database. Pictures are shrunk to about 100–250 KB each and are stored separately (50 MB per account by default).

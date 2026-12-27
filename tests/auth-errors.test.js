@@ -44,11 +44,11 @@ test('sign-in wording for a lost connection', () => {
 
 test('the new texts reach the person', async () => {
   answer(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
-  await assert.rejects(supa.signIn('a@b.co', 'x'), e => e.message === 'Wrong email or password. Check both, or tap Forgot password? below.');
+  await assert.rejects(supa.signIn('a@b.co', 'x'), e => e.message === 'Wrong email or password. Check both, or tap Forgot password?');
   answer(400, { error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
   await assert.rejects(supa.signIn('a@b.co', 'x'), e => e.message.startsWith('Confirm your email first') && /spam folder/.test(e.message));
   answer(422, { error_code: 'user_already_exists', msg: 'User already registered' });
-  await assert.rejects(supa.signUp('a@b.co', 'secret123'), e => /Tap Sign in instead, or Forgot password\?/.test(e.message));
+  await assert.rejects(supa.signUp('a@b.co', 'secret123'), e => /Tap Sign in instead\. You can reset your password there\./.test(e.message));
   answer(400, { error_code: 'captcha_failed', msg: 'captcha verification process failed' });
   await assert.rejects(supa.signIn('a@b.co', 'x'), e => e.message === 'The “are you a person?” check didn’t go through. Try again.');
   answer(422, { error_code: 'email_address_not_authorized', msg: 'Email address not authorized' });

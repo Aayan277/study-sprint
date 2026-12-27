@@ -3064,7 +3064,7 @@ main[data-route="settings"] .h-row + .set-sub{margin-top:var(--s-2)}
   html:not([data-ui="modern"]) .back::before,html:not([data-ui="modern"]) .brand::before{inset:-6px -4px}
   html:not([data-ui="modern"]) .browse-all a::before{inset:-14px -4px}
   html:not([data-ui="modern"]) #planRest::before{inset:-10px -6px}
-  html:not([data-ui="modern"]) #forgotBtn::before{inset:-12px -6px}
+  html:not([data-ui="modern"]) #forgotBtn::before{content:none}      /* already 44px tall: a bigger tap area would cover the password box */
   html:not([data-ui="modern"]) summary::before{inset:-6px 0}
   html:not([data-ui="modern"]) .file-btn{overflow:visible}   /* its hidden file picker already fits inside, and the tap box must not be cut off */
   html:not([data-ui="modern"]) .exam-add{padding-block:5px;margin-block:-2px calc(var(--s-5) - 2px)}   /* room for the chips' tap boxes */
