@@ -6,7 +6,7 @@ Working rules are in `CLAUDE.md` and the `release` skill (`.claude/skills/releas
 
 ## Where things stand (v4.79)
 
-- Live at https://aayan277.github.io/study-sprint/ (GitHub Pages, `main` branch root). Code is all rights reserved (`LICENSE`).
+- Live at https://studysprint.ca/ (Vercel, from `main`). The old address https://aayan277.github.io/study-sprint/ (GitHub Pages) stays up until everyone has moved. Code is all rights reserved (`LICENSE`).
 - Flashcards with FSRS scheduling (FSRS-6 is the default and the fallback), Anki/CSV/Excel/PDF import, Play games, Practice test, exam planning, stats, optional sync (Supabase).
 - Deck-based, not course-based: the first run has no "Name your course" step and new installs get a "Sample deck" (4.70). Exam dates and the course code are optional extras on any deck.
 - Recently deleted (4.72): deleted cards and decks wait 30 days in Settings → Your data → More settings (kept hidden on purpose; nothing else points to it). Per device, in its own IndexedDB database `study-sprint-trash`; only a restore syncs. Design: `docs/design/recently-deleted-plan.md`.

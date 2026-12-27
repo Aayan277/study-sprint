@@ -167,7 +167,7 @@ for (const [how, init] of [['navigator.standalone', () => Object.defineProperty(
 p = await open(browser);
 await p.goto(URL); await p.waitForSelector('.today-hero');
 const meta = async (sel, attr = 'content') => p.locator(sel).first().getAttribute(attr);
-const BASE = 'https://aayan277.github.io/study-sprint/';
+const BASE = 'https://studysprint.ca/';
 const img = await meta('meta[property="og:image"]');
 ok(img.startsWith(BASE) && img.endsWith('.png'), 'og:image is an absolute address on the live site: ' + img);
 ok(await meta('meta[property="og:url"]') === BASE && await meta('link[rel=canonical]', 'href') === BASE, 'og:url and the canonical link point at the live site');

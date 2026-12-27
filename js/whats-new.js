@@ -8,6 +8,11 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.87', items: [
+    'Study Sprint has a new address: studysprint.ca. Sign in there to find your synced cards.',
+    'No account? Export a backup at the old address, then import it at studysprint.ca.',
+    'Questions or problems? The contact email is now in Settings, under About.',
+  ] },
   { version: '4.86', items: [] },
   { version: '4.85', items: [
     'Pasted notes with nested bullets, wrapped lines or table columns now make the right cards, and so do Quizlet sets with longer definitions.',
