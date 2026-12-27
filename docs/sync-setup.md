@@ -411,8 +411,8 @@ back. In a new project people sign in again, which resets that bookmark, and eac
 6. Tell people to open the app and sign in again (**Settings → Sync**). Their pictures and sounds come back
    from their own devices.
 
-**Test it once, now.** A backup you have never restored is a guess. Make a second, throwaway free project, do the
-steps above in it, check the counts, then delete that project (**Project Settings → General → Delete project**).
+**Test it.** A backup you have never restored is a guess. **Actions → Check a backup restores → Run workflow** restores the newest
+backup into a throwaway database and compares every row. Run it once now, and again after any change to the SQL files.
 
 ## 8c. Get a warning when space runs low (GitHub)
 
