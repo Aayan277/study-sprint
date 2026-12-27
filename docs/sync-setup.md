@@ -259,7 +259,7 @@ and password. A reset link opens a screen to set a new password.
 
 ## 6. Block robots: Cloudflare Turnstile (optional but recommended)
 
-**Not yet (2026-12-27): don't do steps 4 to 6 until the box is proven on `check.studysprint.ca` (`docs/backlog.md`, item 17), or sign-in would stop.** That address must be added to the Vercel project (**Settings → Domains**).
+The box runs on `check.studysprint.ca`, which must be added to the Vercel project (**Settings → Domains**). **Steps 1 to 4 are done (v4.90). Do step 5 before step 6.**
 
 Without it, a robot can make thousands of accounts, and each one is a way to fill your project. Turnstile is
 Cloudflare's free "are you a person?" box (it's usually invisible). **Do the steps in this order**, or sign-in

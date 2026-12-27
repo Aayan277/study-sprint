@@ -65,7 +65,7 @@ Supabase's built-in email only reaches your own team and is very limited, so you
 
 > **The order matters.** If Captcha is switched on in Supabase **before** the site key is published in the app, nobody can sign in or sign up. If that happens, switch Captcha off again in Supabase (step 5.5) and carry on from 5.2.
 
-**Not yet: leave Captcha protection off in Supabase until the developer says the check works, or nobody can sign in.**
+**Steps 0 to 3 are done (v4.90). Leave Captcha protection off in Supabase until step 4 works, or nobody can sign in.**
 
 0. - [ ] Vercel → the `study-sprint` project → **Settings → Domains** → add `check.studysprint.ca` (Production, no redirect). The box runs on that address.
 1. - [ ] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `studysprint.ca`. Mode: **Managed**. Create.
