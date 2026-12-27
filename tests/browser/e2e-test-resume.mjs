@@ -93,7 +93,7 @@ try {
     await page.click('#tSubmit');
     await page.click('#tAskYes');
     await page.waitForSelector('#tMarkTitle');
-    assert.match(await page.innerText('.t-mark'), /last answer/);         // marking works from memory too
+    assert.match(await page.textContent('.t-mark'), /last answer/);         // marking works from memory too
     await page.click('[data-mark="0"]');
     await page.waitForSelector('#tReview');
     console.log('PASS ' + ui + ' memory fallback keeps the latest answer through leave and resume');
