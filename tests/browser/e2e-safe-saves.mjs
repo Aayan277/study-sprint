@@ -159,7 +159,7 @@ const NO_ROOM = /Couldn't save\. Your device may be out of space\./;
   const start = async () => { await p.goto(URL0 + '#/today'); await sheetSettled(p); await p.goto(URL0 + '#/deck/d'); await p.waitForSelector('#testBtn'); await p.click('#testBtn'); await p.waitForSelector('#ptStart'); await p.click('#ptStart'); await p.waitForSelector('#tNext'); };
   // Answers everything and submits, and the app closes once `n` answers are saved.
   const breakOff = async n => {
-    for (;;) { if (await p.locator('#tInput').count()) await p.fill('#tInput', 'x'); else await p.locator('#tAnswer button').first().click(); const last = /submit/i.test(await p.textContent('#tNext')); await p.click('#tNext'); if (last) break; }
+    for (;;) { if (await p.locator('#tInput').count()) await p.fill('#tInput', await p.evaluate(() => { const get = k => JSON.parse(localStorage.getItem('study-sprint-test-' + k)); return get('run').questions[get('state').i].answer; })); else await p.locator('#tAnswer button').first().click(); const last = /submit/i.test(await p.textContent('#tNext')); await p.click('#tNext'); if (last) break; }
     await p.waitForSelector('#tAskYes, #tResTitle');
     await p.evaluate(n => { const real = Storage.prototype.setItem; let k = 0;
       Storage.prototype.setItem = function (key, v) { if (window.__closed) return; real.call(this, key, v); if (key === 'study-sprint-test-state' && JSON.parse(v).rec?.filter(Boolean).length === n) { window.__closed = true; location.replace('about:blank'); } };

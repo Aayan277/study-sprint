@@ -229,8 +229,8 @@ ok(['b0', 'b1'].includes(r.questions[0].cardId) && ['b0', 'b1'].includes(r.quest
 for (let i = 0; i < 10; i++) { await answerNow(i < 2 ? 'wrong' : 'right'); if (i < 9) await next(); }
 await page.click('#tSubmit'); await page.waitForSelector('#tMarkTitle');
 ok((await page.textContent('#tMarkTitle')).includes('2 left'), 'the two typed answers the app does not recognise are marked by the student');
-await page.waitForFunction(async n => (await (await import('./js/db.js')).getAll('reviewLog')).length === n, preOn.logs + 8);
-ok(true, 'the 8 it does recognise are saved without waiting for that');
+for (let i = 0; i < 100 && (await snapshot()).logs < preOn.logs + 8; i++) await page.waitForTimeout(50);
+ok((await snapshot()).logs === preOn.logs + 8, 'the 8 it does recognise are saved without waiting for that');
 for (const left of ['1 left', '']) { await page.click('[data-mark="0"]'); if (left) await page.waitForFunction(t => document.querySelector('#tMarkTitle')?.textContent.includes(t), left); }
 await page.waitForSelector('#tReview');
 await page.waitForFunction(() => document.querySelector('#tSched')?.textContent.includes('Schedule updated'));

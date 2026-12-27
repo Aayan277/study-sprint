@@ -40,7 +40,8 @@ export async function renderTest(el, deckId) {
   // Answers still being saved are ticked off in the saved test: read it after that (but never keep the screen waiting for long).
   await Promise.race([saving, new Promise(done => setTimeout(done, 2000))]);
   if (!el.isConnected) return;
-  const saved = loadSaved();
+  // Still being saved: carry on with the same copy, or the next answer saved would make this one look out of date.
+  const loaded = loadSaved(), saved = loaded && busy?.run.id === loaded.run.id && currentCopy(busy.state) ? busy : loaded;
   if (!saved) { await noTest(el, deckId); return; }
   const [decks, cardList] = await Promise.all([db.getDecks(), db.getAllCached('cards', { shared: true })]);
   if (!el.isConnected) return;
@@ -528,7 +529,8 @@ async function markNext() {
   const { run, state, el } = T;
   const pending = toMark(run.questions, state.answers).filter(i => ![0, 0.5, 1].includes(state.marks[i]));
   if (!pending.length) return finishSubmission();
-  if (pendingAnswers(run, state).length) {
+  // (Not while the test is only in memory: a reload would bring back the copy from before Submit, and save these a second time.)
+  if (persistent && pendingAnswers(run, state).length) {
     recordAnswers(run, state).then(r => { if (T?.run === run) T.entries.push(...r.entries); }, err => console.error('Could not save answers', err));      // (the results try again)
   }
   const i = pending[0], x = run.questions[i], back = canUnmark(state);
@@ -545,7 +547,8 @@ async function markNext() {
   $('tMarkTitle').focus();
   scrollTo(0, 0);
   const change = (btn, fn) => btn?.addEventListener('click', () => {
-    if (T?.run !== run || !btn.isConnected || performance.now() < T.quietUntil) return;
+    if (T?.run !== run || !btn.isConnected) return;
+    if (performance.now() < T.quietUntil) { T.quietUntil = performance.now() + 1000; return; }
     if (!currentCopy(state) || !canMark(run.id, i)) {
       toast('Test changed in another tab. Reload to continue.');
       return;
@@ -620,22 +623,23 @@ function pendingAnswers(run, state) {
 // a coin flip says too little about memory to move a schedule.
 // Returns { entries (what this run saved), failed (how many could not be saved) }.
 // One window at a time (another one can be saving the same test), and one save at a time in this one.
-let saving = Promise.resolve();
+let saving = Promise.resolve(), busy = null;      // busy: the test { run, state } whose answers are being saved
 const recordAnswers = (run, state) => {
-  const go = () => recordAnswersNow(run, state);
+  const go = () => recordAnswersNow(run, state), mine = busy = { run, state };
   const job = saving.then(() => (navigator.locks ? navigator.locks.request('study-sprint-test-answers', go) : go()));
-  saving = job.catch(() => {});
+  saving = job.catch(() => {}).then(() => { if (busy === mine) busy = null; });
   return job;
 };
 // The app closed while a submitted test's answers were being saved: save the rest. Called at start (app.js) and before another test takes its
 // place (mock-exam-sheet.js); the results screen does it for itself.
-// replaced: a test { run, state } whose marking was given up for another test, so its last mark is final too.
-export async function finishSavedTest(replaced = null) {
-  const saved = replaced || loadSaved();
-  if (!saved || T?.run.id === saved.run.id) return;
-  if (replaced) saved.state.lastMark = null;
-  if (!pendingAnswers(saved.run, saved.state).length) return;
-  await recordAnswers(saved.run, saved.state);
+// giveUp: the test being marked is about to be discarded or replaced, so its last mark is final too. Returns the test as it is saved then.
+export async function finishSavedTest({ giveUp = false } = {}) {
+  if (giveUp) await saving;
+  const saved = loadSaved();
+  if (!saved || (giveUp ? !saved.state.marking : T?.run.id === saved.run.id)) return saved;
+  if (giveUp) saved.state.lastMark = null;
+  if (pendingAnswers(saved.run, saved.state).length) await recordAnswers(saved.run, saved.state);
+  return saved;
 }
 async function recordAnswersNow(run, state) {
   const data = await loadAll();

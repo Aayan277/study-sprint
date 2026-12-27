@@ -16,6 +16,7 @@ const ids = await page.evaluate(async () => {
   const db = await import('./js/db.js'); const D = 86400000, now = Date.now();
   const cs = (await db.getAll('cards')).sort((a, b) => a.created - b.created);
   await db.addDeckWithCards({ id: 'B', name: 'Second', course: '', color: '#3E63DD', created: now }, ['b1', 'b2', 'b3'].map((f, i) => ({ id: 'B' + i, deckId: 'B', front: f, back: f + '!', tags: [], created: now + i })));
+  await db.saveDeck({ ...(await db.getDeck('sample')), name: 'Sample course' });      // renamed: an ordinary deck, so it is studied with the others
   const st = (id, due) => ({ cardId: id, due, stability: 5, difficulty: 5, reps: 3, lapses: 0, state: 2, scheduled_days: 5, elapsed_days: 0, learning_steps: 0, last_review: new Date(now - D) });
   await db.putMany('cardStates', [st(cs[0].id, now + 2 * D), st(cs[1].id, now + 6 * D), st(cs[2].id, now + 30 * D)]);
   await db.addLog({ cardId: cs[2].id, timestamp: now - 60000, source: 'review', correct: false, rating: 1, ms: 3000, state: 2 });

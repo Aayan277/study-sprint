@@ -77,27 +77,30 @@ export async function loadAll({ history = false, fullHistory = false } = {}) {
   // New cards come in deck order, then in the order they were added.
   const order = new Map(decks.map((d, i) => [d.id, i]));
   const cards = sortedCopies(sharedCards, order);
+  const base = { settings, decks, allCards: cards, logs, deckOf: new Map(cards.map(c => [c.id, c.deckId])), statesById: new Map(states.map(s => [s.cardId, s])) };
+  return { ...base, ...dayOf(base, Date.now()), depth: new Map(tree.map(x => [x.deck.id, x.depth])), history: history ? recent : null };
+}
+
+// Everything that depends on which day it is: which cards are hidden, the limits, the exam's and the catch-up plan's share, and what is due.
+// logs: that day's answers.
+function dayOf({ settings, decks, allCards, logs, deckOf, statesById }, now) {
   // Suspended cards, and cards buried until tomorrow, sit out of Review.
-  const now = Date.now();
-  const hiddenCount = cards.filter(c => isHidden(c, now)).length;
-  const visible = cards.filter(c => !isHidden(c, now));
+  const visible = allCards.filter(c => !isHidden(c, now));
   // New cards left today in each deck: its own limit (else the Preset), plus any extra added with Custom study for it. No overall total.
   const extra = extraNewToday(settings.extraNew, now);
-  const deckOf = new Map(cards.map(c => [c.id, c.deckId]));
   // A parent deck's limits cap its subdecks too (chains).
   const chains = chainMap(decks);
   const newLeft = newLimits({ perDay: newPreset(settings), decks, logs, deckOf, extra, now, chains });
   // Reviews left today in each deck: its own limit, else the review Preset (none by default). "Review N more" lifts a deck's limit for today.
   const reviewLeft = reviewLimits({ perDay: reviewPreset(settings), decks, logs, deckOf, now, chains, lifted: liftedReviewTimes(settings.extraReviews, now) });
-  const statesById = new Map(states.map(s => [s.cardId, s]));
   // Decks with an exam: cards that need a review before it are brought forward (the final pass, see exam.js).
   const exam = examSchedule(decks, visible, statesById, now, null, null, settings.easyDays, personalW20(settings));
   // Cloze siblings: a note with a card answered today shows no other card (see limitSiblings in queue.js).
-  const answered = answeredNotes(logs, cards, now);       // every card, so a buried or suspended sibling answered today still counts
+  const answered = answeredNotes(logs, allCards, now);       // every card, so a buried or suspended sibling answered today still counts
   // Catch-up plan ("back from a break", settings.rescue): decks with an exam are exempt (also through their parent).
   const exempt = new Set(decks.filter(d => examInfo(effectiveDeck(decks, d.id), now)).map(d => d.id));
   const rescue = rescueToday(settings.rescue, visible, statesById, exempt, now);
-  return { settings, decks, allCards: cards, answered, rescue, exempt, depth: new Map(tree.map(x => [x.deck.id, x.depth])), cards: visible, hiddenCount, logs, history: history ? recent : null, deckOf, extra, statesById, newLeft, reviewLeft,
+  return { answered, rescue, exempt, cards: visible, hiddenCount: allCards.length - visible.length, extra, newLeft, reviewLeft,
     exam, split: splitCards(visible, statesById, now, exam), splitAt: now };
 }
 
@@ -213,18 +216,11 @@ export function todayRing(data, deckIds, counts, now = Date.now()) {
   return { done, left, total, state, frac: left ? Math.min(.99, (done + started.size / 2) / total) : 1, n: total ? done : 1, of: total || 1 };
 }
 
-// How many cards will be waiting tomorrow in these decks if you stop now: the ones scheduled for tomorrow, and every studied card still
-// due today (half-learned ones, and reviews left undone or over the daily limit), but not what a catch-up plan has put off for later days.
-//   counts  deckCounts for the same decks
-export function dueTomorrow(data, deckIds, counts, now = Date.now()) {
-  const ids = withSubdecks(data, deckIds), from = dayEnd(now), to = dayEnd(now, 1);
-  const next = data.cards.filter(c => {
-    const st = ids.has(c.deckId) && data.statesById.get(c.id);
-    if (!st || st.state === NEW) return false;
-    const due = st.state === REVIEW ? Math.min(st.due, data.exam.caps.get(c.id) ?? Infinity) : st.due;      // (an exam can bring it forward, see splitCards)
-    return due > from && due <= to;
-  }).length;
-  return counts.scheduled - counts.heldByRescue + next;
+// How many cards Today will show as due tomorrow in these decks if you stop now: tomorrow's day worked out by the same code as today's.
+// Reviews left undone, half-learned cards and cards buried until tomorrow are in it; new cards are not.
+export function dueTomorrow(data, deckIds, now = Date.now()) {
+  const tomorrow = dayOf({ ...data, logs: [] }, dayEnd(now) + 2 * 3600000);
+  return deckCounts({ ...data, ...tomorrow, logs: [], splitAt: Infinity }, deckIds).due;      // (Infinity: never sorted again for the real time)
 }
 
 // "The next card is due in 3h." (or '' when there's nothing scheduled), for cards that are all done today.

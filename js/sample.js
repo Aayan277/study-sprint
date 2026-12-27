@@ -44,7 +44,9 @@ export async function addSampleDeck() {
 // Can studying "all decks" leave the sample deck out? Only while it is still just the sample, and there are cards of your own.
 // It stays in once it has been studied, i.e. more of its cards were answered than the welcome screen has you try, so nobody loses
 // those reviews. It also stays in once it has been made someone's own: renamed, given an exam date, moved into another deck or given a
-// subdeck, or with a card added, edited or tagged. (The second name is what it was called until November 2026.)
+// subdeck, or with a card added, edited, tagged or flagged. (The second name is what it was called until November 2026.)
+// (what else you can add to a card, besides its text and tags)
+const EXTRAS = ['frontImage', 'backImage', 'frontSounds', 'backSounds', 'noteExtra', 'acceptAnswers', 'flag'];
 export const GUIDE_CARDS = 3;      // cards in the welcome screen's walk-through (onboarding.js)
 export function sampleLeftOut(decks, cards, statesById) {
   const deck = decks.find(d => d.id === 'sample');
@@ -53,7 +55,7 @@ export function sampleLeftOut(decks, cards, statesById) {
   for (const c of cards) {
     if (c.deckId !== 'sample') { own ||= !c.suspended; continue; }
     const text = SAMPLE_DECK.cards[/^sample-\d+$/.test(c.id) ? c.id.slice(7) : -1];
-    if (!text || c.front !== text[0] || c.back !== text[1] || c.tags?.length) return false;
+    if (!text || c.front !== text[0] || c.back !== text[1] || c.tags?.length || typeof c.typeIn === 'boolean' || EXTRAS.some(k => Array.isArray(c[k]) ? c[k].length : c[k])) return false;
     const st = statesById.get(c.id);
     if (st && st.state !== NEW) answered++;
   }

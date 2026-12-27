@@ -1128,7 +1128,7 @@ async function finish(el) {
   // Reviews a daily review limit left for tomorrow (only worked out when some limit exists): "Review N more" lifts the limit for today.
   const over = data.reviewLeft.byDeck.size ? rest.heldByLimit : 0;
   const goOn = R.sprintStop === 'waiting' ? null : rest.total ? { word: 'Keep going', total: rest.total, ids: chosen } : elsewhere?.total ? { word: 'Continue', total: elsewhere.total, ids: elseIds } : null;
-  const tomorrow = dueTomorrow(data, scope, rest);
+  const tomorrow = dueTomorrow(data, scope);
   const streak = await loadStreak(null, { settings: R.settings });
   // You may have switched to another screen while that loaded: don't draw over it.
   if (!R || !location.hash.startsWith('#/review')) return;

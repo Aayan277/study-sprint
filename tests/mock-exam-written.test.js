@@ -108,8 +108,8 @@ test('the student marks typed answers the app does not recognise, but not a mix-
   assert.deepEqual([score.per[0].ok, score.per[0].marked, score.per[2].partial, score.per[5].ok], [true, true, true, false]);
   assert.equal(score.per[3].typo, true);
   assert.equal(score.per[1].other, 2);                                   // still offers Compare cards
-  // a mark cannot overrule what the app knows
-  assert.equal(scoreRun(qs, answers, [null, 1, null, 0, 1, null]).correct, 1);
+  // a mark cannot overrule what the app recognises, or fill in a blank
+  assert.equal(scoreRun(qs, answers, [null, null, null, 0, 1, null]).correct, 1);
 });
 
 test('a mix-up from the last test stays wrong in a retry, and is not up for marking', () => {
@@ -118,4 +118,19 @@ test('a mix-up from the last test stays wrong in a retry, and is not up for mark
   assert.deepEqual(toMark(retry, ['LACTASE']), []);
   assert.equal(scoreRun(retry, ['LACTASE'], [1]).per[0].ok, false);
   assert.deepEqual(toMark(retry, ['milk sugar']), [0]);
+});
+
+test('accepting an answer for one card never lowers the mark given to another card with the same words', () => {
+  const qs = [typed('soma'), typed('perikaryon')], answers = ['cell body', 'cell body'], marks = [1, 1];
+  assert.equal(scoreRun(qs, answers, marks).correct, 2);
+  const after = scoreRun([typed('soma', ['cell body']), qs[1]], answers, marks);
+  assert.equal(after.correct, 2);
+  assert.equal(after.per[1].marked, true);
+});
+
+test('a submitted test waits for its marks, however long; one never submitted is dropped after two days', () => {
+  const run = newRun({}, [{ cardId: 'a', kind: 'typing', prompt: 'p', answer: 'x', tags: [] }], 'd', 1000), late = 1000 + 30 * 86400000;
+  const state = { ...newState(run, 1000), answers: ['y'] };
+  assert.equal(parseRun(run, state, late), null);
+  assert.ok(parseRun(run, { ...state, marking: true, marks: [null] }, late));
 });

@@ -15,7 +15,13 @@ try {
     const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('study-sprint-test-state')));
     const run = () => p.evaluate(() => JSON.parse(localStorage.getItem('study-sprint-test-run')));
     const logs = () => p.evaluate(async () => (await (await import('./js/db.js')).getAll('reviewLog')).filter(l => l.source === 'test').map(l => [l.cardId, l.correct]).sort());
-    const settled = n => p.waitForFunction(async n => (await (await import('./js/db.js')).getAll('reviewLog')).filter(l => l.source === 'test').length === n, n);
+    // (Polled from here: the page's own waitForFunction takes an async check for true at once.) Then nothing more may follow.
+    const settled = async n => {
+      const until = Date.now() + 5000;
+      while ((await logs()).length < n && Date.now() < until) await p.waitForTimeout(50);
+      await p.waitForTimeout(150);
+      assert.equal((await logs()).length, n);
+    };
     const title = () => p.innerText('#tMarkTitle');
     const shot = async name => {
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' fits the width');
@@ -142,6 +148,55 @@ try {
     await p.keyboard.press('1');
     await p.waitForSelector('#tReview');
     assert.match(await p.textContent('.res-head'), /Time.s up/);
+
+    // ---------- discarding a half-marked test keeps the marks already given, the last one too ----------
+    await settled(6 + 1 + 6 + 2);
+    let before = (await logs()).length;
+    await sit({ k0: 'aaa', k1: 'bbb' });
+    await p.waitForSelector('#tMarkTitle');
+    await p.keyboard.press('3');
+    assert.match(await title(), /1 left/);
+    assert.equal((await logs()).length, before);
+    await p.goto(URL + '#/deck/mk');
+    await p.click('#testBtn');
+    await p.click('#ptDiscard');
+    assert.match(await p.innerText('.confirm'), /It will get no score/);
+    await p.click('#ptConfirm');
+    await p.waitForFunction(() => !localStorage.getItem('study-sprint-test-run'));
+    assert.equal((await logs()).length, before + 1);
+    await p.keyboard.press('Escape');
+
+    // ---------- storage full at Submit, then a reload: the old copy comes back, and nothing is saved twice ----------
+    before = (await logs()).length;
+    await p.reload();
+    await p.goto(URL + '#/deck/mk');
+    await p.click('#testBtn');
+    await p.click('#ptStart');
+    await p.waitForSelector('#tInput');
+    const right = Object.fromEntries(PAIRS.map(([, back], i) => ['k' + i, back]));
+    const qs = (await run()).questions;
+    for (let i = 0; i < qs.length; i++) {
+      await p.fill('#tInput', i ? right[qs[i].cardId] : 'something else');
+      if (i < qs.length - 1) await p.click('#tNext');
+    }
+    await p.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'study-sprint-test-state') throw new DOMException('Full', 'QuotaExceededError');
+        return write.call(this, k, v);
+      };
+    });
+    await p.click('#tSubmit');
+    await p.waitForSelector('#tMarkTitle');
+    await p.waitForTimeout(300);
+    assert.equal((await logs()).length, before);
+    await p.reload();
+    await p.waitForSelector('#tInput');
+    await p.click('#tSubmit');
+    await p.waitForSelector('#tMarkTitle');
+    await p.keyboard.press('1');
+    await p.waitForSelector('#tReview');
+    await settled(before + qs.length);
     assert.deepEqual(errors, []);
     console.log('PASS', ui, mode, width, 'marking: who is asked, keys, Previous, saving, resuming, replacing, accepting and time running out');
     await p.close();

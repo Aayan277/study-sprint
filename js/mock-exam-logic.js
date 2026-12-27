@@ -256,7 +256,8 @@ export function scoreRun(questions, answers, marks = []) {
     lookup ||= writtenMatches(questions);
     const other = lookup(given);
     const conflict = other !== undefined && other !== i;
-    if (!result.correct && !conflict && !result.mixup) return byHand();
+    // (A mark already given stands, also when Accept has since made the same words another card's answer.)
+    if (!result.correct && !result.mixup && (!conflict || marks[i] != null)) return byHand();
     const typo = result.correct && !conflict;
     return { ok: typo, answered, given, typo, target: result.target,
       ...(conflict && result.correct ? { mixup: true } : {}),
@@ -367,13 +368,14 @@ const okQuestion = q => q && typeof q === 'object' && typeof q.cardId === 'strin
   && typeof q.prompt === 'string' && typeof q.answer === 'string' && Array.isArray(q.tags)
   && (q.kind !== 'mc' || (Array.isArray(q.options) && q.options.length >= 2 && q.options.every(o => typeof o === 'string')))
   && (q.kind !== 'tf' || (typeof q.shown === 'string' && typeof q.truth === 'boolean'));
-// A saved run and state back, or null when they are missing, damaged, don't belong together or are too old.
+// A saved run and state back, or null when they are missing, damaged, don't belong together or are too old
+// (a submitted test waits for its marks however long it takes).
 export function parseRun(rawRun, rawState, now = Date.now()) {
   try {
     const run = typeof rawRun === 'string' ? JSON.parse(rawRun) : rawRun, st = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
     if (!run || !st || run.v !== RUN_VERSION || st.v !== RUN_VERSION || run.id !== st.id) return null;
     if (!Array.isArray(run.questions) || !run.questions.length || !run.questions.every(okQuestion)) return null;
-    if (!(now - run.created < RUN_MAX_AGE) || typeof run.deckId !== 'string') return null;
+    if (!(st.marking || now - run.created < RUN_MAX_AGE) || typeof run.deckId !== 'string') return null;
     const n = run.questions.length;
     if ((st.marking || st.marks !== undefined) && (!Array.isArray(st.marks) || st.marks.length !== n || !st.marks.every(m => [null, 0, 0.5, 1].includes(m)))) return null;
     const arr = (a, ok) => Array.isArray(a) && a.length === n && a.every(ok);
