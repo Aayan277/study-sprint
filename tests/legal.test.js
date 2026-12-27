@@ -34,3 +34,10 @@ test('legal links point to both pages', () => {
   assert.match(html, /href="terms\.html"/);
   assert.match(html, /href="privacy\.html"/);
 });
+
+test('the shipped contact email is real, and the two pages show the same one', async () => {
+  const { SITE } = await import('../js/sync-config.js');
+  const { readFileSync } = await import('node:fs');
+  assert.match(contactHTML(), /^<a href="mailto:/);
+  for (const f of ['privacy.html', 'terms.html']) assert.ok(readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes(`<a href="mailto:${SITE.contactEmail}">`), f);
+});

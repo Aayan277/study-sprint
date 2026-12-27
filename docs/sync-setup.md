@@ -249,8 +249,8 @@ then **API Keys → Create API Key** ("Sending access") and copy the `re_…` ke
 The confirmation link and the "Forgot password?" link in the emails must open Study Sprint:
 
 1. Open **Authentication → URL Configuration**.
-2. Set **Site URL** to `https://aayan277.github.io/study-sprint/` and click **Save**.
-3. Under **Redirect URLs**, click **Add URL**, add `https://aayan277.github.io/study-sprint/` and save.
+2. Set **Site URL** to `https://studysprint.ca/` and click **Save**.
+3. Under **Redirect URLs**, click **Add URL**, add `https://studysprint.ca/` and save.
 
 (If you ever try the app from your own computer too, add `http://localhost:8123/` as another Redirect URL.)
 
@@ -259,6 +259,8 @@ and password. A reset link opens a screen to set a new password.
 
 ## 6. Block robots: Cloudflare Turnstile (optional but recommended)
 
+**Not yet (2026-12-27): don't do steps 4 to 6. The box doesn't work in the app's locked-down frame, so sign-in would stop (`docs/backlog.md`, item 17).**
+
 Without it, a robot can make thousands of accounts, and each one is a way to fill your project. Turnstile is
 Cloudflare's free "are you a person?" box (it's usually invisible). **Do the steps in this order**, or sign-in
 will stop working until the app is updated.
@@ -266,7 +268,7 @@ will stop working until the app is updated.
 1. Go to [dash.cloudflare.com](https://dash.cloudflare.com) and sign up (free). In the left menu open **Turnstile**
    (under *Application security* on some accounts), then click **Add widget**.
 2. **Widget name:** `Study Sprint`. Under **Hostname Management** click **Add hostnames** and add
-   `aayan277.github.io` (just the host name, no `https://` and no path). **Widget Mode:** *Managed*.
+   `studysprint.ca` (just the host name, no `https://` and no path). **Widget Mode:** *Managed*.
    Click **Create**.
 3. Copy the **Site Key** and the **Secret Key**.
 4. In the app's code, open `js/sync-config.js` and fill in the site key:
@@ -411,8 +413,8 @@ back. In a new project people sign in again, which resets that bookmark, and eac
 6. Tell people to open the app and sign in again (**Settings → Sync**). Their pictures and sounds come back
    from their own devices.
 
-**Test it once, now.** A backup you have never restored is a guess. Make a second, throwaway free project, do the
-steps above in it, check the counts, then delete that project (**Project Settings → General → Delete project**).
+**Test it.** A backup you have never restored is a guess. **Actions → Check a backup restores → Run workflow** restores the newest
+backup into a throwaway database and compares every row. Run it once now, and again after any change to the SQL files.
 
 ## 8c. Get a warning when space runs low (GitHub)
 

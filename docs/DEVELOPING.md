@@ -8,7 +8,7 @@ Setting up the optional sync backend is covered in [sync-setup.md](sync-setup.md
 
 ## How it is built
 
-Plain HTML, CSS and JavaScript modules. There's no build step, so GitHub Pages serves the files exactly as they are. Libraries come from a CDN at pinned versions, and all but the first load only when needed: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 5.4.2 for scheduling; KaTeX for maths, the first time a card shows a formula; SheetJS when you import an Excel file; pdf.js when you import a PDF; fflate when you import slides or an Anki deck; and fzstd and sql.js for Anki decks.
+Plain HTML, CSS and JavaScript modules. There's no build step, so Vercel serves the files exactly as they are. Libraries come from a CDN at pinned versions, and all but the first load only when needed: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 5.4.2 for scheduling; KaTeX for maths, the first time a card shows a formula; SheetJS when you import an Excel file; pdf.js when you import a PDF; fflate when you import slides or an Anki deck; and fzstd and sql.js for Anki decks.
 
 Smaller modules, such as the practice test, Suggest cards and Suggest tags, say what they do in a comment at the top of each file.
 

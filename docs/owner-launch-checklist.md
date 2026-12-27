@@ -54,18 +54,18 @@ Supabase's built-in email only reaches your own team and is very limited, so you
 - [ ] **Authentication → Rate Limits**: set emails per hour to **30 to 60**. Save.
 - [ ] **Authentication → Emails → Templates**: open **Confirm signup**. Make the subject say "Study Sprint" (for example "Confirm your Study Sprint account") and add one friendly line, such as "Thanks for trying Study Sprint. One tap and you're in." Keep the confirmation link in the body. Save.
 - [ ] Do the same for **Reset password** (for example "Reset your Study Sprint password").
-- [ ] **REQUIRED before you invite anyone: tell the developer the new email address.** They put it in `js/sync-config.js` (`SITE.contactEmail`) and publish. Check it on the live site (Settings → About, and the Privacy page). Until they do, those pages only say "Contact: open an issue on the project page (please don't post personal details there)", which is not a good way for people to reach you about their data.
+- [x] The public contact email is set (`SITE.contactEmail` in `js/sync-config.js`, `privacy.html` and `terms.html`).
 
 ## 4. URL configuration
 
-- [ ] **Authentication → URL Configuration**: **Site URL** is `https://aayan277.github.io/study-sprint/`.
-- [ ] **Redirect URLs** contains exactly `https://aayan277.github.io/study-sprint/`. No `localhost`, no `*` wildcards. Remove anything else. Save.
+- [ ] **Authentication → URL Configuration**: **Site URL** is `https://studysprint.ca/`.
+- [ ] **Redirect URLs** contains exactly `https://studysprint.ca/`. No `localhost`, no `*` wildcards. Remove anything else. Save.
 
 ## 5. Turnstile (the bot check): do these in this order
 
 > **The order matters.** If Captcha is switched on in Supabase **before** the site key is published in the app, nobody can sign in or sign up. If that happens, switch Captcha off again in Supabase (step 5.5) and carry on from 5.2.
 
-1. - [ ] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `aayan277.github.io`. Mode: **Managed**. Create.
+1. - [ ] Cloudflare (free account) → **Turnstile → Add widget**. Hostname: `studysprint.ca`. Mode: **Managed**. Create.
 2. - [ ] Cloudflare shows two keys. Give the developer the **SITE key** (it is public by design; it goes in `js/sync-config.js` as `CAPTCHA.siteKey`). Keep the **SECRET key** private: it goes only into Supabase in 5.5.
 3. - [ ] Wait until the developer says the new version is **published** (the live site shows the version in **Settings → About**).
 4. - [ ] On the live site, do a **hard refresh** (on a computer: Ctrl+Shift+R, or Cmd+Shift+R on a Mac; on a phone, close the app completely and open it again). Then go to **Settings → Sync** and check the "are you a person?" box **appears**, and that signing in with an existing account **completes**. If the box never appears, or says "The bot check didn't load": **do not turn on Captcha in Supabase**, and tell the developer to set `siteKey` back to `''`.
@@ -154,7 +154,7 @@ Count how many people finished unaided and how many returned. Fix any data loss 
 
 Not needed now. When you buy a domain:
 
-- [ ] Buy the domain, then point GitHub Pages at it (**Settings → Pages → Custom domain**, plus the DNS records GitHub shows; tick **Enforce HTTPS**).
+- [x] The domain is `studysprint.ca`, bought at Vercel and connected to the project there.
 - [ ] Supabase: change the **Site URL** and **Redirect URLs** to the new address.
 - [ ] Cloudflare Turnstile: add the new hostname to the widget.
 - [ ] Ask the developer to check `start_url` and `scope` in `manifest.webmanifest` (they are relative today, so they probably need no change) and the address in `index.html`.
