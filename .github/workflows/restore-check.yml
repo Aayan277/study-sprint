@@ -28,14 +28,19 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          run=$(gh run list --workflow backup.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Only runs that outsiders can't start: a pull request from a fork could otherwise offer its own file as "the newest backup".
+          run=$(gh run list --workflow backup.yml --branch main --status success --limit 50 --json databaseId,event \
+            --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].databaseId // empty')
+          [ -n "$run" ] || { echo "::error::No successful backup run found."; exit 1; }
           mkdir -m 700 "$RUNNER_TEMP/work"
           gh run download "$run" --pattern 'study-sprint-db-*' --dir "$RUNNER_TEMP/get"
           file=$(find "$RUNNER_TEMP/get" -name '*.sql.gz.gpg' | head -1)
           [ -n "$file" ] || { echo "::error::The newest backup run has no backup file."; exit 1; }
           echo "Checking $(basename "$file")"
-          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt "$file" 2> /dev/null \
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --status-file "$RUNNER_TEMP/work/status" --decrypt "$file" 2> /dev/null \
             | gunzip > "$RUNNER_TEMP/work/backup.sql" || { echo "::error::The backup did not open. Is BACKUP_PASSPHRASE still the one it was made with?"; exit 1; }
+          # gpg also "opens" a file that was never encrypted, so check that this one really was, with our password.
+          grep -q '^\[GNUPG:\] DECRYPTION_OKAY' "$RUNNER_TEMP/work/status" || { echo "::error::This file was not encrypted with the backup password."; exit 1; }
 
       # The same pinned postgres 17 image as backup.yml. The throwaway database has no network port: only this job can reach it.
       - name: Restore it into a throwaway database and compare

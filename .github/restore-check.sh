@@ -8,7 +8,7 @@ set -euo pipefail
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail() { echo "::error::$1"; exit 1; }
 # Database errors can quote a row, so only their code is shown.
-test_db() { psql "$TEST_URL" -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -v SHOW_CONTEXT=never "$@" 2> "$tmp/err" || { echo "database error code: $(grep -oE 'ERROR: +[0-9A-Z]{5}' "$tmp/err" | head -1)"; return 1; }; }
+test_db() { psql "$TEST_URL" -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -v SHOW_CONTEXT=never "$@" 2> "$tmp/err" || { echo "database error code: $(grep -oE 'ERROR: +[0-9A-Z]{5}' "$tmp/err" | head -1)" >&2; return 1; }; }
 live_db() { PGOPTIONS='-c default_transaction_read_only=on' psql "$LIVE_URL" -X -q -At -v ON_ERROR_STOP=1 -c "$1" 2> /dev/null; }
 
 # Never write anywhere but an empty database.
@@ -31,16 +31,18 @@ test_db -f "$REPO/supabase/limits.sql" > /dev/null || fail "limits.sql failed af
 test_db -c 'select public.recount_sync_usage()' > /dev/null || fail "The recount failed after the restore."
 
 # Compare every row: the same rows must come out of the test database as are in the backup file.
-pg_dump "$TEST_URL" --data-only --no-owner --table=auth.users --table=auth.identities --table=public.sync_items > "$tmp/after.sql" 2> /dev/null || fail "Could not read the test database."
+pg_dump "$TEST_URL" --data-only --no-owner --table=auth.users --table=auth.identities --table=public.sync_items --table=public.quotas --table=public.global_limits > "$tmp/after.sql" 2> /dev/null || fail "Could not read the test database."
 rows() { awk -v t="COPY $2 " '/^\\\.$/ {on = 0} on {print} index($0, t) == 1 {on = 1}' "$1" | LC_ALL=C sort; }
-columns() { grep -m1 "^COPY $2 " "$1"; }
+columns() { grep -m1 "^COPY $2 " "$1" || true; }
 bad=0
-for t in auth.users auth.identities public.sync_items; do
+for t in auth.users auth.identities public.sync_items public.quotas public.global_limits; do
+  # The two limits tables are missing from a backup made before limits.sql was run, and "quotas" may be empty.
+  case $t in public.quotas|public.global_limits) need=0; [ -n "$(columns "$BACKUP" "$t")" ] || { echo "$t: not in this backup"; continue; } ;; *) need=1 ;; esac
   rows "$BACKUP" "$t" > "$tmp/a"; rows "$tmp/after.sql" "$t" > "$tmp/b"
   a=$(wc -l < "$tmp/a"); b=$(wc -l < "$tmp/b"); live=$(live_db "select count(*) from $t") || fail "Could not count the live rows."
   same=no; [ "$(columns "$BACKUP" "$t")" = "$(columns "$tmp/after.sql" "$t")" ] && cmp -s "$tmp/a" "$tmp/b" && same=yes
   echo "$t: backup $a rows, restored $b rows, every row identical: $same, live now: $live"
-  [ "$same" = yes ] && [ "$a" -gt 0 ] || bad=1
+  [ "$same" = yes ] && [ "$a" -ge "$need" ] || bad=1
 done
 [ "$(test_db -c 'select count(*) from public.global_limits')" -gt 0 ] || { echo "The storage limits are empty after the restore."; bad=1; }
 [ "$bad" = 0 ] || fail "The restored data does not match the backup."
