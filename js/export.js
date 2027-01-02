@@ -11,7 +11,7 @@ import { isPair } from './reverse.js';
 import { toDetails } from './note-fields.js';
 import { ancestors, effectiveDeck } from './deck-tree.js';
 import { isTypingCard } from './type-in.js';
-import { cardProgress, progressCol, progressConf, uniqueTimes } from './export-progress.js';
+import { ankiCardId, cardProgress, progressCol, progressConf, uniqueTimes } from './export-progress.js';
 
 // ---------- CSV ----------
 // One row per card: front, back, tags. Cells with commas, quotes or line breaks are quoted.
@@ -266,12 +266,13 @@ export async function ankiContents(deck, cards, now = Date.now(), progress = nul
   // The note's other fields (item A) go last, as folded sections Anki shows closed.
   const fieldsHTML = c => toDetails(c.noteFields, toAnkiHTML);
   const tagsOf = c => ((c.tags || []).length ? ` ${c.tags.map(t => t.replace(/\s+/g, '_')).join(' ')} ` : '');
-  const notes = [], ankiCards = [], history = [];
+  const notes = [], ankiCards = [], history = [], usedIds = new Set();
   // c: the Study Sprint card that the row of Anki's cards table is for.
   const addCard = (c, row) => {
-    const p = progress && cardProgress(c, progress);
-    ankiCards.push(p ? { ...row, ...p.row } : row);
-    if (p) for (const r of p.rows) history.push({ ...r, cid: row.id });
+    if (!progress) { ankiCards.push(row); return; }
+    const p = cardProgress(c, progress), id = ankiCardId(c.id, usedIds);
+    ankiCards.push({ ...row, ...p.row, id });
+    for (const r of p.rows) history.push({ ...r, cid: id });
   };
   let cardCount = 0;
   // Every note needs a guid of its own, or Anki drops the cards of the notes that repeat one. The several cards an Anki note type with several

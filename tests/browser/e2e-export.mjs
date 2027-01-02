@@ -50,7 +50,7 @@ const inside = file => page.evaluate(async b64 => {
   const db = new SQL.Database(unzipSync(Uint8Array.from(atob(b64), c => c.charCodeAt(0)))['collection.anki2']);
   const q = sql => db.exec(sql)[0]?.values || [];
   const [[crt]] = q('SELECT crt FROM col');
-  return { cards: q('SELECT type, queue, ivl, reps FROM cards ORDER BY id'), due: q('SELECT due FROM cards WHERE type = 2').map(([n]) => { const d = new Date(crt * 1000); d.setDate(d.getDate() + n); return d.toDateString(); }),
+  return { cards: q('SELECT type, queue, ivl, reps FROM cards ORDER BY nid, ord'), due: q('SELECT due FROM cards WHERE type = 2').map(([n]) => { const d = new Date(crt * 1000); d.setDate(d.getDate() + n); return d.toDateString(); }),
     want: new Date((await (await import('./js/db.js')).getAll('cardStates')).find(s => s.cardId === 'x0').due - 4 * 3600000).toDateString(), log: q('SELECT ease, type FROM revlog ORDER BY id') };
 }, readFileSync(file).toString('base64'));
 const exportAnki = async (name, on) => {
@@ -70,11 +70,12 @@ ok(f.due[0] === f.want, 'due on the same study day: ' + f.due[0]);
 ok(said.includes('with your progress'), 'the message says so');
 [f, said] = await exportAnki('plain.apkg', false);
 ok(f.cards.every(c => c[0] === 0) && !f.log.length && !said.includes('progress'), 'switched off: new cards only');
-// Share never includes progress.
-ok(await page.evaluate(async () => {
-  const ex = await import('./js/export.js'), db = await import('./js/db.js');
-  const d = (await db.getDecks()).find(x => x.id === 'x');
-  return (await ex.ankiContents(d, ex.cardsForExport(d, [d], await db.getCardsInDeck('x')))).revlog.length === 0;
-}), 'Share (no progress given): no history in the file');
+// Share never includes progress: the file it really makes, saved here because the share sheet is taken away.
+await page.evaluate(() => { navigator.canShare = undefined; navigator.share = undefined; });
+await deckMenu(page); await page.click('#shareDeck'); await page.waitForSelector('#shGo');
+[dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#shGo')]);
+await dl.saveAs(SP + '/exports/shared.apkg');
+f = await inside(SP + '/exports/shared.apkg');
+ok(f.cards.length === 3 && f.cards.every(c => c[0] === 0) && !f.log.length, 'Share: new cards only, no history');
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();

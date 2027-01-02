@@ -696,12 +696,16 @@ async function openExport(deck, decks, deckCards) {
   // Loaded before the sheet opens: a button that is on screen must already work (a tap before the import finished did nothing).
   const ex = await import('./export.js');
   const cards = ex.cardsForExport(deck, decks, deckCards);
-  // The cards' schedules and answers as they are saved now.
   const { hasProgress, ankiProgress } = await import('./export-progress.js');
-  const ids = new Set(cards.map(c => c.id));
-  const [allStates, logs] = await Promise.all([db.getAll('cardStates'), db.getLogsForCards(ids)]);
-  const states = new Map(allStates.filter(s => ids.has(s.cardId)).map(s => [s.cardId, s]));
-  const progress = hasProgress(cards, states, logs);
+  // The cards' schedules and answers as they are saved now. If they can't be read, the cards can still be exported, and the sheet says so.
+  let states = new Map(), logs = [], unread = false;
+  try {
+    const ids = new Set(cards.map(c => c.id));
+    const [allStates, rows] = await Promise.all([db.getAll('cardStates'), db.getLogsForCards(ids)]);
+    states = new Map(allStates.filter(s => ids.has(s.cardId)).map(s => [s.cardId, s]));
+    logs = rows;
+  } catch (err) { console.error(err); unread = true; }
+  const progress = !unread && hasProgress(cards, states, logs);
   openSheet(`
     <h2 id="sheetTitle">Export “${esc(deck.name)}”</h2>
     <p style="margin:0">${plural(cards.length, 'card')}, with their tags.${(() => {
@@ -716,6 +720,7 @@ async function openExport(deck, decks, deckCards) {
       <button class="btn ghost export-opt" type="button" id="exApkg"><b>Anki deck (.apkg)</b></button>
     </div>
     <p class="err" id="exErr" role="alert" hidden></p>`);
+  if (unread) showFieldError(null, $('exErr'), "Couldn't read your progress, so only the cards will be exported. Close this and try again to include it.");
   $('exCsv').addEventListener('click', () => {
     ex.download(new Blob([ex.toCSV(cards)], { type: 'text/csv;charset=utf-8' }), ex.fileName(deck.name, 'csv'));
     closeSheet();

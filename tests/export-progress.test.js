@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ankiContents } from '../js/export.js';
-import { ankiProgress, hasProgress, uniqueTimes } from '../js/export-progress.js';
+import { ankiCardId, ankiProgress, hasProgress, uniqueTimes } from '../js/export-progress.js';
 import { replayHistory } from '../js/anki.js';
 import { dayStart } from '../js/days.js';
 import { reverseOf } from '../js/reverse.js';
@@ -71,8 +71,12 @@ test('suspended and buried cards stay so; a bury that is over does not', async (
 });
 
 test('a new or damaged schedule goes out as a new card', async () => {
-  const out = await make([card('n'), card('x')], [state('x', { due: NaN })]);
-  assert.deepEqual(['n', 'x'].map(f => [out.one(f).type, out.one(f).queue, out.one(f).data]), [[0, 0, ''], [0, 0, '']]);
+  const out = await make([card('n'), card('x'), card('y')], [state('x', { due: NaN }), state('y', { due: 1e16 })], [log('n', 0, 3, 0, { timestamp: 1e16 })]);
+  assert.deepEqual(['n', 'x', 'y'].map(f => [out.one(f).type, out.one(f).queue, out.one(f).data]), [[0, 0, ''], [0, 0, ''], [0, 0, '']]);
+  assert.deepEqual(out.revlog, []);
+  // Odd numbers in a schedule that can be used never leave an empty column (Anki's tables refuse one).
+  const odd = await make([card('o')], [state('o', { state: 1, learningSteps: 'x', reps: undefined, lapses: null, scheduledDays: NaN, stability: NaN, lastReview: null })], [log('o', 2, 3, 0, { ms: undefined })]);
+  for (const row of [...odd.cards, ...odd.revlog]) for (const [k, v] of Object.entries(row)) assert.ok(k === 'data' || Number.isFinite(v), `${k}: ${v}`);
 });
 
 test('the history: buttons, kinds, gaps and ease', async () => {
@@ -96,6 +100,7 @@ test('only answers that changed a schedule are written, and the ease never goes 
   assert.equal(out.one('a').factor, 1300);
   assert.equal(hasProgress([card('a')], new Map(), [logs[1]]), false);
   assert.equal(hasProgress([card('a')], new Map(), [logs[2]]), true);
+  assert.equal(hasProgress([card('a', { suspended: true })], new Map(), []), true);
 });
 
 test('a card reset to new gets a Forget row, so old answers do not count', async () => {
@@ -106,6 +111,34 @@ test('a card reset to new gets a Forget row, so old answers do not count', async
   const again = await make([card('a')], [state('a')], [log('a', 9, 4, 0), log('a', 5, 1, 2), log('a', 2, 3, 0)]);
   assert.deepEqual(again.history('a').map(r => r.type), [0, 1, 4, 0]);
   assert.equal(again.one('a').factor, 2500);
+});
+
+test('exporting again later gives the same cards and history ids, so Anki ties old history rows to the card again', async () => {
+  const cards = [card('a'), card('b')], logs = [log('a', 30, 3, 0), log('a', 20, 3, 2)];
+  const one = await make(cards, [state('a')], logs);
+  const two = await ankiContents({ id: 'd', name: 'D' }, cards, NOW + 5 * DAY, ankiProgress(cards, new Map([['a', state('a')]]), [...logs, log('a', -1, 3, 2)], { now: NOW + 5 * DAY }));
+  assert.deepEqual(two.cards.map(c => c.id), one.cards.map(c => c.id));
+  assert.deepEqual(two.revlog.slice(0, 2).map(r => [r.id, r.cid]), one.revlog.map(r => [r.id, r.cid]));
+  const taken = new Set(), ids = Array.from({ length: 50000 }, (_, i) => ankiCardId('card-' + i, taken));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.every(id => Number.isSafeInteger(id) && id >= 1.2e12 && id < 1.76e12));
+  const same = new Set(); assert.equal(ankiCardId('x', same) + 1, ankiCardId('x', same));
+});
+
+test("history that came from Anki is 1 ms later than Anki's own rows, which a deleted deck leaves behind", async () => {
+  const out = await make([card('a')], [state('a')], [log('a', 30, 3, 0, { source: 'anki' }), log('a', 2, 3, 2)]);
+  assert.deepEqual(out.revlog.map(r => r.id), [NOW - 30 * DAY + 1, NOW - 2 * DAY]);
+});
+
+test('cloze blanks and occlusion boxes each keep their own progress', async () => {
+  const text = 'The {{c1::heart}} pumps {{c2::blood}}';
+  const masks = [1, 2].map(n => ({ id: 'm' + n, n, shape: 'rect', x: n / 10, y: 0.1, w: 0.1, h: 0.1 }));
+  const k = [1, 2].map(n => card('k' + n, { noteId: 'Z', cloze: n, noteText: text }));
+  const o = [1, 2].map(n => card('o' + n, { noteId: 'O', backImageFile: 'p.png', occlusion: { n, w: 10, h: 10, masks } }));
+  const out = await make([...k, ...o], [state('k2', { scheduledDays: 7 }), state('o1', { scheduledDays: 9 })], [log('k2', 3, 3, 0), log('o1', 2, 3, 0)]);
+  assert.equal(out.notes.length, 2);
+  assert.deepEqual(out.cards.map(c => [c.ord, c.type, c.ivl]), [[0, 0, 0], [1, 2, 7], [0, 2, 9], [1, 0, 0]]);
+  assert.deepEqual(out.revlog.map(r => r.cid), [out.cards[1].id, out.cards[2].id]);
 });
 
 test('no two history rows share a time', () => {
