@@ -89,7 +89,7 @@ test('no text is left with half an emoji or a NUL: the server would refuse it, a
   const r = readShared({ v: 1, decks: [{ name: edge(120) }], cards: [{ d: 0, front: 'ok 😀 \ud83d', back: 'b\0', tags: ['t\ude00'], noteExtra: '\ud83d',
     acceptAnswers: [edge(60), edge(200)], noteFields: [{ name: edge(60), text: edge(60000) }, { name: edge(100), text: 'x' }] }] }, mkId());
   assert.doesNotMatch(JSON.stringify(r).replace(/\\ud[89a-f]/gi, '\0'), bad);
-  assert.equal(r.cards[0].front, 'ok 😀 '); assert.equal(r.decks[0].name, 'a'.repeat(119));
+  assert.equal(r.cards[0].front, 'ok 😀 '); assert.equal(r.cards[0].back, 'b'); assert.equal(r.decks[0].name, 'a'.repeat(119));
   const p = packDeck({ ...decks[0], name: 'Bio \ud83d' }, decks, [card('a', { front: 'x\0 😀', back: 'y\ude00', tags: ['t\ud83d'] })]);
   assert.deepEqual([p.data.name, p.data.cards[0]], ['Bio ', { d: 0, front: 'x 😀', back: 'y', tags: ['t'] }]);
 });
