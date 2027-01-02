@@ -1546,6 +1546,25 @@ main[data-route="stats"] .card.section > .note:last-child{margin-top:auto;paddin
 
 /* Export (deck page) */
 .export-opts{display:grid;gap:10px}
+/* Links to decks: the top of the Share sheet, Settings → Sync → Shared links, and the screen a link opens (js/shared-links.js, js/shared-deck.js). */
+.share-link{display:grid;gap:10px;padding-bottom:var(--s-4);border-bottom:1px solid var(--line)}
+.share-link p{margin:0}
+.lk-btns{display:flex;flex-wrap:wrap;gap:10px}
+.lk-btns .btn{min-height:44px}
+.lk-list,.shared-cards{list-style:none;margin:0;padding:0}
+.lk-list li{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line)}
+.lk-list li:first-child{border-top:0}
+.lk-list b{display:block;overflow-wrap:anywhere}
+.lk-list span{font-size:var(--fs-sm);color:var(--text-2)}
+.shared-go{margin:var(--s-4) 0}
+.shared-go .btn{min-height:44px}
+.card.shared-cards{padding:0 var(--s-4)}
+.shared-cards li{display:grid;gap:6px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.shared-cards li:first-child{border-top:0}
+.sc-front{font-weight:600}
+.sc-back,.sc-more{color:var(--text-2)}
+.shared-report{display:inline-flex;align-items:center;min-height:44px;color:var(--text-2);font-size:var(--fs-sm)}
+@media (min-width:700px){.shared-cards li:not(.sc-more){grid-template-columns:1fr 1fr;gap:var(--s-5)}}
 .export-opt{flex-direction:column;align-items:flex-start;text-align:left;gap:3px;padding:14px var(--s-4)}
 #shNow{width:100%;margin-top:var(--s-3)}
 .export-opt span{font-weight:400;font-size:var(--fs-base);color:var(--text-2)}

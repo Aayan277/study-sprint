@@ -36,6 +36,8 @@ export function fakeSupabase({ key = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWH
   let mediaStuck = false, listBlind = false;     // storage delete that quietly removes nothing; a file list that shows nothing
   let bucket = true;            // false = media.sql not run yet
   let audio = true;             // false = the bucket's file types are the old list (media.sql from before sounds): audio uploads are turned away
+  const shares = new Map();     // share.sql: link id → { uid, deck, data }
+  let shareSql = true, shareRefusal = '';      // shareSql false = share.sql not run yet; shareRefusal = the message share_deck answers with
   const uploads = [];           // every upload that was accepted, in order: { path, type }
   const session = uid => {
     const a = `acc-${uid}-${++n}`, r = `ref-${uid}-${n}`;
@@ -152,6 +154,22 @@ export function fakeSupabase({ key = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWH
       if (appConfig === undefined) return json(route, 404, { code: 'PGRST202', message: 'Could not find the function public.app_config in the schema cache' });
       return json(route, 200, appConfig);
     }
+    const shareFn = /^\/rest\/v1\/rpc\/(share_deck|my_shared_decks|unshare_deck|unshare_all_decks|get_shared_deck)$/.exec(url.pathname)?.[1];
+    if (shareFn) {
+      if (!shareSql) return json(route, 404, { code: 'PGRST202', message: `Could not find the function public.${shareFn} in the schema cache` });
+      if (shareFn === 'get_shared_deck') return json(route, 200, shares.get(body.link)?.data ?? null);
+      const uid = tokens.get((h.authorization || '').replace('Bearer ', ''));
+      if (!uid) return json(route, 401, { code: 'PGRST301', message: 'JWT expired' });
+      if (shareFn === 'my_shared_decks') return json(route, 200, [...shares].filter(([, s]) => s.uid === uid).map(([id, s]) => ({ id, deck: s.deck, name: s.data.name, cards: s.data.cards.length })));
+      if (shareFn === 'share_deck') {
+        if (shareRefusal) return json(route, 400, { code: '54000', message: shareRefusal });
+        const id = [...shares].find(([, s]) => s.uid === uid && s.deck === body.deck)?.[0] || (++n).toString(16).padStart(32, '0');
+        shares.set(id, { uid, deck: body.deck, data: body.data });
+        return json(route, 200, id);
+      }
+      for (const [id, s] of shares) if (s.uid === uid && (shareFn === 'unshare_all_decks' || id === body.link)) shares.delete(id);
+      return json(route, 204);
+    }
     if (url.pathname === '/rest/v1/rpc/my_usage' || url.pathname === '/rest/v1/rpc/delete_my_account') {
       const uid = tokens.get((h.authorization || '').replace('Bearer ', ''));
       if (!uid) return json(route, 401, { code: 'PGRST301', message: 'JWT expired' });
@@ -162,6 +180,7 @@ export function fakeSupabase({ key = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWH
       // limits.sql: delete_my_account() refuses while files remain in the account's folder (the app removes them first)
       if ([...files.keys()].some(k => k.startsWith(uid + '/'))) return json(route, 400, { code: 'P0001', message: 'media_left' });
       for (const [k, r] of rows) if (r.user_id === uid) rows.delete(k);
+      for (const [k, s] of shares) if (s.uid === uid) shares.delete(k);
       for (const [t, id] of tokens) if (id === uid) tokens.delete(t);
       for (const [t, id] of refreshTokens) if (id === uid) refreshTokens.delete(t);
       for (const [e, u] of users) if (u.id === uid) { users.delete(e); deleted.push(e); }
@@ -212,7 +231,9 @@ export function fakeSupabase({ key = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWH
     return json(route, 404, { message: 'not found ' + url.pathname });
   }
   return {
-    handle, rows, users, log, recoveries, files, uploads, confirmations, captchaTokens, deleted, mediaUsed,
+    handle, rows, users, log, recoveries, files, uploads, confirmations, captchaTokens, deleted, mediaUsed, shares,
+    setShareSql(v) { shareSql = v; },
+    setShareRefusal(v) { shareRefusal = v; },
     setLimit(email, bytes) { limits.set(users.get(email).id, bytes); },
     setLimitsSql(v) { limitsSql = v; },
     setAppConfig(v) { appConfig = v; },

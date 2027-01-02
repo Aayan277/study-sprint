@@ -178,6 +178,7 @@ const ROUTES = {
   decks: async el => (await lazy('./decks.js')).renderLibrary(el),
   deck: async (el, id) => (await lazy('./decks.js')).renderDeck(el, id),
   browse: async (el, arg) => (await lazy('./browse.js')).renderBrowseAll(el, arg),
+  shared: async (el, id) => (await lazy('./shared-deck.js')).renderShared(el, id),
   import: async (el, deckId) => (await lazy('./import-screen.js')).renderImport(el, deckId),
   stats: async el => (await lazy('./stats.js')).renderStats(el),
   settings: async el => (await loadSettings()).renderSettings(el),
@@ -209,7 +210,7 @@ async function route() {
   // Highlight the right tab. A deck's page and the import screen count as the Decks tab.
   // (A running Review session counts as Today.)
   const onPc = matchMedia('(min-width: 1024px)').matches;      // (on a PC the Add cards button is the current item on the import screen, not Decks)
-  const tab = name === 'import' && onPc ? '' : name === 'deck' || name === 'import' || name === 'browse' || name === 'test' ? 'decks' : name === 'review' ? 'today' : name === 'help' ? 'settings' : name;
+  const tab = name === 'import' && onPc ? '' : name === 'deck' || name === 'import' || name === 'browse' || name === 'test' || name === 'shared' ? 'decks' : name === 'review' ? 'today' : name === 'help' ? 'settings' : name;
   document.querySelectorAll('[data-tab]').forEach(t => {
     if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
@@ -262,7 +263,7 @@ async function route() {
 
 // Tell screen readers the screen changed: the page title follows the screen (a deck shows its own name) and
 // focus moves to the screen's main heading.
-const SCREEN_NAMES = { today: 'Today', decks: 'Decks', deck: 'Deck', browse: 'All cards', import: 'Add cards', review: 'Review', play: 'Play', test: 'Practice test', stats: 'Stats', settings: 'Settings', help: 'Help', welcome: 'Welcome' };
+const SCREEN_NAMES = { today: 'Today', decks: 'Decks', deck: 'Deck', browse: 'All cards', import: 'Add cards', shared: 'Shared deck', review: 'Review', play: 'Play', test: 'Practice test', stats: 'Stats', settings: 'Settings', help: 'Help', welcome: 'Welcome' };
 let firstScreen = true;
 function announceScreen(el, name) {
   const h1 = el.querySelector('h1');

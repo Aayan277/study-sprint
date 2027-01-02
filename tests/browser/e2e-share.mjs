@@ -27,7 +27,7 @@ await page.goto('http://localhost:8123/#/deck/x'); await deckMenu(page);
 const box = await page.locator('#shareDeck').boundingBox();
 ok(box && box.height >= 44, 'Share is in the deck menu with a 44px target');
 await page.click('#shareDeck'); await page.waitForSelector('#shGo');
-ok((await page.textContent('body')).includes('Nothing is uploaded and nothing syncs'), 'says nothing is uploaded or synced');
+ok((await page.textContent('body')).includes('With a file, nothing is uploaded and nothing syncs'), 'says nothing is uploaded or synced');
 ok((await page.locator('#shGo').boundingBox()).height >= 44 && (await page.locator('#shCsv').boundingBox()).height >= 44, 'both buttons are 44px tall');
 await page.click('#shGo');
 await page.waitForFunction(() => window.__shares.length === 1, null, { timeout: 30000 });

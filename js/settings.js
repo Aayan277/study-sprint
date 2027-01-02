@@ -951,6 +951,10 @@ export async function drawSync() {
       <button class="btn ghost small" type="button" id="pwBtn">Change…</button>
     </div>
     <div class="set-row">
+      <div><b>Shared links</b></div>
+      <button class="btn ghost small" type="button" id="linksBtn">Manage…</button>
+    </div>
+    <div class="set-row">
       <div><b>Sign out</b><p>Stops syncing on this device. You choose whether to keep this device's copy.</p></div>
       <button class="btn ghost small" type="button" id="signOutBtn">Sign out…</button>
     </div>
@@ -967,7 +971,7 @@ export async function drawSync() {
       <button class="btn danger small" type="button" id="delAcctBtn">Delete my account</button>
     </div>
     <div class="set-row">
-      <div><b>Delete my synced data</b><p>Removes your cards, progress, settings, pictures and sounds from the server. Your account (your email address) stays until you use Delete my account. Your devices keep their own copy.</p></div>
+      <div><b>Delete my synced data</b><p>Removes your cards, progress, settings, pictures, sounds and shared links from the server. Your account (your email address) stays until you use Delete my account. Your devices keep their own copy.</p></div>
       <button class="btn danger small" type="button" id="delServerBtn">Delete…</button>
     </div>`)}`;
   rememberFold($('moreSync'), 'settings-moreSync');
@@ -975,6 +979,7 @@ export async function drawSync() {
   drawDamaged();
   $('syncNowBtn').addEventListener('click', () => sync.syncNow({ retry: true }));
   $('pwBtn').addEventListener('click', () => openPasswordSheet({ title: 'Change password', save: pw => sync.changePassword(pw), done: 'Password changed' }));
+  $('linksBtn').addEventListener('click', async () => { (await import('./shared-links.js')).openSharedLinks(); });
   $('keepAllMedia').addEventListener('change', async e => {
     app.settings.keepAllMedia = e.target.checked;
     await db.setSetting('keepAllMedia', e.target.checked);          // this device only (db.js LOCAL_ONLY)
@@ -1260,7 +1265,7 @@ function confirmDeleteServer() {
   openSheet(`
     <h2 id="sheetTitle">Delete your synced data?</h2>
     <div class="confirm">
-      <p>This removes your <b>decks, cards, progress, settings, pictures and sounds from the server</b>. It can't be undone. Your account (your email address) stays until you use Delete my account.</p>
+      <p>This removes your <b>decks, cards, progress, settings, pictures, sounds and shared links from the server</b>. It can't be undone. Your account (your email address) stays until you use Delete my account.</p>
       <p class="note">This device and your other devices keep their own copy of the cards. Of the pictures and sounds, each device keeps only those it has already downloaded: on a device that doesn't hold them all, turn on <b>Keep all pictures and sounds on this device</b> (Settings > Sync) and let it sync first. This device is signed out; sign out on your other devices too, or they'll start sending their changes again. (To remove the account itself, use Delete my account.)</p>
       <p class="note" id="dsNote" hidden></p>
       <div class="sheet-actions">
