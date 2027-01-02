@@ -22,6 +22,22 @@ test('every file the app loads is published', () => {
 });
 
 test('nothing internal is published', () => {
-  const app = /^(js|css|fonts|icons|docs\/screenshots)\/|^(index|privacy|terms)\.html$|^(manifest\.webmanifest|sw\.js|LICENSE|THIRD-PARTY-NOTICES\.md|vercel\.json)$/;
+  const app = /^(js|css|fonts|icons|docs\/screenshots)\/|^(index|privacy|terms|anki-on-iphone|exam-flashcards)\.html$|^(robots\.txt|sitemap\.xml|manifest\.webmanifest|sw\.js|LICENSE|THIRD-PARTY-NOTICES\.md|vercel\.json)$/;
   assert.deepEqual([...served].filter(f => !app.test(f)), []);
+});
+
+test('every page in sitemap.xml is published, at the address it says, and links only to pages that exist', () => {
+  const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const rewrites = new Map(JSON.parse(read('vercel.json')).rewrites.map(r => [r.source, r.destination.slice(1)]));
+  const pages = [...read('sitemap.xml').matchAll(/<loc>https:\/\/studysprint\.ca(\/[^<]*)<\/loc>/g)].map(m => m[1]);
+  assert.ok(pages.includes('/') && pages.length >= 5);
+  assert.ok(read('robots.txt').includes('Sitemap: https://studysprint.ca/sitemap.xml'));
+  for (const p of pages.filter(p => p !== '/')) {
+    const file = rewrites.get(p);
+    assert.ok(file && served.has(file), p);
+    for (const [, href] of read(file).matchAll(/<a [^>]*href="([^":#]+)"/g)) {
+      assert.ok(href === './' || rewrites.has('/' + href) || served.has(href), `${file} links to ${href}`);
+    }
+  }
+  for (const p of ['/anki-on-iphone', '/exam-flashcards']) assert.ok(read(rewrites.get(p)).includes(`<link rel="canonical" href="https://studysprint.ca${p}">`), p);
 });

@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- A plain page for people who find the app through a search. It is listed in sitemap.xml and its address is set in vercel.json.
+     If you edit this page, also bump CACHE in sw.js, or phones that already saved it keep showing the old text. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Use your Anki decks on iPhone for free · Study Sprint</title>
+<meta name="description" content="Open an Anki deck (.apkg) on your iPhone or iPad, keep your review history, and study offline. Free, no account needed.">
+<link rel="canonical" href="https://studysprint.ca/anki-on-iphone">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Study Sprint">
+<meta property="og:url" content="https://studysprint.ca/anki-on-iphone">
+<meta property="og:title" content="Use your Anki decks on iPhone for free · Study Sprint">
+<meta property="og:description" content="Open an Anki deck (.apkg) on your iPhone or iPad, keep your review history, and study offline. Free, no account needed.">
+<meta property="og:image" content="https://studysprint.ca/icons/og-1200x630.png">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'self'">
+<link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+<style>
+  :root{--bg:#08090C;--surface:#11131A;--text:#ECEDF2;--text-2:#B4B8C6;--line:rgb(255 255 255 / .12);--link:#A99BFF;--note:#1A1D28}
+  :root[data-theme="light"]{--bg:#F1F2F6;--surface:#FFFFFF;--text:#14161D;--text-2:#4A4F60;--line:rgb(0 0 0 / .12);--link:#4B34C9;--note:#EAEBF1}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  main{max-width:42rem;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 20px 28px}
+  h1{font-size:1.7rem;line-height:1.2;margin:.4rem 0 .2rem}
+  h2{font-size:1.2rem;margin:2rem 0 .4rem;line-height:1.3}
+  p,li{color:var(--text-2)} p{margin:.5rem 0} ul{padding-left:1.3rem;margin:.5rem 0} li{margin:.3rem 0}
+  b,strong{color:var(--text)}
+  a{color:var(--link);text-underline-offset:2px}
+  a:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:3px}
+  .go{display:inline-block;margin:1rem 0 .4rem;padding:12px 22px;min-height:44px;border-radius:12px;background:#4b34c9;color:#fff;font-weight:600;text-decoration:none}
+  .back{display:inline-block;padding:11px 0;font-size:.9rem}
+  .meta{font-size:.875rem}
+  .meta a{display:inline-block;padding:11px 4px}
+  .tldr{background:var(--note);border-radius:12px;padding:4px 16px 8px;margin:1rem 0}
+  .tldr p,.tldr li{color:var(--text)}
+  /* The Modern style (Settings → Appearance → Style): js/legal-theme.js sets data-ui when it is the saved choice. Not used otherwise. */
+  @font-face{font-family:"DM Sans";font-style:normal;font-weight:100 1000;font-display:swap;src:url(fonts/dm-sans.woff2) format("woff2")}
+  :root[data-ui="modern"]{--bg:#0c101a;--surface:#181f2f;--text:#f6f7ff;--text-2:#a0acc2;--line:#293346;--link:#b4a6ff;--note:#101624;--edge:#303a50}
+  :root[data-ui="modern"][data-theme="light"]{--bg:#ece9f6;--surface:#f8f6fe;--text:#17132e;--text-2:#57506f;--line:#d9d3ee;--link:#4b34c9;--note:#efecf9;--edge:#d9d3ee}
+  :root[data-ui="modern"] body{font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.003em;background:radial-gradient(ellipse at 32% 0,rgb(117 96 225 / .16),transparent 60%) no-repeat,var(--bg)}
+  :root[data-ui="modern"] main{max-width:46rem;background:linear-gradient(118deg,var(--surface),color-mix(in srgb,var(--surface) 92%,var(--bg)) 85%);border-color:var(--edge);border-radius:17px;padding:26px 30px 32px;box-shadow:0 8px 20px rgb(0 0 0 / .13)}
+  :root[data-ui="modern"] h1{font-size:1.9375rem;font-weight:700;letter-spacing:-.04em}
+  :root[data-ui="modern"] h2{font-size:1.1875rem;font-weight:700;letter-spacing:-.024em}
+  :root[data-ui="modern"] a:not(.go){font-weight:560}
+  :root[data-ui="modern"] .tldr{border:1px solid var(--line);border-radius:14px}
+  @media (max-width:520px){main{padding:16px 16px 24px}}
+</style>
+<script src="js/legal-theme.js"></script>
+</head>
+<body>
+<main>
+<a class="back" href="./">Study Sprint</a>
+<h1>Use your Anki decks on iPhone for free</h1>
+<p>Study Sprint is a free flashcard web app. It opens Anki deck files on an iPhone or iPad, so there is nothing to buy and no account to make. It is a separate app and is not made by Anki.</p>
+
+<h2>Add it to your Home Screen first</h2>
+<p>Open <a href="./">studysprint.ca</a> in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Study Sprint from its new icon. It opens full screen and works offline.</p>
+<p>Do this before you import. On an iPhone, the Home Screen app keeps its cards separately from Safari, and Safari may clear a website’s data if you don’t open it for about a week. If you have already imported in Safari, save a backup there (<b>Settings → Your data → Export backup</b>) and restore it in the Home Screen app, or sign in to the same free account in both.</p>
+
+<h2>Move a deck from Anki</h2>
+<ol>
+  <li>In Anki on your computer, choose <b>File → Export</b> and save the deck as an <b>.apkg</b> file. To keep your progress, turn on the option to include scheduling information. To keep pictures and sounds, include media.</li>
+  <li>Get the file onto your iPhone, for example with AirDrop or iCloud Drive.</li>
+  <li>In Study Sprint, tap <b>Get started</b>, then <b>Import a file or Anki deck</b>, and pick the file.</li>
+  <li>Check the preview and save.</li>
+</ol>
+
+<h2>What comes with it</h2>
+<ul>
+  <li>Your cards, subdecks and tags</li>
+  <li>Your Anki review history, so you carry on from where you were</li>
+  <li>Pictures and sounds</li>
+  <li>Cloze (fill in the blank) cards and image occlusion cards</li>
+</ul>
+<p>Very large decks (over 200 MB of pictures and sounds, or 50,000 reviews) are slow to import on a phone. You can leave the sounds or the history out.</p>
+
+<h2>When each card comes back</h2>
+<p>Study Sprint schedules cards with FSRS, the same family of scheduler that Anki offers. You rate a card Again, Hard, Good or Easy, and it picks the next date.</p>
+
+<h2>Going back to Anki</h2>
+<p>You can export any deck as an .apkg file and open it in Anki. That file holds the cards, not your progress.</p>
+<p><a class="go" href="./">Open Study Sprint</a></p>
+<p class="meta"><a href="exam-flashcards">Flashcards with an exam date</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a></p>
+</main>
+</body>
+</html>

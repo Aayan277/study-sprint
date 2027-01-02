@@ -10,7 +10,7 @@ export const SW = path.join(ROOT, 'sw.js');
 const HASH_LINE = /^\/\/ files-hash: ([0-9a-f]*)$/m;
 
 function appFiles() {
-  const list = ['index.html', 'manifest.webmanifest'];
+  const list = ['index.html', 'manifest.webmanifest', 'anki-on-iphone.html', 'exam-flashcards.html'];
   for (const dir of ['css', 'js', 'icons', 'fonts']) {
     // one level of sub-folders counts too (icons/v10/)
     for (const f of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
