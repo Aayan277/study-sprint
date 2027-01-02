@@ -245,6 +245,7 @@ export const GROUPS = [
   ['Maximum interval presets', 'Advanced scheduling', 'js/settings.js', 'id="maxDays"', '12-settings › Advanced scheduling', 'sched.test.js', 'P', 'set:maxInterval'],
   ['Spread out due dates (fuzz)', 'Advanced scheduling', 'js/settings.js', 'id="fuzz"', '12-settings › Advanced scheduling', 'balance.test.js', 'P', 'set:fuzz'],
   ['Scheduler FSRS-6 / FSRS-7 beta', 'Advanced scheduling', 'js/settings.js', 'id="fsrsChips"', '12-settings › Advanced scheduling', 'fsrs7.test.js e2e-fsrs7.mjs', 'P', 'set:fsrsVersion'],
+  ['Time-saving gaps (FSRS-6 only, off by default)', 'Advanced scheduling', 'js/settings.js', 'id="gapRule"', 'No mockup: switch row', 'gap-rule.test.js e2e-gap-rule.mjs', 'N', 'set:gapRule'],
   ['FSRS optimizer (personal parameters)', 'Advanced › Optimize…', 'js/optimize-sheet.js', 'id="optGo"', 'No mockup: Advanced scheduling dialog', 'fsrs-fit.test.js optimize-sheet.test.js e2e-optimize.mjs', 'N', 'sheet:Optimize parameters set:fsrsParams'],
   ['Check how well it fits you (health check)', 'Advanced › Check', 'js/health-sheet.js', 'id="hcClose"', 'No mockup: dialog pattern', 'fit-health.test.js', 'N', 'sheet:How well it fits you'],
   ['Reset personal parameters', 'Advanced › Reset to default', 'js/settings.js', 'id="optYes"', 'No mockup', 'e2e-optimize.mjs', 'N', ''],

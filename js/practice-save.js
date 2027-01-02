@@ -7,6 +7,7 @@ import * as db from './db.js';
 import { autoRating, scheduleDecision, applies, appliedRating, speedKey, playLogRow } from './autograde.js';
 import { deckSchedulerOptions, usesFsrs7 } from './sched-settings.js';
 import { loadByDay } from './balance.js';
+import { loadGapTimes, gapOptions } from './gap-rule.js';
 import { examOptions, examInfo } from './exam.js';
 import { newRoomFor, takeNewFor, giveBackNewFor } from './queue.js';
 import { effectiveDeck } from './deck-tree.js';
@@ -64,7 +65,8 @@ export async function savePracticeAnswer(data, entry, { source = 'play', qtype, 
       const deck = effectiveDeck(data.decks, entry.card.deckId);     // with what it inherits from its parent decks
       // The deck's own settings (or the overall ones), its exam limits, and evening out the reviews.
       data.balance ||= { load: loadByDay([...data.statesById.values()]), easyDays: data.settings.easyDays };
-      next = rate(id, prev, rating, { ...examOptions(deckSchedulerOptions(data.settings, deck), deck, now), balance: data.balance }, now);
+      if (data.gapTimes === undefined) data.gapTimes = await loadGapTimes(data.settings, now);      // (reads nothing unless Time-saving gaps is on)
+      next = rate(id, prev, rating, { ...examOptions(deckSchedulerOptions(data.settings, deck), deck, now), balance: data.balance, ...gapOptions(data.settings, deck, data.gapTimes, id, now) }, now);
     } catch (err) {
       // Scheduling library not available (e.g. offline before it was ever downloaded): keep the answer for stats.
       console.error(err);

@@ -193,6 +193,8 @@ export async function renderSettings(el) {
             ${[[6, 'FSRS-6 (standard)'], [7, 'FSRS-7 (beta)']].map(([v, l]) => `<label class="chip"><input type="radio" name="fsrsVersion" value="${v}" ${(usesFsrs7(app.settings) ? 7 : 6) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
           </div>
         </div>
+        ${usesFsrs7(app.settings) ? '' : `<label class="adv-row switch-row"><span><b id="gapRuleLbl">Time-saving gaps</b> ${helpLink('time-saving-gaps', '?', 'About time-saving gaps')}</span>
+          <input id="gapRule" type="checkbox" class="switch" aria-labelledby="gapRuleLbl" ${app.settings.gapRule ? 'checked' : ''}></label>`}
         <details class="advanced" id="ownSection"><summary>Own model</summary><div id="ownBody"></div></details>
         <div class="adv-row opt-row" id="optRow"><b id="optLbl">Personal parameters</b>
           <span id="optStatus">${personal.using || usesFsrs7(app.settings) ? esc(personal.status) : ''}</span>
@@ -531,6 +533,12 @@ function wireAdvanced(el) {
     await redrawAdvanced();
     $('fsrsChips').querySelector('input:checked')?.focus();
   }));
+  // Time-saving gaps (FSRS-6 only, so the row is not there with FSRS-7). It changes the next gap of each card you answer, not today's dates.
+  $('gapRule')?.addEventListener('change', async e => {
+    app.settings.gapRule = e.target.checked;
+    await db.setSetting('gapRule', app.settings.gapRule);
+    window.dispatchEvent(new Event('own-changed'));       // the Own section, if it is open: its trust test can't run with this on
+  });
   // Own model: nothing of it is loaded until the section is opened for the first time.
   let ownWired = false;
   $('ownSection').addEventListener('toggle', async () => {
