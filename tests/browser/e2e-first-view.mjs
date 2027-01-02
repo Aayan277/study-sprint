@@ -54,6 +54,18 @@ for (const [id, want] of [['#wlNext', '#wlCreate'], ['#wlTry', '#flash'], ['#wlS
   await ctx.close();
 }
 
+// A press that starts on the page from index.html and ends after the app took over still counts.
+{
+  const { ctx, p } = await open({ isMobile: false, hasTouch: false });
+  const release = await holdApp(p);
+  await p.goto(APP, { waitUntil: 'commit' }); await p.waitForSelector('#firstView #wlNext');
+  await p.hover('#wlNext'); await p.mouse.down();
+  release(); await p.waitForSelector('.view #wlNext'); await p.waitForFunction(() => window.earlyTap === undefined);
+  await p.mouse.up(); await p.waitForSelector('#wlCreate');
+  ok(true, 'a press across the takeover works');
+  await ctx.close();
+}
+
 // Not a first visit: a saved style, a link to another screen.
 {
   const { ctx, p } = await open();

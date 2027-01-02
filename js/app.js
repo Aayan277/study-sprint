@@ -225,12 +225,13 @@ async function route() {
   if (sidebarStale) drawSidebar();
   // Each visit to a screen draws into a fresh box. If you switch screens while one is still loading,
   // the old one finishes into its own box, which is no longer on the page, so it can't draw over the new one.
-  const el = document.createElement('div');
+  // (A first visit already shows the welcome page: its box is used as it is, not moved or redrawn, so a tap under way is not lost.)
   const firstView = name === 'welcome' && document.documentElement.hasAttribute('data-first') && $('firstView');
+  const el = firstView || document.createElement('div');
+  el.removeAttribute('id');
   document.documentElement.removeAttribute('data-first');
   el.className = 'view' + (firstView ? '' : fx.enterClass());      // a short fade-up where View Transitions are missing
-  if (firstView) el.append(...firstView.children);      // a first visit: the welcome page is already showing, so keep it while its code loads
-  $('screen').replaceChildren(el);
+  if (!firstView) $('screen').replaceChildren(el);
   // Which screen this is, for the desktop layout (some screens use the full width: see styles.css).
   $('screen').dataset.route = ROUTES[name] ? name : 'today';
   scrollTo(0, 0);

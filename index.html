@@ -14,7 +14,7 @@
        check.studysprint.ca                the "are you a person?" box, on its own address (js/captcha.js)
      Fonts are served from this site (fonts/), so Google Fonts is not listed. js/captcha-frame.html has its own policy.
      This tag cannot set frame-ancestors (only a header can), so vercel.json sends it. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-BxUwM7CQSI1mLGteXrzkN6S4bTyF5Btzuox3fqz2h64=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-D5P0qA3OB/ahitw1phHYuDeUeFh4PAlT2CMWSrjxkYc='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self' https://check.studysprint.ca; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-QmYvYDxaLcmhYLb7zpGiemZzg7/c62SQ9FVb1M/pYvk=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-D5P0qA3OB/ahitw1phHYuDeUeFh4PAlT2CMWSrjxkYc='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self' https://check.studysprint.ca; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Study Sprint: free flashcards with spaced repetition</title>
 <meta name="description" content="Free flashcards that come back right before you forget. Spaced repetition, timed games, works offline, no account.">
 <link rel="canonical" href="https://studysprint.ca/">
@@ -74,15 +74,16 @@
       // Its buttons work once the app has loaded. A tap before that is remembered and done then (drawPitch in js/onboarding.js).
       window.earlyTap = '';
       document.addEventListener('click', function (e) {
-        var b = window.earlyTap !== undefined && e.target.closest && e.target.closest('#firstView [id]');
+        var b = window.earlyTap !== undefined && e.target.closest && e.target.closest('.welcome.lp [id]');
         if (b && /^(A|BUTTON)$/.test(b.tagName)) { e.preventDefault(); e.stopPropagation(); window.earlyTap = b.id; }
       }, true);
     }
   } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); document.documentElement.setAttribute('data-ui', ui = 'original'); }
   // The app's font is served from fonts/ (declared in css/styles.css for Original, css/modern.css for Modern). Only the one the saved
   // style uses is fetched at once, so the first screen is not drawn twice and an English page downloads a single font file.
+  // Modern's own stylesheet is asked for here too: further down, it would queue behind all the app's files and hold up the first screen.
   document.write(ui === 'modern'
-    ? '<link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>'
+    ? '<link rel="preload" href="css/modern.css" as="style"><link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>'
     : '<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>');
   // The desktop sidebar's collapsed (icon rail) state is remembered per device the same way (see js/sidebar.js).
   try { if (localStorage.getItem('study-sprint-rail') === '1') document.documentElement.setAttribute('data-rail', 'on'); } catch (e) { /* fine */ }
