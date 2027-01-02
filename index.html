@@ -14,7 +14,7 @@
        check.studysprint.ca                the "are you a person?" box, on its own address (js/captcha.js)
      Fonts are served from this site (fonts/), so Google Fonts is not listed. js/captcha-frame.html has its own policy.
      This tag cannot set frame-ancestors (only a header can), so vercel.json sends it. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-QmYvYDxaLcmhYLb7zpGiemZzg7/c62SQ9FVb1M/pYvk=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-D5P0qA3OB/ahitw1phHYuDeUeFh4PAlT2CMWSrjxkYc='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self' https://check.studysprint.ca; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-VEvbZUUzQHSZ/xMiM4Oc7ccVNH0QoYCxUxEwviQXKXE=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-D5P0qA3OB/ahitw1phHYuDeUeFh4PAlT2CMWSrjxkYc='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self' https://check.studysprint.ca; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Study Sprint: free flashcards with spaced repetition</title>
 <meta name="description" content="Free flashcards that come back right before you forget. Spaced repetition, timed games, works offline, no account.">
 <link rel="canonical" href="https://studysprint.ca/">
@@ -74,7 +74,9 @@
       // Its buttons work once the app has loaded. A tap before that is remembered and done then (drawPitch in js/onboarding.js).
       window.earlyTap = '';
       document.addEventListener('click', function (e) {
-        var b = window.earlyTap !== undefined && e.target.closest && e.target.closest('.welcome.lp [id]');
+        if (window.earlyTap === undefined || !e.target.closest) return;
+        if (e.target.closest('.skip')) { e.preventDefault(); document.getElementById('screen').focus({ preventScroll: true }); return; }      // "Skip to page", as in js/app.js
+        var b = e.target.closest('.welcome.lp [id]');
         if (b && /^(A|BUTTON)$/.test(b.tagName)) { e.preventDefault(); e.stopPropagation(); window.earlyTap = b.id; }
       }, true);
     }

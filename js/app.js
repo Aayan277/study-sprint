@@ -231,10 +231,10 @@ async function route() {
   el.removeAttribute('id');
   document.documentElement.removeAttribute('data-first');
   el.className = 'view' + (firstView ? '' : fx.enterClass());      // a short fade-up where View Transitions are missing
-  if (!firstView) $('screen').replaceChildren(el);
+  if (!firstView) { $('screen').replaceChildren(el); delete window.earlyTap; }
   // Which screen this is, for the desktop layout (some screens use the full width: see styles.css).
   $('screen').dataset.route = ROUTES[name] ? name : 'today';
-  scrollTo(0, 0);
+  if (!firstView) scrollTo(0, 0);
   try {
     await render(el, arg && decodeURIComponent(arg));
   } catch (err) {

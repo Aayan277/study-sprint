@@ -66,6 +66,26 @@ for (const [id, want] of [['#wlNext', '#wlCreate'], ['#wlTry', '#flash'], ['#wlS
   await ctx.close();
 }
 
+// Scrolled and focused before the app is there: both are kept. "Skip to page" stays on the welcome page.
+{
+  const { ctx, p } = await open({ viewport: { width: 320, height: 480 } });
+  const release = await holdApp(p);
+  await p.goto(APP, { waitUntil: 'commit' }); await p.waitForSelector('#firstView #wlNext');
+  await p.keyboard.press('Tab'); await p.keyboard.press('Enter');
+  ok(await p.evaluate(() => location.hash === '' && document.activeElement.id === 'screen'), 'Skip to page before the app has loaded: focus moves, the address does not');
+  await p.focus('#wlTry'); await p.evaluate(() => scrollTo(0, 150));
+  const y = await p.evaluate(() => scrollY);
+  release(); await p.waitForFunction(() => window.earlyTap === undefined); await p.waitForTimeout(300);
+  ok(y > 0 && await p.evaluate(() => scrollY) === y && await p.evaluate(() => document.activeElement.id) === 'wlTry', 'the app taking over keeps the scroll position and focus');
+  ok(await p.isVisible('.view #wlNext'), 'and the welcome page');
+  await ctx.close();
+}
+// Without JavaScript the welcome text can still be read.
+{
+  const { ctx, p } = await open({ javaScriptEnabled: false });
+  await p.goto(APP); ok(await p.isVisible('#firstView h1'), 'without JavaScript the welcome text shows'); await ctx.close();
+}
+
 // Not a first visit: a saved style, a link to another screen.
 {
   const { ctx, p } = await open();

@@ -6,13 +6,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Use your Anki decks on iPhone for free · Study Sprint</title>
-<meta name="description" content="Open an Anki deck (.apkg) in Safari on your iPhone or iPad, keep your review history, and study offline. Free, no account needed.">
+<meta name="description" content="Open an Anki deck (.apkg) on your iPhone or iPad, keep your review history, and study offline. Free, no account needed.">
 <link rel="canonical" href="https://studysprint.ca/anki-on-iphone">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Study Sprint">
 <meta property="og:url" content="https://studysprint.ca/anki-on-iphone">
 <meta property="og:title" content="Use your Anki decks on iPhone for free · Study Sprint">
-<meta property="og:description" content="Open an Anki deck (.apkg) in Safari on your iPhone or iPad, keep your review history, and study offline. Free, no account needed.">
+<meta property="og:description" content="Open an Anki deck (.apkg) on your iPhone or iPad, keep your review history, and study offline. Free, no account needed.">
 <meta property="og:image" content="https://studysprint.ca/icons/og-1200x630.png">
 <meta name="color-scheme" content="dark light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'self'">
@@ -33,6 +33,7 @@
   .go{display:inline-block;margin:1rem 0 .4rem;padding:12px 22px;min-height:44px;border-radius:12px;background:#4b34c9;color:#fff;font-weight:600;text-decoration:none}
   .back{display:inline-block;padding:11px 0;font-size:.9rem}
   .meta{font-size:.875rem}
+  .meta a{display:inline-block;padding:11px 4px}
   .tldr{background:var(--note);border-radius:12px;padding:4px 16px 8px;margin:1rem 0}
   .tldr p,.tldr li{color:var(--text)}
   /* The Modern style (Settings → Appearance → Style): js/legal-theme.js sets data-ui when it is the saved choice. Not used otherwise. */
@@ -53,13 +54,17 @@
 <main>
 <a class="back" href="./">Study Sprint</a>
 <h1>Use your Anki decks on iPhone for free</h1>
-<p>Study Sprint is a free flashcard web app. It opens Anki deck files in Safari on an iPhone or iPad, so there is nothing to buy and no account to make. It is a separate app and is not made by Anki.</p>
+<p>Study Sprint is a free flashcard web app. It opens Anki deck files on an iPhone or iPad, so there is nothing to buy and no account to make. It is a separate app and is not made by Anki.</p>
+
+<h2>Add it to your Home Screen first</h2>
+<p>Open <a href="./">studysprint.ca</a> in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Study Sprint from its new icon. It opens full screen and works offline.</p>
+<p>Do this before you import. On an iPhone, the Home Screen app keeps its cards separately from Safari, and Safari may clear a website’s data if you don’t open it for about a week. If you have already imported in Safari, save a backup there (<b>Settings → Your data → Export backup</b>) and restore it in the Home Screen app, or sign in to the same free account in both.</p>
 
 <h2>Move a deck from Anki</h2>
 <ol>
   <li>In Anki on your computer, choose <b>File → Export</b> and save the deck as an <b>.apkg</b> file. To keep your progress, turn on the option to include scheduling information. To keep pictures and sounds, include media.</li>
   <li>Get the file onto your iPhone, for example with AirDrop or iCloud Drive.</li>
-  <li>Open <a href="./">studysprint.ca</a> in Safari, tap <b>Get started</b>, then <b>Import a file or Anki deck</b>, and pick the file.</li>
+  <li>In Study Sprint, tap <b>Get started</b>, then <b>Import a file or Anki deck</b>, and pick the file.</li>
   <li>Check the preview and save.</li>
 </ol>
 
@@ -71,9 +76,6 @@
   <li>Cloze (fill in the blank) cards and image occlusion cards</li>
 </ul>
 <p>Very large decks (over 200 MB of pictures and sounds, or 50,000 reviews) are slow to import on a phone. You can leave the sounds or the history out.</p>
-
-<h2>Keep it on your Home Screen</h2>
-<p>In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. The app then opens full screen and works offline. This also matters for your cards: Safari may clear a website’s data if you don’t open it for about a week, and adding it to the Home Screen avoids that. A free account keeps a synced copy as well.</p>
 
 <h2>When each card comes back</h2>
 <p>Study Sprint schedules cards with FSRS, the same family of scheduler that Anki offers. You rate a card Again, Hard, Good or Easy, and it picks the next date.</p>

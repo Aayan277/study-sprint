@@ -55,6 +55,12 @@ const stepBar = n => `<div class="wl-bar" role="img" aria-label="Step ${n} of 2"
 function draw(el, api) {
   setFocusMode(false);
   const { step } = flow;
+  // The page from index.html (a first visit) is already in use: keep where the person has scrolled to and what has focus.
+  if (step === 'pitch' && el.querySelector('.welcome.lp')) {
+    if (document.activeElement === document.body) el.querySelector('h1').focus({ preventScroll: true });
+    drawPitch(el, api);
+    return;
+  }
   if (step === 'pitch') drawPitch(el, api);
   else drawAdd(el, api);
   el.querySelector('h1')?.focus({ preventScroll: true });
