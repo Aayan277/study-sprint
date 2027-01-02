@@ -48,11 +48,11 @@ jobs:
             echo "::error::Could not find SUPABASE_URL and SUPABASE_KEY in js/sync-config.js or in the repository secrets (docs/sync-setup.md, step 8)."
             exit 1
           fi
-          # Without a signed-in user the table's privacy rules return an empty list ([]): that is the right answer.
-          # Any 2xx means the database woke up and answered.
+          # Ask app_config() (supabase/limits.sql): it reads the database, and it is the one thing a visitor who isn't signed in
+          # may ask. The data tables refuse visitors on purpose, so don't ask those. Any 2xx means the database answered.
           curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 30 \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            "${SUPABASE_URL%/}/rest/v1/sync_items?select=id&limit=1"
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" --data '{}' \
+            "${SUPABASE_URL%/}/rest/v1/rpc/app_config"
           echo
           echo "Supabase answered."
 
