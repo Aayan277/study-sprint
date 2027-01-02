@@ -91,7 +91,7 @@ for (const [id, want] of [['#wlNext', '#wlCreate'], ['#wlTry', '#flash'], ['#wlS
   const { ctx, p } = await open();
   await p.goto(APP); await p.waitForSelector('.view #wlNext'); await p.click('#wlSkip'); await p.waitForSelector('main[data-route="today"] .view *');
   const release = await holdApp(p);
-  await p.goto(APP, { waitUntil: 'commit' }); await p.reload({ waitUntil: 'commit' });
+  await p.goto(APP + '?again', { waitUntil: 'commit' });
   await p.waitForSelector('#firstView', { state: 'attached' });
   ok(!(await p.isVisible('#firstView')) && await p.isVisible('.tabs'), 'a second visit does not show the welcome page');
   release(); await ctx.close();
