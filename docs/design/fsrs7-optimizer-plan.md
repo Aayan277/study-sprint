@@ -1,6 +1,47 @@
-# FSRS-7 optimizer: implementation plan (for later)
+# FSRS-7 optimizer: what was built, and the original plan
 
-**Status: planned, not started.** Start once ts-fsrs 6.0 is out of beta. Why it is worth building: `docs/design/fsrs-realdata.md` (tuned FSRS-7 beats the app's tuned FSRS-6 by about 2.6% on long reviews, wins for 72% of people; FSRS-7 with default weights loses to it).
+**Status: built (January 2027)** in `js/fsrs7-fit.js`, used by Optimize parameters when FSRS-7 is on, saved as the synced setting `fsrsParams7`. FSRS-6 stays the default.
+
+## What was built
+
+ts-fsrs 6.0 came out of beta in October 2026 (6.0.1 when this was built), and its FSRS-7 maths is unchanged: `tests/fsrs7-parity.test.js` passes against it. The official optimizer (fsrs-rs) had moved on since the plan below was written, so section 0 was checked again and the recipe changed:
+
+| | This app, and fsrs-rs's main branch | fsrs-rs as in npm binding 0.6.3 | The plan below |
+|---|---|---|---|
+| Start | the standard weights, no pretraining | the same | pretrained w0 to w3 |
+| Batch, step size, passes | 192 predictions, 0.024, at most 9 passes **and 400 steps** | 512, 0.0118, 9 passes | as npm |
+| Optimizer | NAdam (0.7 / 0.98) | Adam (0.7 / 0.98) | Adam |
+| Pull to the standard weights | outside the momentum, 8e-4 / σ² | in the slope, 0.3333 · 2 / σ² · B/N | as npm |
+
+The 400-step limit makes the time for a fit about the same for a middling and a huge collection (all 300 test histories took under 3 seconds on a computer for the whole decision), so the row caps and the longer time limit of the plan were not needed. The rest follows the plan: one tape per card, every answer after the first is predicted (same-day ones too), recency by time, replayed Play answers move the memory but are never predicted, and the same keep rule as FSRS-6.
+
+### How it did on real histories
+
+The 300 people of `docs/design/fsrs-realdata.md`, the same test: everything learned from the first 80% of a person's days, then judged on long reviews in the last 20%. Log loss, lower is better. "With the keep rule" is what the app does.
+
+| | First ~1,000 reviews (143 people) | First ~5,000 (287) | Whole history (300) |
+|---|---|---|---|
+| FSRS-7, standard weights | 0.3281 | 0.3690 | 0.4077 |
+| FSRS-6 tuned, with the keep rule (today's default setup) | 0.3289 | 0.3588 | 0.3972 |
+| **FSRS-7 tuned, with the keep rule** | **0.3221** | **0.3466** | **0.3910** |
+| Difference from tuned FSRS-6 (95% range) | −0.007 (−0.014 to +0.001) | −0.012 (−0.019 to −0.006) | −0.006 (−0.010 to −0.002) |
+| Better than tuned FSRS-6 for | 62% of people | 71% | 69% |
+| Difference from standard FSRS-7 (95% range) | −0.006 (−0.012 to −0.001) | −0.022 (−0.030 to −0.015) | −0.017 (−0.023 to −0.009) |
+| Worse than standard FSRS-7 by more than 0.01 for | 6.3% of people | 5.2% | 8.3% |
+
+- **Tuned FSRS-7 beats today's tuned FSRS-6** on average at every size. At about 1,000 reviews the range just touches zero, so there it is likely rather than certain.
+- **One goal of the plan was missed:** at most 5% of people worse than the standard weights by more than 0.01 (gate G3). It is 5% to 8%. For tuned FSRS-6, measured the same way against standard FSRS-7, it is 19% to 31%.
+- **The older npm recipe** was tried with the same code (limited to 400 steps). It was slightly better on whole histories (by 0.002, range −0.001 to +0.005), the same at 1,000 reviews, and worse at 5,000 (by 0.006, range 0.001 to 0.012). The idea was to choose on one half of the people and confirm on the other; the first half was nearly a tie (slightly for the npm recipe) and the second half went the other way, so the choice was made on all 300. The numbers above are therefore very slightly flattering to the chosen recipe.
+- `fsrs7_tuned` and `fsrs7_app` in `tests/realdata/run.mjs` repeat the measurement.
+
+### Devices on an older version
+An older version skips a `fsrsParams7` row but moves its sync bookmark past it. So the first sync after the update asks for that setting once (`LATE_SETTINGS` in `js/sync-data.js`).
+
+---
+
+# The original plan (October 2026)
+
+Kept for the record; where it differs from the above, the above is what the app does. Start once ts-fsrs 6.0 is out of beta. Why it is worth building: `docs/design/fsrs-realdata.md` (tuned FSRS-7 beats the app's tuned FSRS-6 by about 2.6% on long reviews, wins for 72% of people; FSRS-7 with default weights loses to it).
 
 Written 18 Oct 2026 against fsrs-rs commit b6e6990 (the one inside `@open-spaced-repetition/binding` 0.6.0-beta.6). If the binding has moved on when this starts, re-check section 0 against the new commit first.
 

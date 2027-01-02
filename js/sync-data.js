@@ -28,6 +28,9 @@ export const SYNCED_SETTINGS = [
   'statsLayout',        // which Stats cards show, their order and width (js/stats-layout.js); null = the default; newest wins
   'fsrsVersion'         // 6 (FSRS-6, standard) or 7 (FSRS-7, beta); newest wins. Older app versions ignore it (docs/design/fsrs7-plan.md)
 ];
+// Settings that started to sync in a later version of the app. An older version skips their rows but moves its bookmark past them, so after the
+// update this device asks for them once (run() in sync.js). Add new ones at the end: a device remembers how many it has asked for.
+export const LATE_SETTINGS = ['fsrsParams7'];
 // Synced settings that are merged instead of "the newest copy wins": two devices that each add a day off
 // keep both. restDays is { 'YYYY-MM-DD': { on, at } }, merged per day (mergeDayFlags in sync-merge.js).
 export const MERGED_SETTINGS = ['restDays', 'idleDays'];

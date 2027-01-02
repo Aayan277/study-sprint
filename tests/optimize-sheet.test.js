@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, addListener() {} });
 globalThis.document ??= { getElementById: () => null, addEventListener() {}, querySelector: () => null };
 const { runFit, TIME_LIMIT_MS } = await import('../js/optimize-sheet.js');
+const { W7_DEFAULT, clipWeights7, initState7, nextState7, forgettingCurve7 } = await import('../js/fsrs7-model.js');
 const { judge, initState, nextState, forgettingCurve, mulberry32, evaluate } = await import('../js/fsrs-fit.js');
 
 const W = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542];
@@ -92,15 +93,23 @@ test('runFit: a failing fit is reported, not thrown', async () => {
 test('the limit is two minutes', () => assert.equal(TIME_LIMIT_MS, 120000));
 
 // ---------- FSRS-7 ----------
-test('runFit with seven: fits the 34 FSRS-7 weights with the same progress and result', async () => {
-  const list = cards(W, 150, 9).map((c, k) => {
-    let t = 1000 + k / 1000;
-    return { ...c, day0: 1000, tFrac: Float64Array.from(c.deltas), seq: Float64Array.from(c.deltas, d => (t += d)) };
-  });
+test('runFit with seven: finds better FSRS-7 weights, with progress that never goes back', async () => {
+  // someone who forgets far sooner than the standard weights say, answering as the FSRS-7 model itself predicts
+  const hard = clipWeights7(W7_DEFAULT.map((x, i) => (i < 4 ? x * 0.15 : i === 7 ? x - 0.8 : x))), rng = mulberry32(9), list = [];
+  for (let c = 0; c < 500; c++) {
+    const day0 = 1000 + Math.floor(rng() * 200), deltas = [0], ratings = [3], tFrac = [0], seq = [day0 + c / 1000];
+    let st = initState7(hard, 3);
+    for (let i = 1; i < 9; i++) {
+      const gap = Math.max(1, Math.round(st.stability * (0.5 + rng()))), g = rng() < forgettingCurve7(hard, st, gap) ? 3 : 1;
+      deltas.push(gap); ratings.push(g); tFrac.push(gap); seq.push(seq[i - 1] + gap);
+      st = nextState7(hard, st, gap, g);
+    }
+    list.push({ day0, deltas: Int32Array.from(deltas), ratings: Uint8Array.from(ratings), scored: new Uint8Array(9).fill(1), tFrac: Float64Array.from(tFrac), seq: Float64Array.from(seq) });
+  }
   const seen = [];
   const out = await runFit({ cards: list }, { seven: true, useWorker: false, onProgress: p => seen.push(p.progress) }).promise;
   assert.equal(out.status, 'done', out.message);
-  assert.ok(['better', 'same'].includes(out.result.status));
-  if (out.result.w) assert.equal(out.result.w.length, 34);
+  assert.equal(out.result.status, 'better');
+  assert.equal(out.result.w.length, 34);
   assert.ok(seen.length > 3 && seen.every((p, i) => i === 0 || p >= seen[i - 1]));
 });

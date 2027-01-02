@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { W7_DEFAULT, W7_COUNT, clipWeights7, initState7, nextState7, forgettingCurve7 } from '../js/fsrs7-model.js';
 import { lossAndGrad7, recency7, withRecency7, buildBatches7, fit7, fitChecked7, evaluate7, judge7, FIT7_DEFAULTS } from '../js/fsrs7-fit.js';
 import { mulberry32, splitHistories, HOLDOUT_MIN } from '../js/fsrs-fit.js';
+import { healthFit, classifyFit } from '../js/fit-health.js';
 import { MIN_REVIEWS } from '../js/fsrs-data.js';
 
 // Someone whose memory really differs from the standard weights: shorter starts, faster forgetting.
@@ -32,6 +33,7 @@ function synth(w, n, seed, len = 9) {
   }
   return out;
 }
+const W6 = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542];      // FSRS-6's standard weights
 const drain = it => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
 
 // The same error worked out with the app's own model (fsrs7-model.js).
@@ -129,7 +131,21 @@ test('evaluate7 scores real answers on a later day only', () => {
   assert.equal(evaluate7(cards, W7_DEFAULT).n, n);
   cards[0].scored.fill(0);
   assert.equal(evaluate7(cards, W7_DEFAULT).n, n - cards[0].deltas.filter(d => d > 0).length);
-  assert.deepEqual(evaluate7([], W7_DEFAULT), { logLoss: 0, rmse: 0, n: 0 });
+  const none = evaluate7([], W7_DEFAULT);
+  assert.deepEqual([none.logLoss, none.rmse, none.n], [0, 0, 0]);
+});
+
+test('the health check can judge FSRS-7 weights: the right ones fit, the standard ones are worse for this person', () => {
+  const cards = synth(FORGETFUL, 1500, 20), today = Math.max(...cards.map(c => Math.floor(c.seq.at(-1))));
+  const check = w => drain(healthFit({ seven: true, cards, w, today }));
+  const right = check(FORGETFUL), standard = check(W7_DEFAULT);
+  assert.equal(right.status, 'ok');
+  assert.ok(right.logLoss < standard.logLoss && right.rmse < standard.rmse, JSON.stringify([right, standard]));
+  assert.equal(classifyFit(right).calibGrade, 'good');
+  // the same fields as the FSRS-6 check, worked out the same way
+  const e = evaluate7(cards, FORGETFUL);
+  assert.deepEqual(Object.keys(right), Object.keys(drain(healthFit({ cards, w: W6, bounds: W6.map(() => [0, 200]), today }))));
+  assert.ok(e.meanPred > 0.5 && e.meanPred < 1 && e.noise > 0 && e.noise < 0.05 && e.recalled <= e.n);
 });
 
 // ---------- the whole decision ----------

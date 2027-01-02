@@ -1,6 +1,6 @@
 # FSRS-7 (beta) in Study Sprint: plan and what was built
 
-Status: steps 1 to 3 built (v4.14 + this branch, no version bump); step 4 (tuning FSRS-7 to a person's history) is documented below as future work.
+Status: all four steps are built. Steps 1 to 3 shipped in v4.17; step 4 (tuning FSRS-7 to a person's history) came in January 2027, see `docs/design/fsrs7-optimizer-plan.md`.
 Background: `docs/design/fsrs-research.md`, Part 2 and roadmap item 4 (on branch `claude/admiring-johnson-aek297`).
 Owner decision: port FSRS-7 now behind an OFF-by-default switch, accepting that ts-fsrs 6.0.0-beta.14 is still a beta.
 
@@ -11,7 +11,7 @@ Owner decision: port FSRS-7 now behind an OFF-by-default switch, accepting that 
 - **Cards keep both memories.** FSRS-6's `stability`/`difficulty` stay on the card and move on with every review in either mode; FSRS-7's memory sits beside them in a new field `fsrs7`. Switching on, off and on again loses nothing. Section 2.
 - **Older app versions cannot corrupt FSRS-7 data**, because a card state is saved and synced as one whole record and the FSRS-7 memory is only trusted when its `at` equals the card's `lastReview`. Section 2.
 - **Exam maths** uses the FSRS-7 curve for cards that have an FSRS-7 memory. Section 4.
-- **Not built:** tuning FSRS-7's 34 weights to a person (section 3). With FSRS-7 on, the Optimize row says "Personal tuning for FSRS-7 is coming; using standard FSRS-7 settings."
+- **Tuning FSRS-7's 34 weights to a person** was built later (January 2027): with FSRS-7 on, Optimize fits them and saves them as `fsrsParams7`.
 
 ## 1. Loading the beta library: what I found, and why the app does not load it
 
@@ -93,7 +93,9 @@ Setting `fsrsVersion`: synced like `fsrsParams` (newest wins). Junk (not exactly
 - Same-day repeats now change the memory (FSRS-6 only nudges stability slightly).
 - Gaps are fractional days; `scheduledDays` is no longer a whole number. Load balancing and the 'Spread out due dates' option still pick whole days for gaps of 3 days or more.
 
-## 3. Optimizer for FSRS-7 (step 4): not built, with the design
+## 3. Optimizer for FSRS-7 (step 4): the first sketch
+
+Built since. What was built, and how it did, is in `docs/design/fsrs7-optimizer-plan.md`; the notes below are the original sketch, kept for the record.
 
 I stopped after step 3 on purpose, because step 4 is larger than the other three together and touches code other work is changing right now (recency weighting, health check, retention helper in `fsrs-fit.js`/Settings). What it needs, in order of risk:
 
@@ -104,7 +106,7 @@ I stopped after step 3 on purpose, because step 4 is larger than the other three
 5. **Regularisation and the keep rule.** The same held-out rule as for FSRS-6 (`decide`/`isBetter`/`judge` in fsrs-fit.js: keep new weights only if they predict better on reviews not trained on), `gamma` pulling towards `W7_DEFAULT`. The benchmark's FSRS-7 defaults (0.362) → tuned (0.340) gap is big, but all our current constants (gamma 1000, 400 reviews) were tuned on FSRS-6 simulator data. They must be re-tuned on real data (roadmap item 1) before FSRS-7 tuning is switched on for people.
 6. **Storage.** A synced setting `fsrsParams7` (`{ w: [34] | null, at, reviews, cards, logLoss, rmse, version: 'fsrs-7' }`), cleaned like `fsrsParams`, and used by `srs7.js` (`opts.w7`, already supported) and `personalW20` (`w7`). The sheet is `optimize-sheet.js` with the version label switched.
 
-Until then the Optimize row with FSRS-7 on shows "Personal tuning for FSRS-7 is coming; using standard FSRS-7 settings." and the button is disabled. Personal FSRS-6 weights are kept untouched, and used again when switching back.
+Personal FSRS-6 weights are kept untouched by any of this, and used again when switching back.
 
 ## 4. Exam recall with the FSRS-7 curve
 

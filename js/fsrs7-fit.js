@@ -138,8 +138,8 @@ export function lossAndGrad7(cards, w) {
     }
     for (let k = top - 1; k >= W7_COUNT; k--) {   // backwards through the tape
       const slope = SLOPE[k];
-      if (!slope) continue;
       SLOPE[k] = 0;
+      if (!slope) continue;                       // (0, or not a number)
       if (FROM_A[k] >= 0) SLOPE[FROM_A[k]] += slope * BY_A[k];
       if (FROM_B[k] >= 0) SLOPE[FROM_B[k]] += slope * BY_B[k];
     }
@@ -221,10 +221,10 @@ export function* fit7(cards, config) {
 
 // ---------- the keep rule ----------
 // How well weights predict the scored reviews on a later day than the answer before (the same reviews, numbers and rule as
-// evaluate() and isBetter() in fsrs-fit.js, so the FSRS-6 and FSRS-7 sheets mean the same thing): { logLoss, rmse, n }.
+// evaluate() and isBetter() in fsrs-fit.js, so the FSRS-6 and FSRS-7 sheets mean the same thing), with the same fields.
 export function evaluate7(cards, w) {
   const BINS = 20, count = new Float64Array(BINS), pred = new Float64Array(BINS), seen = new Float64Array(BINS);
-  let n = 0, loss = 0;
+  let n = 0, loss = 0, recalled = 0;
   for (const { ratings, scored, deltas, tFrac } of cards) {
     let last = ratings.length - 1;
     while (last > 0 && !(scored[last] && deltas[last] > 0)) last--;
@@ -235,14 +235,15 @@ export function evaluate7(cards, w) {
       if (scored[i] && deltas[i] > 0) {
         const p = clamp(r, 1e-6, 1 - 1e-6), y = ratings[i] > 1 ? 1 : 0, b = Math.min(BINS - 1, Math.floor(p * BINS));
         loss -= Math.log(y ? p : 1 - p);
-        count[b]++; pred[b] += p; seen[b] += y; n++;
+        count[b]++; pred[b] += p; seen[b] += y; recalled += y; n++;
       }
       st = nextState7(w, st, tFrac[i], ratings[i], r);
     }
   }
-  let sq = 0;
-  for (let b = 0; b < BINS; b++) if (count[b]) sq += (pred[b] - seen[b]) ** 2 / count[b];
-  return { logLoss: n ? loss / n : 0, rmse: n ? Math.sqrt(sq / n) : 0, n };
+  let sq = 0, noise = 0, sumPred = 0;
+  for (let b = 0; b < BINS; b++) if (count[b]) { sq += (pred[b] - seen[b]) ** 2 / count[b]; noise += pred[b] / count[b] * (1 - pred[b] / count[b]); sumPred += pred[b]; }
+  const mean = x => (n ? x / n : 0);
+  return { logLoss: mean(loss), rmse: Math.sqrt(mean(sq)), n, recalled, meanPred: mean(sumPred), noise: Math.sqrt(mean(noise)) };
 }
 export function judge7(cards, current, fitted) {
   const before = evaluate7(cards, current), after = evaluate7(cards, fitted);

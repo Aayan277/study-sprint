@@ -21,7 +21,7 @@ import { planSweep, markKey, GONE, droppedRefs } from './media-sweep.js';
 import { planMedia, explainRefusal, fetchUsage } from './sync-quota.js';
 import { fullMessage, splitOversized, capTimes, rowLabel, rowBytes, bigRowsNote, dataFullMessage, SERVER_FULL_MESSAGE } from './quota.js';
 import { pushSafely, nextBackoff, activeBackoff, deletedThroughAfter } from './sync-push.js';
-import { SYNCED_SETTINGS } from './sync-data.js';
+import { SYNCED_SETTINGS, LATE_SETTINGS } from './sync-data.js';
 import { replayConflicts } from './sync-replay.js';
 import { newPreset, reviewPreset, treeCapacity } from './queue.js';
 import { storedType } from './audio-type.js';
@@ -458,6 +458,18 @@ async function run() {
     st = { ...st, pushedUntil: 0, floor: limit };
     await db.saveSyncState(st, gen);
     db.resetStampFloor(limit);          // (new stamps come down to at most a day ahead, as the server's own copies are; never below them)
+  }
+
+  // 0. Settings that an older version of the app passed over (LATE_SETTINGS): ask for them once. A pull from the very start brings them anyway.
+  const late = LATE_SETTINGS.slice(st.lateSettings || 0);
+  if (late.length) {
+    if (st.lastSeq) {
+      const rows = await supa.getSettingRows(token, late);
+      stale();
+      await db.applyRemote(rows, { gen });
+    }
+    st = { ...st, lateSettings: LATE_SETTINGS.length };
+    await db.saveSyncState(st, gen);
   }
 
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark

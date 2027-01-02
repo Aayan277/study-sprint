@@ -181,6 +181,13 @@ test('migration: new weights (tuned, or reset) rebuild the memories made with th
     await prepare7([st], async () => rows, w);
     assert.deepEqual(memoryFor(st, w), replay7(w, steps));
   }
+  // The weights change while a card's log is still being read: the slow call with the old ones does not win.
+  clearRebuilt();
+  let arrive;
+  const slow = prepare7([st], () => new Promise(r => { arrive = () => r(rows); }), W7_DEFAULT);
+  await prepare7([st], async () => rows, mine);
+  arrive(); await slow;
+  assert.deepEqual(memoryFor(st, mine), replay7(mine, steps));
   clearRebuilt();
 });
 

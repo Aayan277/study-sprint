@@ -45,10 +45,12 @@ export async function prepare7(states, getLogs, w = W7_DEFAULT) {
   for (const st of states) {
     if (!st || st.state === NEW || savedMemory(st)) continue;
     const r = rebuilt.get(st.cardId);
-    if (r && r.at === st.lastReview) continue;
+    if (r && r.at === st.lastReview && r.key === key) continue;
     let memory = null;
     try { memory = replayRows(w, await getLogs(st.cardId), st.lastReview); } catch (err) { console.error(err); }
-    rebuilt.set(st.cardId, { at: st.lastReview, memory: memory ?? seedMemory(st, w), replayed: !!memory });
+    // (The weights can change while a log is read: an older call must not replace what the call with the new weights made.)
+    if (key !== rebuiltWith && rebuilt.get(st.cardId)?.key === rebuiltWith) continue;
+    rebuilt.set(st.cardId, { key, at: st.lastReview, memory: memory ?? seedMemory(st, w), replayed: !!memory });
   }
 }
 // Was the memory of this card rebuilt from its log (true), seeded from FSRS-6 (false), or not needed / not prepared (undefined)? For tests.

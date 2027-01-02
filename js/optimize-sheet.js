@@ -157,8 +157,10 @@ async function startRun() {
     // (The new weights were judged on your latest reviews, which the fit never saw, with each deck's weights clipped for its steps.)
     if (res.status === 'same') { setRun({ status: 'result', result: { kind: 'same' } }); return; }
     let { before, after } = res;
+    const latestSettings = await db.getSettings();
+    if (usesFsrs7(latestSettings) !== seven) { setRun({ status: 'result', result: { kind: 'switched' } }); return; }       // these weights are for the other scheduler
     // A sync may have changed the setting while we worked (section 7): score the new current weights against the weights the check used.
-    const latest = (await db.getSettings())[setting];
+    const latest = latestSettings[setting];
     // Reset to default pressed while this was running (a reset is saved as { w: null } with a newer time): don't undo it.
     if (latest && latest.w === null && latest.at >= startedAt && JSON.stringify(latest) !== JSON.stringify(started)) {
       setRun({ status: 'result', result: { kind: 'reset' } }); return;
@@ -245,6 +247,8 @@ function resultHTML(r) {
       return `<p class="opt-result"><b>Done.</b> Your current settings already predict your answers as well as the new ones, so nothing changed.</p>`;
     case 'reset':
       return `<p class="opt-result">You reset your parameters while this was running, so nothing changed.</p>`;
+    case 'switched':
+      return `<p class="opt-result">You changed the scheduler while this was running, so nothing changed.</p>`;
     case 'other-device':
       return `<p class="opt-result">Your other device already updated your parameters; they predict as well, so nothing changed.</p>`;
     case 'not-enough':

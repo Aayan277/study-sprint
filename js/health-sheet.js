@@ -11,7 +11,7 @@ import { buildHistories, MIN_REVIEWS } from './fsrs-data.js';
 import { classifyFit, fitAdvice, biasLine, GRADE_WORDS, retentionVerdict, retentionAdvice, hardUse, hardAdvice, HEALTH_MIN_N } from './fit-health.js';
 import { runJob } from './worker-job.js';
 import { retentionByAge, YOUNG_DAYS } from './stats-calc.js';
-import { rowsFrom, deckSchedulerOptions, cleanFsrsParams } from './sched-settings.js';
+import { rowsFrom, deckSchedulerOptions, currentParams, personalW7, usesFsrs7 } from './sched-settings.js';
 import { effectiveDeck } from './deck-tree.js';
 import { $, esc, openSheet, closeSheet, plural } from './ui.js';
 
@@ -26,8 +26,9 @@ export async function runHealthCheck({ now = Date.now(), onProgress = () => {} }
   const [settings, decks, cards, allRows] = await Promise.all([db.getSettings(), db.getDecks(), db.getAll('cards'), db.getAllInPieces('reviewLog')]);
   const rows = rowsFrom(allRows, settings.ignoreBefore);
   const hist = buildHistories(rows);
-  const own = cleanFsrsParams(settings.fsrsParams)?.w || null;
-  const w = own || srs.default_w.slice();
+  const seven = usesFsrs7(settings), params = currentParams(settings);       // (the scheduler that is on is the one that is checked)
+  const own = params?.w || null;
+  const w = seven ? personalW7(settings) : own || srs.default_w.slice();
   const deckOf = new Map(cards.map(c => [c.id, c.deckId]));
   const steps = hist.cards.map(h => deckSchedulerOptions(settings, effectiveDeck(decks, deckOf.get(h.cardId))).relearningSteps.length);
   const retOf = new Map();
@@ -42,12 +43,12 @@ export async function runHealthCheck({ now = Date.now(), onProgress = () => {} }
   const hard = hardUse(rows, now);
   let fit = { status: 'not-enough', n: 0 };
   if (hist.reviews >= 1) {
-    const job = runJob('health', { cards: hist.cards, steps, w, bounds: srs.CLAMP_PARAMETERS(srs.W17_W18_Ceiling, true), today: Math.floor(now / DAY) }, { onProgress, timeoutMs: 60000 });
+    const job = runJob('health', { seven, cards: hist.cards, steps, w, bounds: srs.CLAMP_PARAMETERS(srs.W17_W18_Ceiling, true), today: Math.floor(now / DAY) }, { onProgress, timeoutMs: 60000 });
     const out = await job.promise;
     if (out.status !== 'done') throw new Error(out.message || out.status);
     fit = out.result;
   }
-  return { settings, own: !!own, ownInfo: cleanFsrsParams(settings.fsrsParams), reviews: hist.reviews, fit, ret, hard, canOptimize: hist.reviews >= MIN_REVIEWS, now };
+  return { settings, own: !!own, ownInfo: params, reviews: hist.reviews, fit, ret, hard, canOptimize: hist.reviews >= MIN_REVIEWS, now };
 }
 
 const dateText = day => new Date(day * DAY).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });

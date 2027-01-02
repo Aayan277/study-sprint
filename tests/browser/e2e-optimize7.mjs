@@ -1,5 +1,5 @@
 // Optimize parameters with FSRS-7 (beta) on: the run fits FSRS-7's own 34 weights, saves them as `fsrsParams7`, Review uses them, Reset
-// goes back, and the FSRS-6 tuning is never touched. The sheet itself (Cancel, syncs during a run, no Worker) is the same code for both
+// goes back, and the FSRS-6 tuning is never touched. The sheet itself (Cancel, no Worker) is the same code for both
 // schedulers and is covered by e2e-optimize.mjs. Run with: node tests/browser/run.mjs optimize7
 import { chromium } from './pw.mjs';
 const SP = process.argv[2];
@@ -89,6 +89,38 @@ for (const [w, h, scheme, ui] of [[390, 800, 'light', 'modern'], [390, 800, 'dar
   await p.locator('#optRow').scrollIntoViewIfNeeded(); await fits(p, `${tag} row`); await shot('row');
   const tuned = await buttons(p);
   ok(tuned !== standard, `${tag}: the Review buttons follow the new weights (${standard} → ${tuned})`);
+
+  // ---------- things that change during a run (once is enough: the code is the same in every style) ----------
+  if (w === 390 && ui === 'modern') {
+    // `act` runs on the page as soon as the fit has started; the result's text comes back.
+    const during = async (act, arg) => {
+      await settingsPage(p);
+      await p.click('#optOpen'); await p.waitForSelector('#sheet[open] [data-opt]');
+      if (await p.locator('#optAgain').count()) await p.click('#optAgain');
+      await p.evaluate(({ act, arg }) => {
+        new MutationObserver((_, o) => {
+          if (!/^Finding your settings/.test(document.getElementById('optLive')?.textContent || '')) return;
+          o.disconnect();
+          import('./js/db.js').then(db => db.setSetting(act, arg));
+        }).observe(document.getElementById('sheet'), { subtree: true, childList: true, characterData: true });
+      }, { act, arg });
+      await p.click('#optGo'); await p.waitForSelector('#optDone', { timeout: 150000 });
+      const text = await p.textContent('#optDone');
+      await p.click('#optClose');
+      return text;
+    };
+    const put = (key, value) => p.evaluate(async ([k, v]) => (await import('./js/db.js')).setSetting(k, v), [key, value]);
+    const none = { w: null, at: 2, version: 'fsrs-7' };
+    await put('fsrsParams7', none);
+    ok((await during('fsrsParams7', { ...mine, at: Date.now() + 1 })).includes('Your other device already updated your parameters'), `${tag}: equally good FSRS-7 weights that sync in during the run are kept`);
+    ok(JSON.stringify((await setting(p, 'fsrsParams7')).w) === JSON.stringify(mine.w), `${tag}: unchanged`);
+    await put('fsrsParams7', none);
+    ok((await during('fsrsParams7', { w: null, at: Date.now() + 60000, version: 'fsrs-7' })).includes('You reset your parameters while this was running'), `${tag}: a reset during the run stands`);
+    ok((await setting(p, 'fsrsParams7')).w === null, `${tag}: no weights were saved`);
+    ok((await during('fsrsVersion', 6)).includes('You changed the scheduler while this was running, so nothing changed.'), `${tag}: switching to FSRS-6 during the run stops it from claiming new settings`);
+    ok((await setting(p, 'fsrsParams7')).w === null && JSON.stringify(await setting(p, 'fsrsParams')) === JSON.stringify(SIX), `${tag}: nothing was saved for either`);
+    await put('fsrsVersion', 7); await put('fsrsParams7', mine);
+  }
 
   // ---------- Reset to default, and the other scheduler ----------
   await settingsPage(p);
