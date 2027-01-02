@@ -6,6 +6,8 @@
 //   2. Answer times. A card that takes you longer than usual waits up to 20% longer; a quick one comes back up to 20% sooner.
 // Every target is also lowered a little, so your average recall stays about what plain FSRS would give for the same setting.
 // Where the numbers come from: a simulated year on 113 real decks (about 7% less study time at the same average recall at 90%).
+// Cards answered on two devices (sync-replay.js) and Anki imports (import-screen.js) keep FSRS's own gaps on purpose: devices must agree on
+// the date, and answer times can differ between them. The rule is back at the next answer.
 
 import { getLogsSince } from './db.js';
 import { examInfo } from './exam.js';
@@ -13,7 +15,7 @@ import { usesFsrs7 } from './sched-settings.js';
 
 const SLOPE = 0.1;                    // how far the target moves (in log odds) each time a memory lasts twice as long
 const MIDDLE_DAYS = 30;               // a memory of 30 days gets no uneven shift
-const MAX_DAYS = 3650;
+const MAX_DAYS = 36500;               // FSRS's own limit, 100 years
 const TIMES_DAYS = 365;               // how far back answer times are read
 const OVERHEAD_MS = 3000;             // turning the card and rating it, added to every answer time
 

@@ -89,6 +89,36 @@ for (let i = 0; i < 2; i++) {
 const rest = await expected('g-3'), quick = Object.keys(saved).includes('g-0') ? saved['g-0'] : (await expected('g-0')).rule[1];
 ok(quick < rest.rule[1], `the quick card waits less than a slow one with the same memory: ${quick} and ${rest.rule[1]} days`);
 
+// ---------- an open session starts again when the setting changes, here or on another device; practice uses the rule too ----------
+const restarts = await page.evaluate(async () => {
+  const db = await import('./js/db.js'), out = [];
+  let v = db.scheduleVersion();
+  const step = () => { out.push(db.scheduleVersion() !== v); v = db.scheduleVersion(); };
+  await db.setSetting('gapRule', false); step();
+  const t = Date.now() + 1000;
+  await db.applyRemote([{ store: 'settings', id: 'gapRule', data: { value: 'junk' }, updated_at: t, seq: 1, deleted: false }]); out.push((await db.getSettings()).gapRule); step();
+  await db.applyRemote([{ store: 'settings', id: 'gapRule', data: { value: true }, updated_at: t + 1, seq: 2, deleted: false }]); out.push((await db.getSettings()).gapRule); step();
+  return out;
+});
+ok(JSON.stringify(restarts) === '[true,false,false,true,true]', 'a change here or from sync restarts an open session, junk from sync does nothing: ' + restarts);
+const practice = await page.evaluate(async () => {
+  const db = await import('./js/db.js'), { savePracticeAnswer } = await import('./js/practice-save.js');
+  const [settings, decks, states, cards] = [await db.getSettings(), await db.getDecks(), await db.getAll('cardStates'), await db.getAll('cards')];
+  const st = states.find(s => s.due < Date.now());
+  const data = { settings, decks, statesById: new Map(states.map(s => [s.cardId, s])), examCaps: new Map(), playedToday: new Set(), newLeft: new Map(), speed: new Map() };
+  const entry = { card: cards.find(c => c.id === st.cardId), ok: true, ms: 4000, limitMs: 0, chars: 8, given: 'x' };
+  // (worked out before the answer is saved, for the rating that practice gives)
+  const { previewIntervals } = await import('./js/srs.js'), { deckSchedulerOptions } = await import('./js/sched-settings.js'), { loadGapTimes, gapOptions } = await import('./js/gap-rule.js');
+  const o = deckSchedulerOptions(settings, null), now = Date.now(), times = await loadGapTimes(settings);
+  const plain = previewIntervals(st, o, now), rule = previewIntervals(st, { ...o, ...gapOptions(settings, null, times, st.cardId, now) }, now);
+  const undo = { ...st };
+  await savePracticeAnswer(data, entry, { source: 'test', qtype: 'typing', fmt: 'type', untimed: true });
+  const after = (await db.getAll('cardStates')).find(s => s.cardId === st.cardId).scheduledDays;
+  await db.putStates([undo]);
+  return { rating: entry.rating, after, plain: Math.round(plain[entry.rating] / 86400000), rule: Math.round(rule[entry.rating] / 86400000) };
+});
+ok(practice.after === practice.rule && practice.rule !== practice.plain, 'a practice answer gets the gap of the rule: ' + JSON.stringify(practice));
+
 // ---------- off again, FSRS-7, an exam ----------
 await openAdvanced(); await page.uncheck('#gapRule');
 await page.waitForFunction(async () => (await (await import('./js/db.js')).getSettings()).gapRule === false);

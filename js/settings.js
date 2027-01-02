@@ -534,7 +534,11 @@ function wireAdvanced(el) {
     $('fsrsChips').querySelector('input:checked')?.focus();
   }));
   // Time-saving gaps (FSRS-6 only, so the row is not there with FSRS-7). It changes the next gap of each card you answer, not today's dates.
-  $('gapRule')?.addEventListener('change', e => { app.settings.gapRule = e.target.checked; db.setSetting('gapRule', app.settings.gapRule); });
+  $('gapRule')?.addEventListener('change', async e => {
+    app.settings.gapRule = e.target.checked;
+    await db.setSetting('gapRule', app.settings.gapRule);
+    window.dispatchEvent(new Event('own-changed'));       // the Own section, if it is open: its trust test can't run with this on
+  });
   // Own model: nothing of it is loaded until the section is opened for the first time.
   let ownWired = false;
   $('ownSection').addEventListener('toggle', async () => {

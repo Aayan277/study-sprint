@@ -23,9 +23,9 @@ test('target: lower for cards that fade fast, higher for cards that last, and lo
   for (const s of [3, 30, 300]) assert.ok(unevenTarget(s, 0.8) < unevenTarget(s, 0.9) && unevenTarget(s, 0.9) < unevenTarget(s, 0.97));       // the Target retention setting still counts
 });
 
-test('gap: whole days from 1 to 3,650, longer for a longer memory', () => {
+test('gap: whole days from 1 to 36,500, longer for a longer memory', () => {
   let last = 0;
-  for (const s of [0.01, 0.5, 1, 3, 10, 30, 100, 1000, 36500]) { const d = gapDays(s, W20, 0.9); assert.ok(Number.isInteger(d) && d >= 1 && d <= 3650 && d >= last); last = d; }
+  for (const s of [0.01, 0.5, 1, 3, 10, 30, 100, 1000, 36500]) { const d = gapDays(s, W20, 0.9); assert.ok(Number.isInteger(d) && d >= 1 && d <= 36500 && d >= last); last = d; }
   assert.ok(gapDays(4, W20, 0.9) > 4 * 1.5);        // plain FSRS at 90% gives the stability itself
 });
 
@@ -80,7 +80,8 @@ const lib = fileURLToPath(new URL('../node_modules/ts-fsrs/package.json', import
 if (!existsSync(lib)) test('SKIPPED: the scheduler tests need ts-fsrs (npm install)', { skip: true }, () => {});
 else {
   register('./sim/loader.mjs', import.meta.url);
-  const { rate, previewIntervals } = await import('../js/srs.js');
+  const { rate, previewIntervals, useOwnPlan } = await import('../js/srs.js');
+  const ownTools = await import('../js/own-plan.js');
   const base = { ...schedulerOptions({}), fuzz: false }, gap = { ms: 8000, typical: 11000 };
   const review = (stability, over = {}) => ({ cardId: 'c', due: NOW, stability, difficulty: 5, elapsedDays: 0, scheduledDays: Math.round(stability), learningSteps: 0, reps: 5, lapses: 0, state: 2, lastReview: NOW - Math.round(stability) * DAY, ...over });
   const strip = ({ due, scheduledDays, ...memory }) => memory;
@@ -109,6 +110,15 @@ else {
       for (const r of [2, 3, 4]) assert.equal(rate('c', review(s), r, { ...opts, ...(balance ? { balance: { load: new Map() } } : {}) }, NOW).due - NOW, shown[r]);
       if (!balance) assert.ok(shown[2] < shown[3] && shown[3] < shown[4]);
     }
+  });
+
+  test('scheduler: a plan from the Own model wins over the rule', () => {
+    useOwnPlan(ownTools);                            // (Review hands these over when an Own session starts)
+    const st = review(20), ownPlan = { cardId: 'c', lastReview: st.lastReview, at: NOW, days: { 2: 3, 3: 50, 4: 90 } };
+    const plain = rate('c', st, 3, { ...base, ownPlan }, NOW);
+    assert.equal(plain.scheduledDays, 50);
+    assert.deepEqual(rate('c', st, 3, { ...base, ownPlan, gap }, NOW), plain);
+    useOwnPlan(null);
   });
 
   test('scheduler: the maximum interval and random fuzz still apply', () => {
