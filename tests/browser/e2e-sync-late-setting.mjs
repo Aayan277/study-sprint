@@ -41,6 +41,8 @@ await run(async seq => {
   await db.setSetting('syncState', { ...old, lastSeq: seq });
 }, seq);
 ok((await settings()).fsrsParams7 === null, 'before: no FSRS-7 tuning here');
+const first = await syncNow();
+ok(first.state === 'done' && first.applied === 1, 'the sync that brings it says so, so open screens are drawn again: ' + first.applied);
 await settle();
 const s = await settings();
 ok(JSON.stringify(s.fsrsParams7?.w) === JSON.stringify(tuned.w), 'after the update the tuning arrives, although the bookmark was past it');

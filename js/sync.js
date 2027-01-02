@@ -461,12 +461,13 @@ async function run() {
   }
 
   // 0. Settings that an older version of the app passed over (LATE_SETTINGS): ask for them once. A pull from the very start brings them anyway.
+  let applied = 0;
   const late = LATE_SETTINGS.slice(st.lateSettings || 0);
   if (late.length) {
     if (st.lastSeq) {
       const rows = await supa.getSettingRows(token, late);
       stale();
-      await db.applyRemote(rows, { gen });
+      applied += await db.applyRemote(rows, { gen });
     }
     st = { ...st, lateSettings: LATE_SETTINGS.length };
     await db.saveSyncState(st, gen);
@@ -475,7 +476,7 @@ async function run() {
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark
   //    (pullStart, sync-merge.js): a change numbered below it can have become visible after the bookmark moved past it.
   //    Those rows come again and are skipped as already applied. The bookmark itself only ever moves forward.
-  let applied = 0, pulled = 0, gotNotes = false;
+  let pulled = 0, gotNotes = false;
   st = startPull(st, Date.now());
   let from = pullStart(st);
   // (The loop itself, pullPages in sync-merge.js, asks for the next page while the one before is being saved.)
