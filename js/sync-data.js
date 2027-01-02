@@ -10,7 +10,7 @@
 //                                          delete their copy too instead of sending it back
 //   settings '_times'          { setting: when it last changed } for the settings that sync
 
-import { cleanFsrsParams, cleanIgnoreBefore } from './sched-settings.js';
+import { cleanFsrsParams, cleanFsrsParams7, cleanIgnoreBefore } from './sched-settings.js';
 import { isMarkKey, validMark } from './media-sweep.js';
 import { acceptStatsLayout } from './stats-layout.js';
 import { LEARN_ORDERS } from './queue.js';
@@ -23,6 +23,7 @@ export const SYNCED_SETTINGS = [
   'targetRetention', 'newPerDay', 'learningSteps', 'relearningSteps', 'maxInterval', 'fuzz',
   'leechThreshold', 'leechAction', 'reviewLimit', 'learnOrder', 'easyDays', 'restDays', 'idleDays', 'rescue', 'dailyGoal', 'playCountsAsReviews',
   'fsrsParams',         // your own FSRS weights from the optimizer (null = the standard ones); newest wins
+  'fsrsParams7',        // the same for FSRS-7 (34 numbers). Older app versions ignore it
   'ignoreBefore',       // 'YYYY-MM-DD' or null: the optimizer and health check ignore reviews before this day; newest wins
   'statsLayout',        // which Stats cards show, their order and width (js/stats-layout.js); null = the default; newest wins
   'fsrsVersion'         // 6 (FSRS-6, standard) or 7 (FSRS-7, beta); newest wins. Older app versions ignore it (docs/design/fsrs7-plan.md)
@@ -37,16 +38,16 @@ export const isSyncedSetting = key => SYNCED_SETTINGS.includes(key) || (typeof k
 export const SETTING_TIMES = '_times';
 
 // A synced setting that came in from outside (the server or a backup): { ok: true, value } with the value cleaned, or
-// { ok: false } when it is junk and must be ignored. fsrsParams is checked; null is a real value (the standard settings).
+// { ok: false } when it is junk and must be ignored. fsrsParams and fsrsParams7 are checked; null is a real value (the standard settings).
 export function acceptSetting(key, value) {
   if (key === 'ignoreBefore') return value === null || value === undefined ? { ok: true, value: null } : cleanIgnoreBefore(value) ? { ok: true, value } : { ok: false };
   if (key === 'statsLayout') return acceptStatsLayout(value);
   if (key === 'learnOrder') return LEARN_ORDERS.includes(value) ? { ok: true, value } : { ok: false };      // 'before' | 'mixed' | 'after'; junk is ignored
   if (key === 'fsrsVersion') return value === 6 || value === 7 ? { ok: true, value } : { ok: false };
   if (isMarkKey(key)) return validMark(value) ? { ok: true, value } : { ok: false };
-  if (key !== 'fsrsParams') return { ok: true, value };
+  if (key !== 'fsrsParams' && key !== 'fsrsParams7') return { ok: true, value };
   if (value === null || value === undefined) return { ok: true, value: null };
-  const clean = cleanFsrsParams(value);
+  const clean = key === 'fsrsParams7' ? cleanFsrsParams7(value) : cleanFsrsParams(value);
   return clean ? { ok: true, value: clean } : { ok: false };
 }
 

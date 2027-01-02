@@ -24,7 +24,7 @@ import { speak, stopSpeaking, canSpeak, stepsSpeech, elementsSpeech } from './sp
 import { parseStructured, suggestRating } from './steps.js';
 import { maskMath } from './math.js';
 import { mountScratch } from './scratchpad.js';
-import { deckSchedulerOptions, personalW20, usesFsrs7 } from './sched-settings.js';
+import { deckSchedulerOptions, personalW20, personalW7, usesFsrs7 } from './sched-settings.js';
 import { loadByDay } from './balance.js';
 import { examOptions, examSchedule, examIsClose } from './exam.js';
 import { loadAll, countFor, studyDeckIds, dueTomorrow, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy, liftReviewLimit } from './study-data.js';
@@ -284,7 +284,7 @@ function nextCard(el) {
   R.prep = null;
   preparePlan();
   if (usesFsrs7(R.settings)) {
-    const p = prepare7([R.statesById.get(R.current.card.id)], db.getCardLogs).catch(err => console.error(err));
+    const p = prepare7([R.statesById.get(R.current.card.id)], db.getCardLogs, personalW7(R.settings)).catch(err => console.error(err));
     R.prep = { id: R.current.card.id, done: false, p };
     p.then(() => { if (R?.prep?.p === p) R.prep.done = true; });
   }
@@ -872,7 +872,7 @@ async function answer(el, rating) {
   const prev = R.statesById.get(id) || null;
   if (R.ownPrep) { try { await settlePlan(); } catch { /* no plan: FSRS schedules */ } }
   const now = Date.now();
-  if (usesFsrs7(R.settings)) await prepare7([prev], db.getCardLogs);       // (nearly always done already, see nextCard)
+  if (usesFsrs7(R.settings)) await prepare7([prev], db.getCardLogs, personalW7(R.settings));       // (nearly always done already, see nextCard)
   const opts = schedFor(item.card, now);
   // Own's shadow record: the scheduling FSRS's chance of remembering the card, worked out from its state before this answer is rated.
   const gate = R.ownWait, pFsrs = R.ownOn !== false && prev?.state === REVIEW ? recallNow(prev, opts, now) : null;

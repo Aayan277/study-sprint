@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { fit, fitChecked, splitHistories, clipWeights, mulberry32 } from '../../js/fsrs-fit.js';
 import { W7_DEFAULT, clipWeights7 } from '../../js/fsrs7-model.js';
 import { execSync } from 'node:child_process';
+import { fit7, fitChecked7 } from '../../js/fsrs7-fit.js';
 import { toHistories, truncate, eval6, eval7, headRates, evalConst, refuseInsideRepo } from './lib.mjs';
 
 const ROOT = process.env.FSRS_DATA || join(homedir(), 'fsrs-data');
@@ -63,6 +64,11 @@ function scoreScenario(user, scenario, cards, skipped, cap) {
     return score6(clip6(r.status === 'better' ? r.w : DEFAULT_W), { status: r.status, reason: r.reason });
   });
   add('fsrs7_default', () => eval7(split.test, W7_DEFAULT));
+  add('fsrs7_tuned', () => eval7(split.test, drive(fit7(split.head))));
+  add('fsrs7_app', () => {
+    const r = drive(fitChecked7({ cards: split.head }));
+    return { ...eval7(split.test, r.status === 'better' ? r.w : W7_DEFAULT), status: r.status, reason: r.reason };
+  });
   add('base_rate', () => ({ ...evalConst(split.test, headRates(split.head)), rates: headRates(split.head) }));   // constant recall rate of the train half
   const rs = readWeights(user, scenario);                   // reference fits by fsrs-rs (rs-weights.mjs); used only for the very same split
   if (rs) {

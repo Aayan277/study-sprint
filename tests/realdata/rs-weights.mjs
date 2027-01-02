@@ -32,20 +32,24 @@ async function loadBinding() {
 }
 
 // One item per review after the first: the card's history up to that review (the last one is the target). FSRS-6 gets whole-day
-// gaps, FSRS-7 fractional days (tFrac, sliced to the head length). Returns weights or null.
+// gaps, FSRS-7 fractional days (tFrac, sliced to the head length). For FSRS-7 the items are in time order and carry their card's number:
+// its recency weighting goes by the order of the items, and the numbers switch on fsrs-rs's own FSRS-7 batching. Returns weights or null.
 async function train(b, cards, model) {
-  const v7 = model === 'fsrs7', items = [];
-  for (const c of cards) {
+  const v7 = model === 'fsrs7';
+  let list = [];                              // { item, card, seq }
+  for (const [card, c] of cards.entries()) {
     const n = c.ratings.length;
     const revs = [];
     for (let i = 0; i < n; i++) {
       revs.push(new b.FSRSBindingReview(c.ratings[i], i === 0 ? 0 : (v7 ? c.tFrac[i] : c.deltas[i])));
-      if (i >= 1) items.push(new b.FSRSBindingItem(revs.length > MAX_SEQ ? revs.slice(-MAX_SEQ) : revs.slice()));
+      if (i >= 1) list.push({ item: new b.FSRSBindingItem(revs.length > MAX_SEQ ? revs.slice(-MAX_SEQ) : revs.slice()), card, seq: c.seq[i] });
     }
   }
+  if (v7) list = list.sort((x, y) => x.seq - y.seq);
+  const items = list.map(x => x.item);
   if (!items.length) return { w: null, why: 'no items' };
   try {
-    const w = await b.computeParameters(items, { modelVersion: v7 ? 'FSRS-7' : 'FSRS-6', ...SETTINGS });
+    const w = await b.computeParameters(items, { modelVersion: v7 ? 'FSRS-7' : 'FSRS-6', ...SETTINGS, ...(v7 ? { cardIds: list.map(x => x.card) } : {}) });
     return Array.isArray(w) && w.length === (v7 ? 34 : 21) && w.every(Number.isFinite) ? { w } : { w: null, why: 'bad output' };
   } catch (e) { return { w: null, why: String(e?.message || e).slice(0, 200) }; }
 }

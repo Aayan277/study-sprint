@@ -529,7 +529,7 @@ export function splitHistories(cards, trainShare = 0.8) {
     let day = c.day0 || 0, keep = 0;
     const absolute = new Int32Array(c.ratings.length);
     for (let i = 0; i < c.ratings.length; i++) { day += c.deltas[i]; absolute[i] = day; if (day <= cutoff) keep = i + 1; }
-    if (keep) head.push({ ...c, deltas: c.deltas.slice(0, keep), ratings: c.ratings.slice(0, keep), scored: c.scored.slice(0, keep) });
+    if (keep) head.push({ ...c, deltas: c.deltas.slice(0, keep), ratings: c.ratings.slice(0, keep), scored: c.scored.slice(0, keep), ...(c.tFrac ? { tFrac: c.tFrac.slice(0, keep), seq: c.seq?.slice(0, keep) } : {}) });       // (tFrac and seq: FSRS-7 only)
     test.push({ ...c, scored: c.scored.map((x, i) => (absolute[i] > cutoff ? x : 0)) });
   }
   return { head, test, cutoff };

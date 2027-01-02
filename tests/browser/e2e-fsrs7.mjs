@@ -59,14 +59,18 @@ ok(JSON.stringify(chipText) === JSON.stringify(['FSRS-6 (standard)', 'FSRS-7 (be
 ok((await page.textContent('#fsrsLbl')) === 'Scheduler', 'the row is labelled Scheduler');
 ok(await page.locator('#fsrsHint').count() === 0 && chipText[1].includes('beta'), 'no hint text: the Beta chip is all the row says (the rest is in Help)');
 ok(await page.$eval('input[name=fsrsVersion][value="6"]', r => r.checked) && (await setting(page, 'fsrsVersion')) === 6, 'FSRS-6 is selected by default');
-ok(!(await page.textContent('#optStatus')).includes('FSRS-7'), 'with FSRS-6 the Optimize row is as before');
+const optRow = () => page.$eval('#optRow', r => r.textContent.replace(/\s+/g, ' ').trim());
+const rowBefore = await optRow();
+// Choose a scheduler, and wait until Settings has been drawn again (the row is a new element then).
+const choose = async v => {
+  await page.evaluate(() => { window.__oldRow = document.getElementById('optRow'); });
+  await page.click(`#fsrsChips label:has(input[value="${v}"])`);
+  await page.waitForFunction(() => { const r = document.getElementById('optRow'); return r && r !== window.__oldRow; });
+};
 await sideways(page, 'Settings');
-await page.click('#fsrsChips label:has(input[value="7"])');
-await page.waitForFunction(() => document.getElementById('optStatus')?.textContent.includes('FSRS-7'));      // (Settings is drawn again after the choice)
+await choose(7);
 ok((await setting(page, 'fsrsVersion')) === 7, 'choosing FSRS-7 saves the setting');
-ok((await page.textContent('#optStatus')) === 'Personal tuning for FSRS-7 is coming; using standard FSRS-7 settings.', 'with FSRS-7 on the Optimize row says tuning is coming');
-ok(await page.$eval('#optOpen', b => b.disabled), 'and the Optimize button is off');
-ok((await page.textContent('#optWhy')) === 'Your FSRS-6 tuning is kept for when you switch back.' && (await page.getAttribute('#optOpen', 'aria-describedby')).includes('optWhy'), 'with a note that FSRS-6 tuning is kept (no empty description)');
+ok((await optRow()) === rowBefore && /Available after 400 reviews/.test(rowBefore), 'the Optimize row works the same under FSRS-7 (here: not enough reviews yet): ' + await optRow());
 ok(await page.evaluate(() => document.activeElement?.matches?.('input[name=fsrsVersion]')), 'focus stays on the Scheduler choice');
 ok(await page.evaluate(() => !!document.querySelector('#screen > .view #fsrsChips') && !document.querySelector('#screen > .screen-head')), 'Settings is drawn again inside its screen box (it kept its width and padding)');
 await page.screenshot({ path: SP + '/fsrs7-settings.png', fullPage: true });
@@ -104,10 +108,9 @@ await page.screenshot({ path: SP + '/fsrs7-after.png', fullPage: true });
 // back to FSRS-6: make two cards due again and review them
 await page.goto(URL + '#/settings'); await page.waitForSelector('#advanced');
 await page.evaluate(() => { document.getElementById('advanced').open = true; });
-await page.click('#fsrsChips label:has(input[value="6"])');
-await page.waitForFunction(() => !document.getElementById('optStatus')?.textContent.includes('FSRS-7'));
+await choose(6);
 ok((await setting(page, 'fsrsVersion')) === 6, 'switching back saves FSRS-6');
-ok(!(await page.textContent('#optStatus')).includes('FSRS-7'), 'the Optimize row is back to normal');
+ok((await optRow()).startsWith('Personal parameters'), 'the Optimize row is still there');
 const before6 = await states(page);
 await run(page, async () => {
   const db = await import('./js/db.js');
@@ -129,8 +132,7 @@ ok(after['f7-1'].fsrs7 && after['f7-1'].fsrs7.at === after['f7-1'].lastReview, '
 // on again: the stale card is rebuilt from its history
 await page.goto(URL + '#/settings'); await page.waitForSelector('#advanced');
 await page.evaluate(() => { document.getElementById('advanced').open = true; });
-await page.click('#fsrsChips label:has(input[value="7"])');
-await page.waitForFunction(() => document.getElementById('optStatus')?.textContent.includes('FSRS-7'));
+await choose(7);
 // Only f7-0 may be in this session. FSRS-7 sets a Good on a new card (f7-4, reviewed above) to come back after about 14 hours, and a
 // learning card due before the 4am rollover is "due today": the session then shows it early instead of ending, which is right
 // but depends on the time of day the test runs. So park every learning card a few days out, the same way f7-0 is made due.

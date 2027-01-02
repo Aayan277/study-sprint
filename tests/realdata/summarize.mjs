@@ -13,8 +13,9 @@ const inFile = process.argv[2] || join(ROOT, 'results', 'results.jsonl');
 const outFile = process.argv[3] || join(ROOT, 'results', 'summary.md');
 refuseInsideRepo('the data folder (FSRS_DATA)', ROOT);
 refuseInsideRepo('the summary output path', outFile);
-const MODELS = ['base_rate', 'fsrs6_default', 'fsrs6_tuned', 'fsrs6_app', 'fsrs7_default', 'fsrs6_rs', 'fsrs7_rs'];
-const PAIRS = [['fsrs7_default', 'fsrs6_default'], ['fsrs7_default', 'fsrs6_app'], ['fsrs7_default', 'fsrs6_tuned'], ['fsrs6_tuned', 'fsrs6_default'],
+const MODELS = ['base_rate', 'fsrs6_default', 'fsrs6_tuned', 'fsrs6_app', 'fsrs7_default', 'fsrs7_tuned', 'fsrs7_app', 'fsrs6_rs', 'fsrs7_rs'];
+const PAIRS = [['fsrs7_app', 'fsrs6_app'], ['fsrs7_app', 'fsrs7_default'], ['fsrs7_tuned', 'fsrs6_app'], ['fsrs7_tuned', 'fsrs7_default'], ['fsrs7_tuned', 'fsrs7_rs'],
+  ['fsrs7_default', 'fsrs6_default'], ['fsrs7_default', 'fsrs6_app'], ['fsrs7_default', 'fsrs6_tuned'], ['fsrs6_tuned', 'fsrs6_default'],
   ['fsrs6_app', 'fsrs6_default'], ['fsrs6_rs', 'fsrs6_tuned'], ['fsrs6_rs', 'fsrs6_default'], ['fsrs7_rs', 'fsrs7_default'], ['fsrs7_rs', 'fsrs6_rs'],
   ['fsrs7_rs', 'fsrs6_tuned'], ['fsrs7_rs', 'fsrs6_app'], ['fsrs7_default', 'base_rate'], ['fsrs7_rs', 'base_rate'], ['fsrs6_app', 'base_rate']];
 const METRICS = [['logLoss', 'log loss', false], ['rmse', 'RMSE (bins)', false], ['auc', 'AUC', true]];     // [key, label, higherIsBetter]
@@ -79,6 +80,9 @@ for (const scn of ['full', 'first1000', 'first5000']) {
   const st = new Map();
   for (const u of have) { const m = u.scenarios[scn].models.fsrs6_app; if (m) { const k = m.status + (m.reason ? ` (${m.reason})` : ''); st.set(k, (st.get(k) || 0) + 1); } }
   out(`fsrs6_app outcome: ${[...st].map(([k, v]) => `${k} ${v}`).join(', ') || '-'}`);
+  const s7 = new Map();
+  for (const u of have) { const m = u.scenarios[scn].models.fsrs7_app; if (m) { const k = m.status + (m.reason ? ` (${m.reason})` : ''); s7.set(k, (s7.get(k) || 0) + 1); } }
+  out(`fsrs7_app outcome: ${[...s7].map(([k, v]) => `${k} ${v}`).join(', ') || '-'}`);
   const tr = new Map();
   for (const u of have) { const m = u.scenarios[scn].models.fsrs6_tuned; if (m) tr.set(m.status, (tr.get(m.status) || 0) + 1); }
   out(`fsrs6_tuned status: ${[...tr].map(([k, v]) => `${k} ${v}`).join(', ') || '-'}`);

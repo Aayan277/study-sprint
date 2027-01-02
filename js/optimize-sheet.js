@@ -1,6 +1,7 @@
 // "Optimize FSRS parameters": the sheet opened from Settings → Study → Advanced scheduling → Personal parameters.
-// It fits your own FSRS-6 weights to your review history (js/fsrs-fit.js, in a background worker), keeps them only if they
-// predict your answers better than the ones in use, and saves them as the synced setting `fsrsParams`.
+// It fits your own weights, for the scheduler that is on, to your review history in a background worker, keeps them only if they
+// predict your answers better than the ones in use, and saves them as a synced setting:
+//   FSRS-6: js/fsrs-fit.js, `fsrsParams`        FSRS-7: js/fsrs7-fit.js, `fsrsParams7`
 // Design, wording and reasons: docs/design/fsrs-optimizer-plan.md (sections 5 to 8 and 14).
 //
 // The pieces here:
@@ -15,7 +16,9 @@
 import * as db from './db.js';
 import { buildHistories, MIN_REVIEWS } from './fsrs-data.js';
 import { fitChecked, judge, splitHistories, HOLDOUT_SHARE, HOLDOUT_MIN } from './fsrs-fit.js';
-import { deckSchedulerOptions, FSRS_VERSION, rowsFrom } from './sched-settings.js';
+import { fitChecked7, judge7 } from './fsrs7-fit.js';
+import { W7_DEFAULT, clipWeights7 } from './fsrs7-model.js';
+import { deckSchedulerOptions, FSRS_VERSION, FSRS7_PARAMS_VERSION, usesFsrs7, rowsFrom } from './sched-settings.js';
 import { effectiveDeck } from './deck-tree.js';
 import { $, esc, openSheet, closeSheet, toast } from './ui.js';
 
@@ -26,12 +29,12 @@ const num = n => Math.round(n).toLocaleString('en');
 const word = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 
 // ---------- running a fit ----------
-// runFit(input, { onProgress, onFallback, timeoutMs, useWorker }) → { promise, cancel }.
+// runFit(input, { seven, onProgress, onFallback, timeoutMs, useWorker }) → { promise, cancel }. seven = fit FSRS-7 (else FSRS-6).
 // The promise always resolves (never rejects) with one of:
-//   { status: 'done', result, inWorker }   result is what fitChecked() returned
+//   { status: 'done', result, inWorker }   result is what fitChecked() or fitChecked7() returned
 //   { status: 'cancelled' }   { status: 'timeout' }   { status: 'error', message }
 // Typed arrays are copied into the worker (not moved), because the page needs the histories again to judge the result.
-export function runFit(input, { onProgress = () => {}, onFallback = () => {}, timeoutMs = TIME_LIMIT_MS, useWorker = true } = {}) {
+export function runFit(input, { seven = false, onProgress = () => {}, onFallback = () => {}, timeoutMs = TIME_LIMIT_MS, useWorker = true } = {}) {
   let finish, worker = null, timer = 0, stopped = false;
   const promise = new Promise(resolve => {
     finish = outcome => {
@@ -49,7 +52,7 @@ export function runFit(input, { onProgress = () => {}, onFallback = () => {}, ti
   const runOnPage = () => {
     onFallback();
     let it;
-    try { it = fitChecked(input); } catch (err) { finish({ status: 'error', message: String(err?.message || err) }); return; }
+    try { it = (seven ? fitChecked7 : fitChecked)(input); } catch (err) { finish({ status: 'error', message: String(err?.message || err) }); return; }
     const step = () => {
       if (stopped) return;
       const end = performance.now() + SLICE_MS;
@@ -86,7 +89,7 @@ export function runFit(input, { onProgress = () => {}, onFallback = () => {}, ti
     const w = worker; worker = null; w?.terminate();
     if (!heard) runOnPage(); else finish({ status: 'error', message: e.message || 'The worker stopped.' });
   };
-  try { worker.postMessage({ type: 'fit', input }); } catch (err) { worker.onerror({ message: String(err) }); }
+  try { worker.postMessage({ type: seven ? 'fit7' : 'fit', input }); } catch (err) { worker.onerror({ message: String(err) }); }
   return { promise, cancel };
 }
 
@@ -118,17 +121,20 @@ async function startRun() {
     const [settings, decks, cards, rows] = await Promise.all([db.getSettings(), db.getDecks(), db.getAll('cards'), db.getAllInPieces('reviewLog')]);
     if (mine !== token) return;
     const hist = buildHistories(rowsFrom(rows, settings.ignoreBefore));       // ("Ignore reviews before" in Advanced scheduling)
-    const started = settings.fsrsParams;                        // to notice a sync that changes it while we work
-    const current = started?.w || srs.default_w.slice();
+    const seven = usesFsrs7(settings), setting = seven ? 'fsrsParams7' : 'fsrsParams';
+    const standard = seven ? [...W7_DEFAULT] : srs.default_w.slice();
+    const started = settings[setting];                        // to notice a sync that changes it while we work
+    const current = started?.w || standard;
     const deckOf = new Map(cards.map(c => [c.id, c.deckId]));
     const steps = hist.cards.map(h => deckSchedulerOptions(settings, effectiveDeck(decks, deckOf.get(h.cardId))).relearningSteps.length);
-    const clip = (w, n) => srs.clipParameters(w, n, true);
+    const clip = seven ? clipWeights7 : (w, n) => srs.clipParameters(w, n, true);
     if (hist.reviews < MIN_REVIEWS) { setRun({ status: 'result', result: { kind: 'not-enough', reviews: hist.reviews, ignoring: settings.ignoreBefore } }); return; }
     run.counts = { reviews: hist.reviews, cards: hist.cardsUsed };
     paintLive();
-    const input = { cards: hist.cards, steps, current, defaults: srs.default_w.slice(), bounds: srs.CLAMP_PARAMETERS(srs.W17_W18_Ceiling, true) };
+    const input = seven ? { cards: hist.cards, current } : { cards: hist.cards, steps, current, defaults: standard, bounds: srs.CLAMP_PARAMETERS(srs.W17_W18_Ceiling, true) };
     let lastKey = '';
     handle = runFit(input, {
+      seven,
       onFallback: () => { if (mine === token && run) { run.note = 'This may make the app slower until it\'s done.'; draw(); } },
       onProgress: p => {
         const key = p.phase + Math.floor(p.progress * 100);
@@ -152,14 +158,15 @@ async function startRun() {
     if (res.status === 'same') { setRun({ status: 'result', result: { kind: 'same' } }); return; }
     let { before, after } = res;
     // A sync may have changed the setting while we worked (section 7): score the new current weights against the weights the check used.
-    const latest = (await db.getSettings()).fsrsParams;
+    const latest = (await db.getSettings())[setting];
     // Reset to default pressed while this was running (a reset is saved as { w: null } with a newer time): don't undo it.
     if (latest && latest.w === null && latest.at >= startedAt && JSON.stringify(latest) !== JSON.stringify(started)) {
       setRun({ status: 'result', result: { kind: 'reset' } }); return;
     }
     if (JSON.stringify(latest) !== JSON.stringify(started)) {
       const { test } = splitHistories(hist.cards, HOLDOUT_SHARE);
-      const v = judge(test, steps, latest?.w || srs.default_w.slice(), res.headFitted, clip);
+      const now = latest?.w || standard;
+      const v = seven ? judge7(test, clip(now), res.headFitted) : judge(test, steps, now, res.headFitted, clip);
       if (v.before.n < HOLDOUT_MIN || !v.better) { setRun({ status: 'result', result: { kind: 'other-device' } }); return; }
       ({ before, after } = v);
     }
@@ -168,10 +175,10 @@ async function startRun() {
       at: Date.now(), reviews: hist.reviews, cards: hist.cardsUsed,
       logLoss: { before: before.logLoss, after: after.logLoss },
       rmse: { before: before.rmse, after: after.rmse },
-      version: FSRS_VERSION
+      version: seven ? FSRS7_PARAMS_VERSION : FSRS_VERSION
     };
     if (cancelledToken === mine || mine !== token) { setRun({ status: 'result', result: { kind: 'cancelled' } }); return; }     // Cancel pressed during the last checks
-    await db.setSetting('fsrsParams', saved);
+    await db.setSetting(setting, saved);
     setRun({ status: 'result', result: { kind: 'better', saved } });
     onChange();
   } catch (err) {
@@ -231,7 +238,7 @@ function resultHTML(r) {
       return `<p class="opt-result good"><b>Done.</b> Your new settings predict your answers better, so they're now in use.</p>
         <details class="opt-fold"><summary>Details</summary>
           <p class="opt-detail">Checked on your newest 20% of reviews, which the fit did not see: prediction error (log loss) <b class="mono">${s.logLoss.before.toFixed(3)} → ${s.logLoss.after.toFixed(3)}</b> · RMSE <b class="mono">${pctText(s.rmse.before)} → ${pctText(s.rmse.after)}</b></p>
-          <p class="opt-note">Used ${word(s.reviews, 'review', 'reviews')} of ${word(s.cards, 'card', 'cards')}. Those error numbers are for that check. The 21 numbers, in the same format as Anki's:</p>
+          <p class="opt-note">Used ${word(s.reviews, 'review', 'reviews')} of ${word(s.cards, 'card', 'cards')}. Those error numbers are for that check. The ${s.w.length} numbers${s.version === FSRS_VERSION ? ', in the same format as Anki\'s' : ''}:</p>
           <code class="opt-w" id="optW">${esc(s.w.map(x => +x.toFixed(4)).join(', '))}</code></details>`;
     }
     case 'same':

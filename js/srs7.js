@@ -37,8 +37,11 @@ export function replayRows(w, rows, lastReview) {
   return mem;
 }
 // Get cards ready for FSRS-7 (call before rating or previewing them): rebuilds, by replay, the memory of every state that has no current
-// one. getLogs(cardId) → Promise<rows> (db.getCardLogs). Cheap when nothing is needed (the usual case after the first review of a card).
+// one, with the weights w in use (personalW7 in sched-settings.js). getLogs(cardId) → Promise<rows> (db.getCardLogs). Cheap when nothing is needed (the usual case after the first review of a card).
+let rebuiltWith = '';        // the weights the kept memories were rebuilt with
 export async function prepare7(states, getLogs, w = W7_DEFAULT) {
+  const key = w.join();
+  if (key !== rebuiltWith) { clearRebuilt(); rebuiltWith = key; }        // tuned (or reset) meanwhile: rebuild them
   for (const st of states) {
     if (!st || st.state === NEW || savedMemory(st)) continue;
     const r = rebuilt.get(st.cardId);

@@ -172,7 +172,7 @@ export const SECTIONS = [
         <li><b>Easy days</b>: fewer reviews on days you choose. Needs Spread out due dates.</li>
         <li><b>Play timer</b>: the default seconds per question in Play.</li>
         <li><b>Leech after</b>: a card forgotten this many times is tagged “leech”. Find leeches in Browse with the Leeches filter. 0 turns this off.</li>
-        <li><b>Scheduler</b>: FSRS-7 handles same-day repeats better. It is off by default and switching back is safe.</li>
+        <li><b>Scheduler</b>: FSRS-7 handles same-day repeats better. It is off by default and switching back is safe. Each scheduler keeps its own tuning.</li>
         <li><b>Check how well it fits you</b>: compares predictions with what you actually remembered. <b>Optimize…</b> then tunes the scheduler to your history once you have enough reviews. <b>Ignore reviews before</b> skips old history, such as a messy import.</li>
       </ul>` },
     { id: 'own-model', q: 'What is the Own model?', a: `

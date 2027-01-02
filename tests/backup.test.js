@@ -188,3 +188,13 @@ test('checkBackup: a card\'s Anki card number (templateOrd) must be a whole numb
   assert.equal(checkBackup({ ...good, cards: [card({ noteId: 'N', templateOrd: 1 }), card({ id: 'd', templateOrd: 0 })] }), null, 'a sibling an older app detached from its note is fine');
   for (const templateOrd of [-1, 1.5, '1', null, NaN]) assert.match(checkBackup({ ...good, cards: [card({ noteId: 'N', templateOrd })] }), /card type number/);
 });
+
+test('fsrsParams7 in a backup: a good value or a reset comes back, next to the FSRS-6 ones; junk is left out', () => {
+  const six = { w: Array(21).fill(0.5), at: 1, version: 'fsrs-6' }, seven = { w: Array(34).fill(0.5), at: 1, reviews: 450, cards: 90, version: 'fsrs-7' };
+  const restore = settings => Object.fromEntries(restoredSettings(settings));
+  assert.equal(checkBackup({ ...good, settings: { fsrsParams7: seven } }), null);
+  assert.deepEqual(restore({ fsrsParams: six, fsrsParams7: seven }), { fsrsParams: six, fsrsParams7: seven });
+  assert.equal(restore({ fsrsParams7: { w: null, at: 2, version: 'fsrs-7' } }).fsrsParams7.w, null);
+  assert.equal(restore({ fsrsParams7: null }).fsrsParams7, null);
+  for (const bad of [six, { ...seven, w: [1] }, 'x', 7, []]) assert.deepEqual(restore({ fsrsParams7: bad, dailyGoal: 30 }), { dailyGoal: 30 });
+});

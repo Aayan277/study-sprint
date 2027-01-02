@@ -2,7 +2,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSteps, formatSteps, parseMaxInterval, schedulerOptions, deckSchedulerOptions, SCHED_DEFAULTS, stepWords, sortSteps, explainSteps, cleanFsrsParams, personalW20, personalRow, FSRS_VERSION } from '../js/sched-settings.js';
+import { parseSteps, formatSteps, parseMaxInterval, schedulerOptions, deckSchedulerOptions, SCHED_DEFAULTS, stepWords, sortSteps, explainSteps, cleanFsrsParams, personalW20, personalRow, cleanFsrsParams7, currentParams, personalW7, FSRS_VERSION, FSRS7_PARAMS_VERSION } from '../js/sched-settings.js';
+import { W7_DEFAULT, W7_BOUNDS } from '../js/fsrs7-model.js';
 
 test('steps: minutes, hours and days, with spaces or commas', () => {
   assert.deepEqual(parseSteps('1m 10m'), { steps: ['1m', '10m'] });
@@ -136,4 +137,42 @@ test('personalRow: the Settings row for Personal parameters', async () => {
   const { MIN_REVIEWS } = await import('../js/fsrs-data.js');
   assert.equal(personalRow(null, MIN_REVIEWS).canOptimize, true);
   assert.equal(personalRow(null, MIN_REVIEWS - 1).canOptimize, false);
+});
+
+// ---------- your own FSRS-7 parameters (fsrsParams7) ----------
+const W7 = W7_DEFAULT.map((x, i) => (i === 2 ? x * 1.5 : x));            // one number differs from the standard ones
+const MINE7 = { w: W7, at: 1, reviews: 900, cards: 100, version: 'fsrs-7' };
+
+test('fsrsParams7: a good value is kept, a reset keeps w: null, anything else is ignored', () => {
+  assert.deepEqual(cleanFsrsParams7({ ...MINE7, extra: 1 }), MINE7);
+  assert.equal(cleanFsrsParams7({ w: null, at: 5, version: FSRS7_PARAMS_VERSION }).w, null);
+  for (const bad of [null, undefined, 'x', [], { ...MINE7, version: 'fsrs-6' }, { ...MINE7, w: W7.slice(1) }, { ...MINE7, w: W7.map(() => NaN) }, MINE]) assert.equal(cleanFsrsParams7(bad), null);
+  assert.equal(cleanFsrsParams(MINE7), null);                            // and the FSRS-6 reader never takes FSRS-7 numbers
+});
+
+test('each scheduler uses only its own weights, and both are kept', () => {
+  const both = { fsrsParams: MINE, fsrsParams7: MINE7 };
+  const six = schedulerOptions(both), seven = schedulerOptions({ ...both, fsrsVersion: 7 });
+  assert.deepEqual(six.w, W);
+  assert.ok(!('w7' in six), 'FSRS-6 options are exactly as before');
+  assert.deepEqual(seven.w7, W7);
+  assert.ok(!('w7' in schedulerOptions({ fsrsVersion: 7, fsrsParams: MINE })), 'no FSRS-7 tuning: the standard FSRS-7 weights');
+  assert.ok(!('w7' in schedulerOptions({ fsrsVersion: 7, fsrsParams7: { w: null, version: 'fsrs-7' } })), 'nor after a reset');
+  assert.equal(currentParams(both).version, 'fsrs-6');
+  assert.equal(currentParams({ ...both, fsrsVersion: 7 }).version, 'fsrs-7');
+  assert.equal(currentParams({ fsrsParams: MINE, fsrsVersion: 7 }), null);
+  // a deck cannot bring its own
+  const deck = { options: { targetRetention: 0.8, fsrsParams7: { ...MINE7, w: W7_DEFAULT.map(x => x * 2) } } };
+  assert.deepEqual(deckSchedulerOptions({ ...both, fsrsVersion: 7 }, deck).w7, W7);
+  assert.ok(!('w7' in deckSchedulerOptions({ fsrsVersion: 7 }, deck)));
+});
+
+test('personalW7: your weights kept inside their ranges, or the standard ones', () => {
+  assert.equal(personalW7({}), W7_DEFAULT);
+  assert.equal(personalW7(undefined), W7_DEFAULT);
+  assert.deepEqual(personalW7({ fsrsParams7: MINE7 }), W7);
+  const wild = personalW7({ fsrsParams7: { ...MINE7, w: W7.map(() => 1e9) } });
+  wild.forEach((v, i) => assert.ok(v <= W7_BOUNDS[i][1] + 1e-9, `w${i}`));
+  assert.deepEqual(personalW20({ fsrsVersion: 7, fsrsParams: MINE, fsrsParams7: MINE7 }), { w20: 0.3, w7: W7 });
+  assert.equal(personalRow(MINE7, 1000).using, true);
 });

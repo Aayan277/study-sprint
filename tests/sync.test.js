@@ -363,6 +363,21 @@ test('fsrsParams from the server: a good value is kept (cleaned), null means the
   assert.deepEqual(acceptSetting('dailyGoal', 'anything'), { ok: true, value: 'anything' });
 });
 
+test('fsrsParams7 (your own FSRS-7 parameters) syncs the same way: newest wins, cleaned, null allowed, junk ignored', () => {
+  assert.ok(SYNCED_SETTINGS.includes('fsrsParams7') && !MERGED_SETTINGS.includes('fsrsParams7'));
+  assert.equal(DEFAULT_SETTINGS.fsrsParams7, null);
+  const mine = { w: Array(34).fill(0.5), at: NOW, reviews: 500, version: 'fsrs-7', extra: 'x' };
+  const { extra, ...clean } = mine;
+  assert.equal(decide(rowFromSetting('fsrsParams7', clean, NOW + 5), NOW), 'put');
+  assert.equal(decide(rowFromSetting('fsrsParams7', clean, NOW - 5), NOW), 'skip');
+  assert.deepEqual(acceptSetting('fsrsParams7', mine), { ok: true, value: clean });
+  assert.deepEqual(acceptSetting('fsrsParams7', { w: null, at: NOW, version: 'fsrs-7' }), { ok: true, value: { w: null, at: NOW, version: 'fsrs-7' } });
+  assert.deepEqual(acceptSetting('fsrsParams7', null), { ok: true, value: null });
+  for (const bad of [{ ...mine, version: 'fsrs-6' }, { ...mine, w: Array(21).fill(0.5) }, { ...mine, w: Array(34).fill('a') }, 'x', 5, []]) {
+    assert.deepEqual(acceptSetting('fsrsParams7', bad), { ok: false }, JSON.stringify(bad));
+  }
+});
+
 // ---------- days with nothing due (the idleDays setting) ----------
 const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 test('idleDays is a synced, merged setting: the union of two devices, pruned only past 3650 days (a long streak keeps its quiet days)', () => {

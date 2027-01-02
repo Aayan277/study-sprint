@@ -12,7 +12,7 @@ export const init = host => { app = host; };
 import { applyTheme, skinButtonsHTML, applyCardAlign, applyCardText, cleanAlign, CARD_ALIGNS, UIS } from './themes.js';
 import { entriesFrom } from './glossary.js';
 const termCount = s => entriesFrom(s).length;      // (Settings → Study → Glossary shows how many terms)
-import { SCHED_DEFAULTS, MAX_INTERVAL_PRESETS, FSRS_VERSION, personalRow, cleanIgnoreBefore, todayISO, parseSteps, formatSteps, parseMaxInterval, sortSteps, explainSteps, usesFsrs7 } from './sched-settings.js';
+import { SCHED_DEFAULTS, MAX_INTERVAL_PRESETS, FSRS_VERSION, FSRS7_PARAMS_VERSION, currentParams, personalRow, cleanIgnoreBefore, todayISO, parseSteps, formatSteps, parseMaxInterval, sortSteps, explainSteps, usesFsrs7 } from './sched-settings.js';
 import { clearDraft } from './import-draft.js';
 import { clearSaved } from './mock-exam-store.js';
 import { $, esc, plural, toast, openSheet, closeSheet, clearStashedDraft, icon, foldOpen, rememberFold, showFieldError, clearFieldError } from './ui.js';
@@ -72,9 +72,7 @@ export async function renderSettings(el) {
   // "Last backup: 12 days ago", and a quiet nudge when it has been a month and there is a lot to lose (js/backup-nudge.js).
   const backup = backupNote({ lastBackup: app.settings.lastBackup, cards: await db.count('cards'), synced: !!(await sync.account()) });
   const decks = await db.getDecks();
-  const personal = personalRow((await db.getSettings()).fsrsParams, await db.count('reviewLog'));
-  // FSRS-7 (beta) is on: your own tuning is for FSRS-6 and is not used (see docs/design/fsrs7-plan.md, "Optimizer"). The row says so.
-  if (usesFsrs7(app.settings)) Object.assign(personal, { using: false, canOptimize: false, why: 'Your FSRS-6 tuning is kept for when you switch back.', status: 'Personal tuning for FSRS-7 is coming; using standard FSRS-7 settings.' });
+  const personal = personalRow(currentParams(await db.getSettings()), await db.count('reviewLog'));      // (FSRS-6 and FSRS-7 each have their own)
   // The reads above take a moment. If this box left the page meanwhile (you went to another screen, which drew into a fresh box),
   // there is nothing to draw into: the wiring below looks elements up on the page and would find none.
   if (!el.isConnected) return;
@@ -195,7 +193,7 @@ export async function renderSettings(el) {
         </div>
         <details class="advanced" id="ownSection"><summary>Own model</summary><div id="ownBody"></div></details>
         <div class="adv-row opt-row" id="optRow"><b id="optLbl">Personal parameters</b>
-          <span id="optStatus">${personal.using || usesFsrs7(app.settings) ? esc(personal.status) : ''}</span>
+          <span id="optStatus">${personal.using ? esc(personal.status) : ''}</span>
           <div class="opt-actions">
             <button class="btn ghost small" type="button" id="optOpen" ${personal.canOptimize ? '' : 'disabled'} aria-describedby="optStatus${personal.canOptimize ? '' : ' optWhy'}">Optimize…</button>
             <button class="btn ghost small" type="button" id="healthOpen">Check how well it fits you</button>
@@ -568,7 +566,8 @@ function wireAdvanced(el) {
   $('optNo').addEventListener('click', () => { $('optConfirm').hidden = true; $('optReset') && ($('optReset').hidden = false); $('optReset')?.focus(); });
   $('optYes').addEventListener('click', async () => {
     // Saved as { w: null }, not deleted: a stamped value syncs to your other devices, a missing one does not.
-    await db.setSetting('fsrsParams', { w: null, at: Date.now(), version: FSRS_VERSION });
+    if (usesFsrs7(app.settings)) await db.setSetting('fsrsParams7', { w: null, at: Date.now(), version: FSRS7_PARAMS_VERSION });
+    else await db.setSetting('fsrsParams', { w: null, at: Date.now(), version: FSRS_VERSION });
     await redrawAdvanced();
     toast('Back to the standard settings');
   });

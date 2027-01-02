@@ -90,3 +90,17 @@ test('runFit: a failing fit is reported, not thrown', async () => {
 });
 
 test('the limit is two minutes', () => assert.equal(TIME_LIMIT_MS, 120000));
+
+// ---------- FSRS-7 ----------
+test('runFit with seven: fits the 34 FSRS-7 weights with the same progress and result', async () => {
+  const list = cards(W, 150, 9).map((c, k) => {
+    let t = 1000 + k / 1000;
+    return { ...c, day0: 1000, tFrac: Float64Array.from(c.deltas), seq: Float64Array.from(c.deltas, d => (t += d)) };
+  });
+  const seen = [];
+  const out = await runFit({ cards: list }, { seven: true, useWorker: false, onProgress: p => seen.push(p.progress) }).promise;
+  assert.equal(out.status, 'done', out.message);
+  assert.ok(['better', 'same'].includes(out.result.status));
+  if (out.result.w) assert.equal(out.result.w.length, 34);
+  assert.ok(seen.length > 3 && seen.every((p, i) => i === 0 || p >= seen[i - 1]));
+});

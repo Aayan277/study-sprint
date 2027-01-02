@@ -14,7 +14,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 // user = { card_id[], day_offset[], rating[], state[], elapsed_days[], elapsed_seconds[] } (rows in time order).
 // The same rules as buildHistories (js/fsrs-data.js): ratings 1 to 4 only, a state-0 row after earlier rows is a reset (keep
 // from the last one), the history must start at state 0 or the card is skipped. Plus tFrac: the gap to the previous kept row
-// in fractional days (what the app's FSRS-7 sees), taken from elapsed_seconds. Rows dropped for a bad rating still count towards
+// in fractional days (what the app's FSRS-7 sees), taken from elapsed_seconds, and seq: the row number (rows are in time order). Rows dropped for a bad rating still count towards
 // the gap. Where elapsed_seconds is unusable we fall back to the whole-day gap.
 export function toHistories(user) {
   const byCard = new Map();
@@ -39,14 +39,15 @@ export function toHistories(user) {
     if (!kept.length) continue;
     if (user.state[kept[0].r] !== 0) { skipped++; continue; }
     const m = kept.length;
-    const deltas = new Int32Array(m), ratings = new Uint8Array(m), scored = new Uint8Array(m).fill(1), tFrac = new Float64Array(m);
+    const deltas = new Int32Array(m), ratings = new Uint8Array(m), scored = new Uint8Array(m).fill(1), tFrac = new Float64Array(m), seq = new Float64Array(m);
     for (let i = 0; i < m; i++) {
       ratings[i] = user.rating[kept[i].r];
+      seq[i] = kept[i].r;
       if (i === 0) continue;
       deltas[i] = Math.max(0, user.day_offset[kept[i].r] - user.day_offset[kept[i - 1].r]);
       tFrac[i] = Number.isFinite(kept[i].sec) ? kept[i].sec / 86400 : deltas[i];
     }
-    cards.push({ cardId, day0: user.day_offset[kept[0].r], deltas, ratings, scored, tFrac });
+    cards.push({ cardId, day0: user.day_offset[kept[0].r], deltas, ratings, scored, tFrac, seq });
   }
   return { cards, skipped };
 }
@@ -63,7 +64,7 @@ export function truncate(cards, nReviews) {
   for (const c of cards) {
     let d = c.day0, keep = 0;
     for (let i = 0; i < c.ratings.length; i++) { d += c.deltas[i]; if (d <= last) keep = i + 1; }
-    if (keep) out.push({ ...c, deltas: c.deltas.slice(0, keep), ratings: c.ratings.slice(0, keep), scored: c.scored.slice(0, keep), tFrac: c.tFrac?.slice(0, keep) });
+    if (keep) out.push({ ...c, deltas: c.deltas.slice(0, keep), ratings: c.ratings.slice(0, keep), scored: c.scored.slice(0, keep), tFrac: c.tFrac?.slice(0, keep), seq: c.seq?.slice(0, keep) });
   }
   return out;
 }
