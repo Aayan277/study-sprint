@@ -8,6 +8,9 @@ import { esc, icon, openSheet, closeSheet } from './ui.js';
 // One entry per release, newest first. items: plain text, 1-3 short lines; [] = nothing to announce this release.
 // Add an entry for every release when APP_VERSION is bumped (tests/whats-new.test.js fails otherwise).
 export const NOTES = [
+  { version: '4.92', items: [
+    'The welcome page shows sooner on a first visit, and no longer starts in the Classic look before switching to Modern.',
+  ] },
   { version: '4.91', items: [
     'Signing in, creating an account and resetting your password are now separate, simpler screens in Settings, under Sync.',
     'The “are you a person?” box now matches light and dark, and no longer sits on a grey strip in Safari.',

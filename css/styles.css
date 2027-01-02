@@ -2089,6 +2089,7 @@ html[data-vt-dir="back"]::view-transition-new(root){animation-name:fx-vt-in-back
 
 /* ---------- 19. First impression: landing page, first-run fixes, install card ---------- */
 /* The welcome screen as a landing page (js/onboarding.js drawPitch): one column on phones, copy beside a phone mock from 1024px */
+html:not([data-first]) #firstView{display:none}      /* the copy of this page in index.html: first visits only */
 .welcome.lp{max-width:520px}
 .lp-grid{display:block}
 .lp-copy{display:flex;flex-direction:column;gap:var(--s-4)}

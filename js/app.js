@@ -25,7 +25,7 @@ import { initUpdates, showUpdateRequired } from './update.js';
 import { fetchMinClient, rememberMinClient, cachedMinClient, isTooOld, holdSync, syncHeld, setSyncGate } from './app-config.js';
 
 // Shown in Settings → About, so you can tell whether your phone has the newest version.
-const APP_VERSION = '4.91';
+const APP_VERSION = '4.92';
 
 // A save that failed (usually no space left on the device) where the screen has no message of its own for it.
 addEventListener('unhandledrejection', e => { if (db.isFailedSave(e.reason)) toast("Couldn't save. Your device may be out of space.", { ms: 6000 }); });
@@ -116,9 +116,8 @@ async function checkFirstRun() {
   if (hasData) { await pinOldTheme(true); settings.theme = applyTheme(settings.theme); await markOnboarded(); return false; }
   // A new install saves its theme now (auto: it follows the device), so what it looks like never depends on a default that may change.
   if (skipFlag()) { await db.setSetting('theme', settings.theme); await seedSampleDeck(); await markOnboarded(); await markWhatsNewSeen(); return false; }
-  // A brand-new install (not the tests' skip path above, which keeps the stored default, Classic) starts in Modern: only the first
-  // time, so a style picked before the first run is finished (the app reopened on the welcome screen) is kept.
-  if (await db.get('settings', 'theme') === undefined) settings.theme = applyTheme({ ...settings.theme, ui: 'modern' });
+  // A brand-new install starts in Modern (start() set it, only when no theme was saved), so a style picked before the first run is
+  // finished (the app reopened on the welcome screen) is kept.
   await db.setSetting('theme', settings.theme);
   await markWhatsNewSeen();            // a brand-new install has no "what's new": everything is new to it
   return true;
@@ -227,7 +226,10 @@ async function route() {
   // Each visit to a screen draws into a fresh box. If you switch screens while one is still loading,
   // the old one finishes into its own box, which is no longer on the page, so it can't draw over the new one.
   const el = document.createElement('div');
-  el.className = 'view' + fx.enterClass();      // a short fade-up where View Transitions are missing
+  const firstView = name === 'welcome' && document.documentElement.hasAttribute('data-first') && $('firstView');
+  document.documentElement.removeAttribute('data-first');
+  el.className = 'view' + (firstView ? '' : fx.enterClass());      // a short fade-up where View Transitions are missing
+  if (firstView) el.append(...firstView.children);      // a first visit: the welcome page is already showing, so keep it while its code loads
   $('screen').replaceChildren(el);
   // Which screen this is, for the desktop layout (some screens use the full width: see styles.css).
   $('screen').dataset.route = ROUTES[name] ? name : 'today';
@@ -263,11 +265,13 @@ async function route() {
 // Tell screen readers the screen changed: the page title follows the screen (a deck shows its own name) and
 // focus moves to the screen's main heading.
 const SCREEN_NAMES = { today: 'Today', decks: 'Decks', deck: 'Deck', browse: 'All cards', import: 'Add cards', review: 'Review', play: 'Play', test: 'Practice test', stats: 'Stats', settings: 'Settings', help: 'Help', welcome: 'Welcome' };
+const PAGE_TITLE = document.title;
 let firstScreen = true;
 function announceScreen(el, name) {
   const h1 = el.querySelector('h1');
-  const title = name === 'welcome' ? SCREEN_NAMES.welcome : h1?.textContent.trim() || SCREEN_NAMES[name] || 'Today';
-  document.title = `${title} · Study Sprint`;
+  const title = h1?.textContent.trim() || SCREEN_NAMES[name] || 'Today';
+  // The welcome page keeps the title from index.html, which is what search engines show.
+  document.title = name === 'welcome' ? PAGE_TITLE : `${title} · Study Sprint`;
   const first = firstScreen;
   firstScreen = false;
   // Not on the very first load, and not during a Review or Play round (they manage focus themselves).
@@ -456,9 +460,12 @@ async function start() {
   try {
     settings = await db.getSettings();
   } catch (err) {
+    document.body.classList.remove('welcome');
     $('screen').innerHTML = `<div class="empty"><b>Couldn't open storage.</b><br>${esc(err.message)}<br>Private browsing can block it. Try a normal tab.</div>`;
     return;
   }
+  // No theme saved yet: Modern from the start, as index.html drew the page (getSettings fills in Classic, which the tests' skip path keeps).
+  if (!skipFlag() && await db.get('settings', 'theme') === undefined) settings.theme = { ...settings.theme, ui: 'modern' };
   await pinOldTheme();
   settings.theme = applyTheme(settings.theme);
   applyCardAlign(settings.cardAlign);

@@ -81,7 +81,7 @@ function waitForFirstScreen(page) {
   let first = true;
   page.goto = async (...a) => {
     const res = await goto(...a);
-    if (first) { first = false; await page.waitForFunction(() => { const s = document.getElementById('screen'); return !s || s.childElementCount > 0; }, null, { timeout: 10000 }).catch(() => {}); }
+    if (first) { first = false; await page.waitForFunction(() => { const s = document.getElementById('screen'); return !s || [...s.children].some(c => c.id !== 'firstView'); }, null, { timeout: 10000 }).catch(() => {}); }
     return res;
   };
 }

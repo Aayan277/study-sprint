@@ -2,6 +2,7 @@
 
 One entry per release, newest first. Up to v4.58 these are the detailed notes that used to live in PLAN.md; from v4.59 they are the short notes from `js/whats-new.js` (the app shows those under Settings → About → See what’s new). Versions before v4.8.1 have no entry here; see docs/plan-history.md.
 
+- **v4.92:** The welcome page shows sooner on a first visit, and no longer starts in the Classic look before switching to Modern.
 - **v4.91:** Signing in, creating an account and resetting your password are now separate, simpler screens in Settings, under Sync. The “are you a person?” box now matches light and dark, and no longer sits on a grey strip in Safari.
 - **v4.90:** A quick “are you a person?” check now runs when you create an account, sign in or reset your password. It keeps robots out.
 - **v4.89:** Behind the scenes: the “are you a person?” check for signing in is built, on its own address. It is still switched off.

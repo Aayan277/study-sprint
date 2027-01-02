@@ -14,8 +14,8 @@
        check.studysprint.ca                the "are you a person?" box, on its own address (js/captcha.js)
      Fonts are served from this site (fonts/), so Google Fonts is not listed. js/captcha-frame.html has its own policy.
      This tag cannot set frame-ancestors (only a header can), so vercel.json sends it. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-rxGZoZT7e24fZ39P1z8wh3L3amVeGNsy1Ly9hbrK5Hk=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-1Fo1CPLRX1FVAR9s/KPJIHS0NHKhfXXfn+pMaUhF5Wg='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self' https://check.studysprint.ca; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Study Sprint</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://cdn.sheetjs.com 'sha256-BxUwM7CQSI1mLGteXrzkN6S4bTyF5Btzuox3fqz2h64=' 'sha256-QnnbmGPxz5ctBTQjDXlXK4rGxjVIgTdoN0YLAXmq+bg=' 'sha256-D5P0qA3OB/ahitw1phHYuDeUeFh4PAlT2CMWSrjxkYc='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://lakxeftzlpvydzulxrbi.supabase.co https://cdn.jsdelivr.net https://cdn.sheetjs.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-src 'self' https://check.studysprint.ca; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Study Sprint: free flashcards with spaced repetition</title>
 <meta name="description" content="Free flashcards that come back right before you forget. Spaced repetition, timed games, works offline, no account.">
 <link rel="canonical" href="https://studysprint.ca/">
 <!-- Link previews (iMessage, WhatsApp, Discord, Slack, X). The image address must be absolute, or most of them ignore it. -->
@@ -46,11 +46,14 @@
 <script>
   // Apply the saved theme before anything is drawn, so there's no flash of the wrong colors.
   // This mirrors cleanTheme() in js/themes.js (keep the two in step): unknown or old theme names become
-  // Violet, and with nothing saved the app is Original Violet and follows the device's light or dark setting.
+  // Violet, and with nothing saved the app is Modern Violet and follows the device's light or dark setting.
   // (The catch below also sets data-ui, so a broken saved value never leaves the page without one.)
   var ui = 'original';
   try {
-    var t = JSON.parse(localStorage.getItem('study-sprint-theme') || '{}'), r = document.documentElement;
+    var saved = localStorage.getItem('study-sprint-theme'), t = JSON.parse(saved || '{}'), r = document.documentElement;
+    // Nothing saved: a first visit. (The browser tests can switch the first visit off: the same rule as skipFlag() in js/app.js.)
+    var first = saved === null && localStorage.getItem('study-sprint-skip-onboarding') !== '1'
+      && !(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]skipOnboarding\b/.test(location.search));
     var skins = { violet: 1, ocean: 1, forest: 1, ember: 1, rose: 1 };
     var old = { sage: 'forest', matcha: 'forest', cobalt: 'ocean', shinkansen: 'ocean', blossom: 'rose', sakura: 'rose' };
     var skin = skins[t.skin] ? t.skin : (old[t.skin] || 'violet');
@@ -58,11 +61,23 @@
     var mode = dark ? 'dark' : (t.mode === 'light' || t.mode === 'dark') ? t.mode : 'auto';
     if (mode === 'auto') mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     // 'clinical' (the style Modern replaced) is read as Modern, as in cleanUi in js/themes.js
-    ui = t.ui === 'modern' || t.ui === 'clinical' ? 'modern' : 'original';
+    ui = first || t.ui === 'modern' || t.ui === 'clinical' ? 'modern' : 'original';
     r.setAttribute('data-ui', ui);
     r.setAttribute('data-skin', skin);
     r.setAttribute('data-theme', mode);
     if (t.oled === true || t.skin === 'onyx' || t.skin === 'kuro') r.setAttribute('data-oled', 'on');
+    // A first visit shows the welcome page written in <main> below (#firstView) straight away, while the app loads.
+    if (first && !location.hash) {
+      r.setAttribute('data-first', '');
+      // body.welcome gives the page its layout. <body> isn't there yet, so add the class as soon as it is (before anything is drawn).
+      new MutationObserver(function (_, o) { if (document.body) { document.body.classList.add('welcome'); o.disconnect(); } }).observe(r, { childList: true });
+      // Its buttons work once the app has loaded. A tap before that is remembered and done then (drawPitch in js/onboarding.js).
+      window.earlyTap = '';
+      document.addEventListener('click', function (e) {
+        var b = window.earlyTap !== undefined && e.target.closest && e.target.closest('#firstView [id]');
+        if (b && /^(A|BUTTON)$/.test(b.tagName)) { e.preventDefault(); e.stopPropagation(); window.earlyTap = b.id; }
+      }, true);
+    }
   } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); document.documentElement.setAttribute('data-ui', ui = 'original'); }
   // The app's font is served from fonts/ (declared in css/styles.css for Original, css/modern.css for Modern). Only the one the saved
   // style uses is fetched at once, so the first screen is not drawn twice and an English page downloads a single font file.
@@ -95,6 +110,10 @@
      Every rule in it is scoped to html[data-ui="modern"]. -->
 <script>
   if (document.documentElement.getAttribute('data-ui') === 'modern') document.write('<link rel="stylesheet" href="css/modern.css" id="modernCss">');
+  // The welcome page's own code, so its buttons work sooner on a first visit.
+  if (document.documentElement.hasAttribute('data-first')) ['js/onboarding.js', 'js/welcome-html.js'].forEach(function (file) {
+    var link = document.createElement('link'); link.rel = 'modulepreload'; link.href = file; document.head.append(link);
+  });
 </script>
 <!-- The files the app needs to start. Without these the browser finds them one import level at a time
      (app.js, then what it imports, then what those import...). Listing them lets it fetch them all at once.
@@ -159,8 +178,38 @@
   </div>
 </header>
 
-<!-- Each screen is drawn into here by js/app.js -->
-<main id="screen" tabindex="-1"></main>
+<!-- Each screen is drawn into here by js/app.js. #firstView is the welcome page, shown only on a first visit (html[data-first], set at the
+     top of this file) until the app takes over. Don't edit it here: change js/welcome-html.js, then run `npm run first-view` -->
+<main id="screen" tabindex="-1"><div id="firstView">
+    <div class="welcome lp">
+      <div class="wl-top"><span class="brand"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="3" width="22" height="24" rx="4" fill="var(--accent-line)"/><rect x="3" y="6" width="22" height="24" rx="4" fill="var(--accent)"/><path d="M15.5 10l-6 9h4.5l-1 6 6-9h-4.5z" fill="var(--on-accent)"/></svg> Study Sprint</span><button class="link" type="button" id="wlSkip">Skip</button></div>
+      <div class="lp-grid">
+        <div class="lp-copy">
+          <h1 tabindex="-1">Study less. Remember more.</h1>
+          <div class="lp-demo lp-phone-only">
+  <div class="lp-card lp-back" aria-hidden="true"></div>
+  <div class="lp-card"><span class="lp-deck">Sample deck</span><b class="lp-q">Working memory</b><i class="lp-line"></i><span class="lp-a">Holds about 4 chunks at once</span></div>
+  <div class="lp-rates" aria-hidden="true"><span class="r1"><b>Again</b>1m</span><span class="r2"><b>Hard</b>6m</span><span class="r3"><b>Good</b>10m</span><span class="r4"><b>Easy</b>8d</span></div></div>
+          <ul class="lp-points">
+            <li><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>A few minutes a day.</b> The app picks what to review.</span></li>
+            <li><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5h6v2.5H9z"/><path d="M9 12h6M9 16h4"/></svg><span><b>Any subject.</b> Paste notes, or import Anki, Excel or PDF.</span></li>
+            <li><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span><b>Practice tests and timed games.</b></span></li>
+          </ul>
+          <div class="lp-cta"><button class="btn primary wide cta" type="button" id="wlNext">Get started</button>
+            <button class="btn ghost" type="button" id="wlTry">Try sample cards</button></div>
+          <p class="lp-free">Free · no account · works offline</p>
+          <p class="wl-foot lp-signin">Already use Study Sprint? <a href="#/settings/sync" id="wlSignIn">Sign in or restore a backup</a></p>
+        </div>
+        <div class="lp-stage lp-desk-only" aria-hidden="true"><div class="lp-phone"><div class="lp-screen">
+          <div class="lp-ph-head"><span class="lp-pill"><i>New</i> 4 <i>Learn</i> 1 <i>Due</i> 7</span><span class="lp-dots"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></span></div>
+          <div class="lp-ph-prog"><i></i></div>
+          
+  <div class="lp-card lp-back" aria-hidden="true"></div>
+  <div class="lp-card"><span class="lp-deck">Sample deck</span><b class="lp-q">Working memory</b><i class="lp-line"></i><span class="lp-a">Holds about 4 chunks at once</span></div>
+  <div class="lp-rates" aria-hidden="true"><span class="r1"><b>Again</b>1m</span><span class="r2"><b>Hard</b>6m</span><span class="r3"><b>Good</b>10m</span><span class="r4"><b>Easy</b>8d</span></div></div></div></div>
+      </div>
+    </div>
+</div></main>
 
 <nav class="tabs" aria-label="Sections">
   <!-- The desktop sidebar (from 1024px; hidden on phones). js/sidebar.js fills in the counts, the deck list and the footer. -->
