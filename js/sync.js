@@ -253,6 +253,8 @@ export async function deleteServerData(opts = {}) {
   if (!auth) throw new supa.SupaError('Sign in first.');
   if (opts.signal?.aborted || opts.isLive?.() === false) throw cancelled();      // (right before the irreversible call: the sheet may have been closed meanwhile)
   const removed = await emptyMediaFolder(auth);      // (pictures first: if any stay, nothing has been deleted yet)
+  // The copies behind shared links are synced data too. (PGRST202: share.sql not run, so there are none.)
+  try { await supa.unshareAllDecks(auth.access_token); } catch (err) { if (err?.code !== 'PGRST202') throw afterFiles(err, removed); }
   try { await supa.deleteAllRows(auth.access_token, auth.user.id); } catch (err) { throw afterFiles(err, removed); }
   await signOut({ forget: true });
 }
@@ -304,6 +306,16 @@ export async function deleteAccount(opts = {}) {
   try { await supa.deleteAccount(auth.access_token); } catch (err) { throw afterFiles(err, removed); }
   await signOut({ forget: true });
 }
+// ---------- decks shared with a link ----------
+async function signedInToken() {
+  const auth = await session();
+  if (!auth) throw new supa.SupaError('Sign in first.', { code: 'signed-out' });
+  return auth.access_token;
+}
+export const shareDeck = async (deckId, data) => supa.shareDeck(await signedInToken(), deckId, data);
+export const mySharedDecks = async () => supa.mySharedDecks(await signedInToken());
+export const unshareDeck = async link => supa.unshareDeck(await signedInToken(), link);
+
 // What this account uses and may use: { data, media, limit } in bytes, or null (limits.sql not run, or offline).
 export async function usage() {
   const auth = await session().catch(() => null);

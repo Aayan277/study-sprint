@@ -146,6 +146,21 @@ language sql immutable as 'select 31457280::bigint';
 everyone's new default, and raise the project-wide ceilings in `global_limits` to match your plan (Table Editor → global_limits).
 Anyone who has a row in `quotas` keeps their own number.
 
+### Links to decks: `share.sql`
+
+Lets a signed-in person make a link to a copy of a deck (text only), which anyone with the link can open. Run `supabase/share.sql`
+after the three files above (SQL Editor, New query, paste, Run). Every line of the table it ends with should say `ok`. Without it the app
+works as before and only says that links aren't available.
+
+- **Limits:** 1.2 MB and 5,000 cards per link, 20 links and 5 MB per person, 30 MB for everybody together. They are separate from the
+  limits on synced data, so links can never stop anyone's sync by using up their space.
+- **Remove a bad link** (the id is the part after `#/shared/`). To look first: `select name, cards, user_id from private.shared_decks where id = 'PASTE-THE-ID';`
+  Then: `delete from private.shared_decks where id = 'PASTE-THE-ID';`. If the same person keeps doing it, ban them in Authentication → Users.
+- **Stop all links from opening** in an emergency: `revoke execute on function public.get_shared_deck(text) from anon, authenticated;`.
+  Run `share.sql` again to switch them back on.
+- **How much is used:** `select count(*), round(sum(bytes) / 1048576.0, 1) as mb from private.shared_decks;`
+- The nightly backup leaves the links out. After a restore, run `share.sql` again; people make their links again.
+
 ### Forcing an update: `app_config()`
 
 `limits.sql` also adds a tiny function the app asks when it starts: `app_config()`. It answers `{"min_client": "4.36", "schema": 2}`.
@@ -573,6 +588,8 @@ Two rules when you raise it:
 - **Big Anki imports:** the app warns before importing a deck whose pictures and sounds are over 200 MB, or that carries more than 50,000 reviews of history.
 
 ## SQL changes log
+
+- **`share.sql` version 1 (links to decks; new file, the others are unchanged).** See "Links to decks" in step 2c.
 
 Every script adds a line to a private table, `private.schema_log` (file, version, time), each time it runs, so you can see what ran:
 `select * from private.schema_log order by id;` (SQL Editor). The version below is the same number the app sees as `schema` in `app_config()`.

@@ -48,7 +48,7 @@
 <main>
 <a class="back" href="./">← Back to Study Sprint</a>
 <h1>Privacy</h1>
-<p class="meta">Last updated: 27 December 2026 · <a href="terms.html">Terms</a></p>
+<p class="meta">Last updated: 2 January 2027 · <a href="terms.html">Terms</a></p>
 
 <div class="tldr">
   <p><b>The short version.</b></p>
@@ -70,18 +70,19 @@
     <tr><th>On the server, if you make an account</th><td>Your email address; a scrambled version of your password (a "hash", handled by Supabase Auth, so nobody can read your actual password); your cards; your review history with the time of each review; your settings; and your pictures and sounds. Supabase holds all of this, on servers in the United States (US East).</td></tr>
     <tr><th>The microphone</th><td>If you record a sound, the app uses your microphone only while you are recording. The recording is saved on this device and goes to your account only when you sync, like other sounds.</td></tr>
     <tr><th>An optional model file</th><td>If you load a model file in Settings, the file and the predictions made with it are stored only on this device. They are never uploaded, synced or exported.</td></tr>
-    <tr><th>Backups</th><td>We back up the database every night. Backups are stored encrypted, as GitHub Actions artifacts, and expire automatically within 30 days. They do not include pictures or sounds.</td></tr>
+    <tr><th>Backups</th><td>We back up the database every night. Backups are stored encrypted, as GitHub Actions artifacts, and expire automatically within 30 days. They do not include pictures, sounds or the copies behind shared links.</td></tr>
     <tr><th>Server logs</th><td>The services involved keep ordinary technical logs, which include IP addresses and the time of each request. They are used to keep the service running and to deal with abuse.</td></tr>
   </tbody>
 </table>
 
 <h2>Who can see your data</h2>
-<p>Other users cannot see it: each account only ever reads its own rows.</p>
+<p>Other users cannot see it: each account only ever reads its own rows. The one exception is a deck you choose to share with a link.</p>
+<p><b>Decks shared with a link.</b> Making a link puts a copy of that deck on our server: the text of its cards, with their tags, memory hooks and extra fields, and the names of the deck and its subdecks. Your email address, progress, pictures and sounds are not in it. Anyone who has the link can see and copy it, without an account, so don't put anything private in a deck you share. The copy stays until you remove the link, delete your synced data or delete your account. Removing it does not remove copies that people have already added to their own decks. We may look at a shared deck that is reported to us, and remove it.</p>
 <p>We can technically see synced data, because we run the server and have access to the database. We don't look at it, except to fix a problem or when you ask us to.</p>
 
 <h2>Other services involved</h2>
 <ul>
-  <li><b>Supabase</b> (servers in the United States, US East): stores accounts and synced data (only if you make an account).</li>
+  <li><b>Supabase</b> (servers in the United States, US East): stores accounts and synced data (only if you make an account), and decks shared with a link. When you open such a link, Supabase sees an ordinary web request.</li>
   <li><b>Google (Gmail)</b>: sends the sign-up confirmation and password-reset emails, so Google handles your email address and those messages.</li>
   <li><b>Cloudflare Turnstile</b>: an "are you a person?" check when you sign up, sign in or reset your password. It may look at things like your browser and IP address to tell people from bots.</li>
   <li><b>Vercel</b>: hosts the app itself, so Vercel sees ordinary web requests (IP address, page requested) when you open it. The old address (aayan277.github.io) is hosted by <b>GitHub Pages</b>, which sees the same there.</li>
@@ -89,12 +90,12 @@
   <li><b>Google Sheets (when you import a sheet by its link) and AI websites (only if you open one)</b>: when you import a Google Sheet, your device asks Google for that sheet, so Google sees the request. AI websites are only opened if you tap a link to one, for example to paste cards from an AI chat. Nothing is sent to them unless you do it yourself, and what happens there is covered by their own policies.</li>
   <li>Fonts are stored with the app, so no font service is contacted.</li>
 </ul>
-<p>There are <b>no analytics, no advertising and no selling of data</b>. Your data is not shared with anyone else.</p>
+<p>There are <b>no analytics, no advertising and no selling of data</b>. Your data is not shared with anyone else, apart from a deck you share with a link yourself.</p>
 
 <h2>Your choices</h2>
 <ul>
   <li><b>Export everything.</b> Settings → Your data → <b>Export backup</b> saves all your decks, cards, progress and settings to one file.</li>
-  <li><b>Delete your synced data.</b> Settings → Sync → <b>Delete my synced data</b> removes your cards, progress, settings, pictures and sounds from the server. Your account (and its email address) stays until you use <b>Delete my account</b>. Your devices keep their own copy.</li>
+  <li><b>Delete your synced data.</b> Settings → Sync → <b>Delete my synced data</b> removes your cards, progress, settings, pictures, sounds and shared links from the server. Your account (and its email address) stays until you use <b>Delete my account</b>. Your devices keep their own copy.</li>
   <li><b>Delete your account.</b> Settings → Sync → <b>Delete my account</b> removes the account and everything in it from the server.</li>
   <li><b>Backups.</b> Copies of your data in nightly backups expire within 30 days of deletion.</li>
   <li><b>Anything else</b> (a question, or a request to see or correct your data): contact us, see below.</li>

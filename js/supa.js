@@ -54,8 +54,8 @@ async function call(path, { method = 'GET', body, token, headers = {} } = {}) {
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   if (!res.ok) {
-    // (The server's own refusals, supabase/limits.sql: a person's synced data is full, or the whole project is.)
-    const code = (/sync_data_full|sync_server_full|media_left/.exec(json?.message || '') || [])[0] || json?.error_code || json?.code || json?.error || '';
+    // (The server's own refusals. supabase/limits.sql: a person's synced data is full, or the whole project is. share.sql: why a deck can't get a link.)
+    const code = (/sync_data_full|sync_server_full|media_left|share_(?:too_big|limit|full|bad)/.exec(json?.message || '') || [])[0] || json?.error_code || json?.code || json?.error || '';
     const raw = json?.msg || json?.message || json?.error_description || text;
     throw new SupaError(explain(res.status, code, raw), { status: res.status, code, retryAfter: Number((/only request this after (\d+) seconds/.exec(raw || '') || [])[1]) || 0 });
   }
@@ -229,6 +229,15 @@ export async function deleteAccount(token) {
 export function deleteAllRows(token, userId) {
   return call(`/rest/v1/sync_items?user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE', token });
 }
+
+// ---------- decks shared with a link (supabase/share.sql) ----------
+// What these throw is put into words by shareError() in share-link.js.
+const rpc = (name, body, token) => call(`/rest/v1/rpc/${name}`, { method: 'POST', token, body });
+export const shareDeck = (token, deck, data) => rpc('share_deck', { deck, data }, token);          // the link's id
+export const mySharedDecks = async token => (await rpc('my_shared_decks', {}, token)) || [];       // [{ id, deck, name, cards }]
+export const unshareDeck = (token, link) => rpc('unshare_deck', { link }, token);
+export const unshareAllDecks = token => rpc('unshare_all_decks', {}, token);
+export const getSharedDeck = link => rpc('get_shared_deck', { link });                            // no sign-in needed; null when there is no such link
 
 // ---------- pictures (Supabase Storage: bucket "media", one folder per account) ----------
 // Set up by supabase/media.sql. Pictures are files, so these send and receive bytes, not JSON.

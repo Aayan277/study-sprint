@@ -724,6 +724,50 @@ await test('read-only CI login: exactly what backup.yml and fuse-watch.yml need,
   ok(psql(db, `drop owned by study_sprint_ci; drop role study_sprint_ci`));
 });
 
+await test('deck links: only the owner makes, lists and removes them; anyone with the id can read one; the limits hold', async () => {
+  const db = newDb('share');
+  const run = () => ok(psql(db, '', { file: join(SQL, 'share.sql') }), 'share.sql');
+  assert.doesNotMatch(run(), /\|NO/);
+  const deck = (name, pad = 10, cards = 1) => `jsonb_build_object('v', 1, 'name', '${name}', 'cards', (select jsonb_agg(jsonb_build_object('front', repeat('q', ${pad}))) from generate_series(1, ${cards})))`;
+  const share = (uid, id, d) => asUser(db, uid, `select public.share_deck('${id}', ${d})`);
+  const open = (link, uid = null, role = 'anon') => ok(asUser(db, uid, `select public.get_shared_deck('${link}') ->> 'name'`, role));
+  const a = ok(share(A, 'd1', deck('Bio')));
+  assert.match(a, /^[0-9a-f]{32}$/);
+  assert.equal(open(a), 'Bio'); assert.equal(open(a, B, 'authenticated'), 'Bio'); assert.equal(open('nope'), '');
+  // sharing the same deck again keeps the link and replaces the copy; the same deck id of another person is another link
+  assert.equal(ok(share(A, 'd1', deck('Bio 2'))), a); assert.equal(open(a), 'Bio 2');
+  const b = ok(share(B, 'd1', deck('Chem'))); assert.notEqual(b, a);
+  assert.equal(ok(asUser(db, A, `select jsonb_array_length(public.my_shared_decks()), public.my_shared_decks() -> 0 ->> 'id'`)), `1|${a}`);
+  // running the file again changes nothing
+  run(); assert.equal(open(a), 'Bio 2');
+  // nobody reads or writes the table itself, and a visitor can only open links
+  for (const [uid, role] of [[A, 'authenticated'], [null, 'anon']]) for (const q of ['select * from private.shared_decks', 'delete from private.shared_decks']) fails(asUser(db, uid, q, role), /permission denied/);
+  for (const q of [`public.share_deck('x', '{}')`, 'public.my_shared_decks()', `public.unshare_deck('${a}')`, 'public.unshare_all_decks()']) fails(asUser(db, null, `select ${q}`, 'anon'), /permission denied/);
+  fails(asUser(db, null, `select public.share_deck('x', ${deck('x')})`), /Not signed in/);
+  // someone else can't remove a link
+  ok(asUser(db, B, `select public.unshare_deck('${a}')`)); assert.equal(open(a), 'Bio 2');
+  ok(asUser(db, A, `select public.unshare_deck('${a}')`)); assert.equal(open(a), '');
+  assert.notEqual(ok(share(A, 'd1', deck('Bio'))), a, 'a removed link never comes back');
+  // what is refused
+  for (const d of [`'[]'::jsonb`, `'{"name":"x","cards":[]}'::jsonb`, `'{"name":"x","cards":{}}'::jsonb`, `'{"cards":[1]}'::jsonb`, 'null']) fails(share(A, 'd2', d), /share_bad/, d);
+  fails(share(A, 'x'.repeat(201), deck('x')), /share_bad/);
+  fails(share(A, 'd2', deck('x', 1300000)), /share_too_big/); fails(share(A, 'd2', deck('x', 1, 5001)), /share_too_big/);
+  // per person: 5 MB, then 20 links
+  for (let i = 0; i < 5; i++) ok(share(C, 'big' + i, deck('x', 1000000)));
+  fails(share(C, 'big5', deck('x', 1000000)), /share_limit/); ok(share(C, 'big4', deck('y', 1000000)), 'replacing one still fits');
+  ok(asUser(db, C, 'select public.unshare_all_decks()')); assert.equal(num(db, `select count(*) from private.shared_decks where user_id = '${C}'`), 0);
+  ok(asUser(db, C, `select count(public.share_deck('s' || g, ${deck('x')})) from generate_series(1, 20) g`));
+  fails(share(C, 's21', deck('x')), /share_limit/); ok(share(C, 's20', deck('y')));
+  // everybody together: two people at once can't both take the last space
+  ok(psql(db, `update private.app_config_values set value = ((select sum(bytes) from private.shared_decks) + 150000)::text where key = 'share_total_bytes'`));
+  const both = await Promise.all([A, B].map(u => asUserAsync(db, u, `select public.share_deck('last', ${deck('x', 100000)})`)));
+  assert.equal(both.filter(x => x.ok).length, 1); assert.match(both.find(x => !x.ok).err, /share_full/);
+  run(); assert.notEqual(val(db, `select value from private.app_config_values where key = 'share_total_bytes'`), '31457280', 'a limit the owner changed is kept');
+  // deleting the account removes its links; the synced-data totals were never touched
+  ok(asUser(db, C, 'select public.delete_my_account()')); assert.equal(num(db, `select count(*) from private.shared_decks where user_id = '${C}'`), 0);
+  assertExact(db);
+});
+
 // ---------- the end ----------
 const bad = results.filter(x => !x.ok);
 console.log(`\n${results.length - bad.length} of ${results.length} SQL tests passed${bad.length ? `; ${bad.length} FAILED` : ''}`);

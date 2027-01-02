@@ -1,11 +1,12 @@
-// Share a deck: build the deck file (the same .apkg or .csv as Export) and hand it to the phone's share sheet
-// (WhatsApp, AirDrop, Messages, Discord, email). Nothing is uploaded and nothing syncs: the file goes from this
-// device to whoever you pick, and it is a copy (cards only, no progress). Where the browser can't share files,
+// Share a deck, with a link (js/shared-links.js) or as a file. The file part: build the deck file (the same .apkg or .csv as Export) and
+// hand it to the phone's share sheet (WhatsApp, AirDrop, Messages, Discord, email). Nothing is uploaded and nothing syncs: the file goes
+// from this device to whoever you pick, and it is a copy (cards only, no progress). Where the browser can't share files,
 // the file is saved to the device instead.
 // The pure parts (the wording, the share-or-save decision) are tested by tests/share-deck.test.js.
 
 import { $, esc, plural, toast, openSheet, closeSheet } from './ui.js';
 import { leftOutNote, fetchMissingFor } from './lazy-media.js';
+import { drawLinkPart } from './shared-links.js';
 import { APKG_TYPE, CSV_TYPE, SAVED_NOTE, shareText, makeFile, deliver } from './share-logic.js';
 
 // ---------- the sheet ----------
@@ -16,16 +17,18 @@ export async function openShareDeck(deck, decks, deckCards) {
   const hasMedia = cards.some(c => c.frontImage || c.backImage || c.frontSounds?.length || c.backSounds?.length);
   openSheet(`
     <h2 id="sheetTitle">Share “${esc(deck.name)}”</h2>
-    <p style="margin:0">Sends a copy of ${plural(cards.length, 'card')}${hasMedia ? ', with their pictures and sounds' : ''}. Includes tags and memory hooks. Your progress stays here; your friend's progress is their own.</p>
-    <p class="note">Nothing is uploaded and nothing syncs. The file goes straight from this device to the person you pick.</p>
+    <div id="shLink" class="share-link"></div>
+    <p style="margin:0">The file is a copy of ${plural(cards.length, 'card')}${hasMedia ? ', with their pictures and sounds' : ''}. Includes tags and memory hooks. Your progress stays here; your friend's progress is their own.</p>
+    <p class="note">With a file, nothing is uploaded and nothing syncs. It goes straight from this device to the person you pick.</p>
     <div class="export-opts">
-      <button class="btn primary export-opt" type="button" id="shGo"><b>Share deck</b></button>
+      <button class="btn ghost export-opt" type="button" id="shGo"><b>Share as a file</b></button>
       ${hasMedia ? '' : '<button class="btn ghost export-opt" type="button" id="shCsv"><b>Share as a spreadsheet (.csv)</b></button>'}
     </div>
     <p class="note" id="shStatus" role="status" aria-live="polite" hidden></p>
     <p class="err" id="shErr" hidden></p>
     <button class="btn primary" type="button" id="shNow" hidden>Share now</button>
     <button class="link" type="button" id="shSave" hidden style="min-height:44px">Didn't share? Save the file instead</button>`);
+  drawLinkPart($('shLink'), deck, decks, deckCards).catch(err => console.error(err));
   const status = (t, err) => { const el = $(err ? 'shErr' : 'shStatus'); el.textContent = t; el.hidden = !t; if (!err) $('shErr').hidden = true; };
   const buttons = [$('shGo'), $('shCsv')].filter(Boolean);
   const label = (b, t) => { b.querySelector('b').textContent = t; };
