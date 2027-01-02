@@ -10,6 +10,7 @@
 // Each check ends in one line of advice, and the lines never contradict each other (fitAdvice looks at the retention verdict).
 
 import { evaluateMany, clipWeights } from './fsrs-fit.js';
+import { evaluate7 } from './fsrs7-fit.js';
 import { retentionVerdict, RET_MIN_N } from './stats-calc.js';
 
 export { retentionVerdict, RET_MIN_N };
@@ -69,6 +70,7 @@ export function classifyFit({ logLoss, rmse, noise = 0, meanPred, n, recall }) {
 // Score the current weights on the recent reviews. A generator (like fit()): yields { phase, progress }, returns the result.
 //   input.cards   histories (fsrs-data.js buildHistories().cards)       input.steps  relearning-step count of each card's deck
 //   input.w       the weights in use now                               input.bounds ts-fsrs CLAMP_PARAMETERS (to clip them for each deck's steps)
+//   input.seven   true: histories and weights are judged with FSRS-7 (34 weights, used as they are)
 //   input.today   today's UTC day number (days since 1970)
 // Result: { status: 'ok', logLoss, rmse, noise, meanPred, n, recall, sinceDay } | { status: 'not-enough', n }
 export function* healthFit(input) {
@@ -94,8 +96,8 @@ export function* healthFit(input) {
     if (!groups.has(n)) groups.set(n, []);
     groups.get(n).push({ ...c, scored });
   });
-  const parts = [...groups].map(([n, list]) => ({ cards: list, w: clipWeights(w, n, bounds) }));
-  const e = evaluateMany(parts);
+  const parts = [...groups].map(([n, list]) => ({ cards: list, w: input.seven ? w : clipWeights(w, n, bounds) }));
+  const e = input.seven ? evaluate7(parts.flatMap(p => p.cards), w) : evaluateMany(parts);
   yield { phase: 'health', progress: 1 };
   if (e.n < HEALTH_MIN_N) return { status: 'not-enough', n: e.n };
   return { status: 'ok', logLoss: e.logLoss, rmse: e.rmse, noise: e.noise, meanPred: e.meanPred, n: e.n, recall: e.recalled / e.n, sinceDay };

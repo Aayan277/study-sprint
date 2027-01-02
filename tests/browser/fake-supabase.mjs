@@ -173,7 +173,8 @@ export function fakeSupabase({ key = 'sb_publishable_LEdkCU7O5RdatxRtT44I_Q_1rWH
       if (req.method() === 'GET') {
         const after = Number(url.searchParams.get('seq').replace('gt.', ''));
         const limit = Number(url.searchParams.get('limit'));
-        const out = [...rows.values()].filter(r => r.user_id === uid && r.seq > after).sort((a, b) => a.seq - b.seq).slice(0, limit)
+        const store = url.searchParams.get('store')?.replace('eq.', ''), ids = url.searchParams.get('id')?.replace(/^in\.\(|\)$/g, '').split(',');      // (asking for some settings only)
+        const out = [...rows.values()].filter(r => r.user_id === uid && r.seq > after && (!store || r.store === store) && (!ids || ids.includes(r.id))).sort((a, b) => a.seq - b.seq).slice(0, limit)
           .map(({ store, id, data, deleted, updated_at, seq }) => ({ store, id, data, deleted, updated_at, seq }));
         return json(route, 200, out);
       }

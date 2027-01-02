@@ -171,6 +171,26 @@ test('migration: with no log the memory is seeded from the FSRS-6 numbers; with 
   clearRebuilt();
 });
 
+test('migration: new weights (tuned, or reset) rebuild the memories made with the old ones', async () => {
+  clearRebuilt();
+  const rows = [0, 2, 7].map((d, i) => ({ id: i + 1, cardId: 'c1', timestamp: NOW + d * DAY, source: 'review', rating: 3, state: i ? 2 : 0 }));
+  const st = { cardId: 'c1', state: REVIEW, stability: 10, difficulty: 5, reps: 3, lapses: 0, lastReview: NOW + 7 * DAY };
+  const mine = W7_DEFAULT.map((x, i) => (i === 2 ? x * 2 : x));
+  const steps = [{ t: 0, g: 3 }, { t: 2, g: 3 }, { t: 5, g: 3 }];
+  for (const w of [W7_DEFAULT, mine, W7_DEFAULT]) {
+    await prepare7([st], async () => rows, w);
+    assert.deepEqual(memoryFor(st, w), replay7(w, steps));
+  }
+  // The weights change while a card's log is still being read: the slow call with the old ones does not win.
+  clearRebuilt();
+  let arrive;
+  const slow = prepare7([st], () => new Promise(r => { arrive = () => r(rows); }), W7_DEFAULT);
+  await prepare7([st], async () => rows, mine);
+  arrive(); await slow;
+  assert.deepEqual(memoryFor(st, mine), replay7(mine, steps));
+  clearRebuilt();
+});
+
 test('migration: replay uses real reviews, imported Anki rows and Play answers that moved the schedule; not other Play rows', () => {
   const T = i => NOW - (10 - i) * DAY;
   const rows = [

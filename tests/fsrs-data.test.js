@@ -63,6 +63,8 @@ test('histories from a fixed log: deltas, ratings, scored flags, and the cards t
   assert.deepEqual([...by.P.scored], [1, 0, 1]);                   // replayed, never scored
   assert.deepEqual([...by.P.ratings], [3, 3, 1]);
   assert.deepEqual([...by.Q.deltas], [0, 4]);
+  assert.deepEqual([...by.A.tFrac], [0, 2, 0, 7]);                  // the same gaps with their fractions (all at noon here), for FSRS-7
+  assert.deepEqual([...by.P.seq], [at(1), at(2), at(6)]);          // and when each answer happened
   assert.equal(by.A.deltas.constructor, Int32Array);
   assert.equal(by.A.ratings.constructor, Uint8Array);
   assert.equal(by.A.scored.constructor, Uint8Array);
@@ -169,4 +171,11 @@ test('daylight saving: the gap is the UTC date difference, whatever the local cl
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./fsrs-data.dst.child.mjs', import.meta.url))], { env: { ...process.env, TZ: 'Europe/London' }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /ok tz=Europe\/London/);
+});
+
+test('tFrac keeps the hours that deltas leaves out: a same-day repeat is a real gap for FSRS-7', () => {
+  const r = (timestamp, i) => ({ id: i + 1, cardId: 'T', timestamp, source: 'review', rating: 3, state: i ? 2 : 0 });
+  const [card] = buildHistories([at(1, 12), at(1, 18), at(2, 6), at(4, 12)].map(r)).cards;
+  assert.deepEqual([...card.deltas], [0, 0, 1, 2]);
+  assert.deepEqual([...card.tFrac], [0, 0.25, 0.5, 2.25]);
 });

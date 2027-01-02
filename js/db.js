@@ -23,7 +23,7 @@ const DB_VERSION = 3;   // 1 → 2: added updatedAt, review uids and the deleted
 import { isMarkKey, isSeenKey, markKey, markId, seenKey, validMark, GONE } from './media-sweep.js';
 import { acceptStatsLayout } from './stats-layout.js';
 import { stamp, tombstone, tombstoneKey, upgradeRecord, acceptSetting, SYNC_ID, SYNCED_SETTINGS, MERGED_SETTINGS, SETTING_TIMES, randomId, isSyncedSetting } from './sync-data.js';
-import { cleanFsrsParams, cleanIgnoreBefore, cleanFsrsVersion } from './sched-settings.js';
+import { cleanFsrsParams, cleanFsrsParams7, cleanIgnoreBefore, cleanFsrsVersion } from './sched-settings.js';
 import { cleanGlossary } from './glossary.js';
 import { decide, MERGERS, recordFromRow, needsPush, tombstoneNeedsPush, badRow, addDamaged } from './sync-merge.js';
 import { dayStart, dayEnd } from './days.js';
@@ -58,6 +58,7 @@ export const DEFAULT_SETTINGS = {
   reviewLimit: null,         // the Preset for reviews per day in every deck (a deck's own number replaces it); null = no limit. Was one total before v4.80: a number set then carries over. Synced
   ignoreBefore: null,        // 'YYYY-MM-DD' or null: the optimizer and the health check ignore reviews before this day (messy early history). Synced, newest wins
   fsrsParams: null,          // your own FSRS weights from the optimizer: { w, at, reviews, cards, logLoss, rmse, version } or null (the standard ones); see sched-settings.js. Synced, newest wins
+  fsrsParams7: null,         // the same for FSRS-7: 34 weights (js/fsrs7-fit.js). Synced, newest wins
   statsLayout: null,         // Customise Stats: { order, hidden, size } or null (the default layout); see stats-layout.js. Synced, newest wins
   fsrsVersion: 6,            // which FSRS schedules cards: 6 (standard) or 7 (beta, off by default); see sched-settings.js and docs/design/fsrs7-plan.md. Synced, newest wins
   dailyGoal: 20,             // not used since v4.10 (the Today ring counts today's work); still accepted in backups and sync so old values don't break
@@ -1005,7 +1006,7 @@ export async function getSettings() {
   const os = await store('settings');
   const [keys, values] = await Promise.all([done(os.getAllKeys()), done(os.getAll())]);
   const saved = Object.fromEntries(keys.map((k, i) => [k, values[i]]).filter(([k]) => !String(k).startsWith(PENDING)));
-  return { ...DEFAULT_SETTINGS, ...saved, fsrsParams: cleanFsrsParams(saved.fsrsParams), ignoreBefore: cleanIgnoreBefore(saved.ignoreBefore), fsrsVersion: cleanFsrsVersion(saved.fsrsVersion), learnOrder: cleanLearnOrder(saved.learnOrder) };
+  return { ...DEFAULT_SETTINGS, ...saved, fsrsParams: cleanFsrsParams(saved.fsrsParams), fsrsParams7: cleanFsrsParams7(saved.fsrsParams7), ignoreBefore: cleanIgnoreBefore(saved.ignoreBefore), fsrsVersion: cleanFsrsVersion(saved.fsrsVersion), learnOrder: cleanLearnOrder(saved.learnOrder) };
 }
 // The settings store keeps its key outside the value, so the key is passed separately.
 // Settings that sync also note when they changed, in the '_times' setting.
@@ -1025,7 +1026,7 @@ export async function setSetting(key, value, { at: given } = {}) {
     };
   }
   await finished(tx);
-  if (key === 'fsrsParams' || key === 'fsrsVersion') scheduleChanges++;       // an open Review session was planned with the old weights: start it again
+  if (key === 'fsrsParams' || key === 'fsrsParams7' || key === 'fsrsVersion') scheduleChanges++;       // an open Review session was planned with the old weights: start it again
   if (isSyncedSetting(key)) changed(keptStill({}, KEPT));       // (settings are not part of the kept cards and schedules; they are applied to them when read)
 }
 
@@ -1234,18 +1235,19 @@ export function checkBackup(data) {
   if (data.settings?.rescue != null && !validRescue(data.settings.rescue)) return 'This backup file is damaged (the catch-up plan is invalid).';
   return null;
 }
-// The settings a backup restores: not this device's own (sign-in, sync bookmarks), and with fsrsParams cleaned. A value that
+// The settings a backup restores: not this device's own (sign-in, sync bookmarks), and with fsrsParams and fsrsParams7 cleaned. A value that
 // does not clean (junk, or a version this app doesn't know) is left out altogether, rather than stored as null: a null would
 // be stamped as a new "reset" and could wipe good weights that sync from another device. The rest of the backup still restores.
 export function restoredSettings(settings) {
   return Object.entries(settings || {})
     .filter(([k]) => !isLocalOnly(k))
     .filter(([k, v]) => k !== 'fsrsParams' || v === null || cleanFsrsParams(v))
+    .filter(([k, v]) => k !== 'fsrsParams7' || v === null || cleanFsrsParams7(v))
     .filter(([k, v]) => k !== 'ignoreBefore' || v === null || cleanIgnoreBefore(v))      // a junk or future date is left out
     .filter(([k, v]) => k !== 'learnOrder' || LEARN_ORDERS.includes(v))       // junk is left out, not stored as 'mixed'
     .filter(([k, v]) => k !== 'fsrsVersion' || v === 6 || v === 7)       // junk is left out, not stored as 6 (a stamped 6 would switch other devices back)
     .filter(([k, v]) => k !== 'statsLayout' || acceptStatsLayout(v).ok)         // junk is left out
-    .map(([k, v]) => (k === 'fsrsParams' && v !== null ? [k, cleanFsrsParams(v)] : k === 'statsLayout' ? [k, acceptStatsLayout(v).value] : [k, v]));
+    .map(([k, v]) => (k === 'fsrsParams' && v !== null ? [k, cleanFsrsParams(v)] : k === 'fsrsParams7' && v !== null ? [k, cleanFsrsParams7(v)] : k === 'statsLayout' ? [k, acceptStatsLayout(v).value] : [k, v]));
 }
 export const validRescue = r => !!r && typeof r === 'object' && !Array.isArray(r) && Number.isFinite(r.start) && Number.isInteger(r.days) && r.days >= 1 && r.days <= 10
   && Number.isFinite(r.backlog) && r.backlog >= 0 && (r.pauseNew === undefined || typeof r.pauseNew === 'boolean') && (r.at === undefined || Number.isFinite(r.at));
@@ -1520,7 +1522,7 @@ export async function applyRemote(rows, { gen } = {}) {
         settingsStore.put(row.id.startsWith('gloss:') ? cleanGlossary({ [row.id]: accepted.value })[row.id] ?? null : accepted.value, row.id);
         times[row.id] = row.updated_at;
         applied++;
-        if (row.id === 'fsrsParams' || row.id === 'fsrsVersion') schedules = true;       // another device's weights: an open Review session was planned with the old ones
+        if (row.id === 'fsrsParams' || row.id === 'fsrsParams7' || row.id === 'fsrsVersion') schedules = true;       // another device's weights: an open Review session was planned with the old ones
       } else if (row.store in SYNC_ID) {
         const key = `${row.store}:${row.id}`;
         if (!todo.has(key) || row.updated_at >= todo.get(key).updated_at) todo.set(key, row);

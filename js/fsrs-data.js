@@ -42,9 +42,11 @@ export const deltaDays = (a, b) => Math.floor((utcDate(b) - utcDate(a)) / DAY);
 //   rows    review-log rows (any order, any junk)
 //   playPolicy  'replay' (default) or 'truncate'
 // Returns { cards, reviews, cardsUsed, longTerm, skipped }:
-//   cards      [{ cardId, day0, deltas: Int32Array, ratings: Uint8Array, scored: Uint8Array }], one per usable card, in card order of first appearance.
+//   cards      [{ cardId, day0, deltas: Int32Array, ratings: Uint8Array, scored: Uint8Array, tFrac: Float64Array, seq: Float64Array }], one per usable card,
+//              in card order of first appearance.
 //              deltas[i] = UTC calendar days since the previous row (0 for the first), scored[i] = 1 for a real review, 0 for a replayed Play answer.
 //              day0 = the UTC day number of the first row (days since 1970, for splitting by time).
+//              For FSRS-7 only (fsrs7-fit.js): tFrac[i] = the exact time since the previous row in days, with fractions; seq[i] = the row's time in ms.
 //   reviews    the number of real reviews on usable cards (this is what must reach MIN_REVIEWS)
 //   cardsUsed  usable cards with at least one real review
 //   longTerm   real reviews that follow an earlier row on a later day (the ones that get a prediction)
@@ -77,16 +79,17 @@ export function buildHistories(rows, { playPolicy = PLAY_POLICY } = {}) {
     if (!startsNew) { if (kept.some(k => k.kind === 'train')) skipped++; continue; }
     if (!kept.some(k => k.kind === 'train')) continue;
     const n = kept.length;
-    const deltas = new Int32Array(n), ratings = new Uint8Array(n), scored = new Uint8Array(n);
+    const deltas = new Int32Array(n), ratings = new Uint8Array(n), scored = new Uint8Array(n), tFrac = new Float64Array(n), seq = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const { row, kind } = kept[i];
       ratings[i] = row.rating;
       scored[i] = kind === 'train' ? 1 : 0;
-      if (i > 0) deltas[i] = deltaDays(kept[i - 1].row.timestamp, row.timestamp);
+      seq[i] = row.timestamp;
+      if (i > 0) { deltas[i] = deltaDays(kept[i - 1].row.timestamp, row.timestamp); tFrac[i] = (row.timestamp - kept[i - 1].row.timestamp) / DAY; }
       if (scored[i]) { reviews++; if (i > 0 && deltas[i] > 0) longTerm++; }
     }
     cardsUsed++;
-    cards.push({ cardId, day0: Math.floor(utcDate(first.timestamp) / DAY), deltas, ratings, scored });
+    cards.push({ cardId, day0: Math.floor(utcDate(first.timestamp) / DAY), deltas, ratings, scored, tFrac, seq });
   }
   return { cards, reviews, cardsUsed, longTerm, skipped };
 }

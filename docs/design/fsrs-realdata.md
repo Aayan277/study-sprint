@@ -9,7 +9,7 @@
 - For someone who has never tuned, FSRS-7 default is a little better than FSRS-6 default (about 2%). That alone is not worth a switch while FSRS-7 is still in beta (ts-fsrs 6.0 beta, fsrs-rs beta, Anki has not shipped it).
 - Good news on the way: **our own FSRS-6 optimizer is as good as the official one** (fsrs-rs). No need to change it.
 
-The FSRS-7 optimizer is planned for later (`docs/design/fsrs7-optimizer-plan.md`), once ts-fsrs 6.0 is out of beta.
+**Update, January 2027:** the FSRS-7 optimizer is built and beats our tuned FSRS-6 on the same 300 people. Results: `docs/design/fsrs7-optimizer-plan.md`. The default is still FSRS-6.
 
 ## What was tested
 

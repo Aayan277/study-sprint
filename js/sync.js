@@ -21,7 +21,7 @@ import { planSweep, markKey, GONE, droppedRefs } from './media-sweep.js';
 import { planMedia, explainRefusal, fetchUsage } from './sync-quota.js';
 import { fullMessage, splitOversized, capTimes, rowLabel, rowBytes, bigRowsNote, dataFullMessage, SERVER_FULL_MESSAGE } from './quota.js';
 import { pushSafely, nextBackoff, activeBackoff, deletedThroughAfter } from './sync-push.js';
-import { SYNCED_SETTINGS } from './sync-data.js';
+import { SYNCED_SETTINGS, LATE_SETTINGS } from './sync-data.js';
 import { replayConflicts } from './sync-replay.js';
 import { newPreset, reviewPreset, treeCapacity } from './queue.js';
 import { storedType } from './audio-type.js';
@@ -460,10 +460,23 @@ async function run() {
     db.resetStampFloor(limit);          // (new stamps come down to at most a day ahead, as the server's own copies are; never below them)
   }
 
+  // 0. Settings that an older version of the app passed over (LATE_SETTINGS): ask for them once. A pull from the very start brings them anyway.
+  let applied = 0;
+  const late = LATE_SETTINGS.slice(st.lateSettings || 0);
+  if (late.length) {
+    if (st.lastSeq) {
+      const rows = await supa.getSettingRows(token, late);
+      stale();
+      applied += await db.applyRemote(rows, { gen });
+    }
+    st = { ...st, lateSettings: LATE_SETTINGS.length };
+    await db.saveSyncState(st, gen);
+  }
+
   // 1. Pull what changed on the server since last time. The first request starts a little behind the bookmark
   //    (pullStart, sync-merge.js): a change numbered below it can have become visible after the bookmark moved past it.
   //    Those rows come again and are skipped as already applied. The bookmark itself only ever moves forward.
-  let applied = 0, pulled = 0, gotNotes = false;
+  let pulled = 0, gotNotes = false;
   st = startPull(st, Date.now());
   let from = pullStart(st);
   // (The loop itself, pullPages in sync-merge.js, asks for the next page while the one before is being saved.)

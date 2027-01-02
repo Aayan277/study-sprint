@@ -197,6 +197,10 @@ export async function signOut(accessToken) {
 export function getChanges(token, afterSeq, limit = 1000) {
   return call(`/rest/v1/sync_items?select=store,id,data,deleted,updated_at,seq&seq=gt.${afterSeq}&order=seq.asc&limit=${limit}`, { token });
 }
+// The rows of some settings, wherever they are in the list of changes.
+export function getSettingRows(token, ids) {
+  return call(`/rest/v1/sync_items?select=store,id,data,deleted,updated_at,seq&seq=gt.0&store=eq.settings&id=in.(${ids.map(encodeURIComponent).join(',')})&order=seq.asc&limit=${ids.length}`, { token });
+}
 // Add or update rows. The server keeps whichever version is newest (see supabase/setup.sql).
 export function putRows(token, rows) {
   return call('/rest/v1/sync_items?on_conflict=user_id,store,id', {

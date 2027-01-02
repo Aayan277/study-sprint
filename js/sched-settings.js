@@ -2,7 +2,7 @@
 // your settings into options for the FSRS scheduler. Pure functions, tested by tests/sched.test.js.
 
 // (the same number as MIN_REVIEWS in fsrs-data.js; tests/sched.test.js checks they agree, so this file needs no import)
-import { W7_DEFAULT } from './fsrs7-model.js';
+import { W7_DEFAULT, W7_COUNT, clipWeights7 } from './fsrs7-model.js';
 
 const MIN_REVIEWS = 400;
 
@@ -47,9 +47,9 @@ export function parseMaxInterval(value) {
 // Everything the scheduler needs, from the saved settings. Anything unreadable falls back to the default.
 // A deck's options: its own scheduling settings (deck.options, same names as Settings) where it has them,
 // otherwise the overall ones.
-// Your own FSRS parameters (fsrsParams) are the same for every deck, so a deck's options never override them.
+// Your own FSRS parameters (fsrsParams, fsrsParams7) are the same for every deck, so a deck's options never override them.
 export function deckSchedulerOptions(settings, deck) {
-  return schedulerOptions(deck?.options ? { ...settings, ...deck.options, fsrsParams: settings?.fsrsParams, fsrsVersion: settings?.fsrsVersion } : settings);
+  return schedulerOptions(deck?.options ? { ...settings, ...deck.options, fsrsParams: settings?.fsrsParams, fsrsParams7: settings?.fsrsParams7, fsrsVersion: settings?.fsrsVersion } : settings);
 }
 
 // ---------- which FSRS the scheduler runs ----------
@@ -63,8 +63,11 @@ export const usesFsrs7 = settings => cleanFsrsVersion(settings?.fsrsVersion) ===
 // The synced setting `fsrsParams` (fitted by js/fsrs-fit.js, see docs/design/fsrs-optimizer-plan.md section 6):
 //   { w: [21 numbers] | null, at, reviews, cards, logLoss: { before, after }, rmse: { before, after }, version: 'fsrs-6' }
 // w is null after "Reset to default" (the value is kept, not deleted, because a stamped value syncs and a missing one does not).
+// FSRS-7 has its own: `fsrsParams7`, the same shape with 34 numbers and version 'fsrs-7' (fitted by js/fsrs7-fit.js). Each scheduler only
+// ever uses its own, so switching between them keeps both.
 export const FSRS_VERSION = 'fsrs-6';
 export const FSRS_W_COUNT = 21;
+export const FSRS7_PARAMS_VERSION = 'fsrs-7';
 
 const isNum = x => typeof x === 'number' && Number.isFinite(x);
 const pair = o => (o && typeof o === 'object' && isNum(o.before) && isNum(o.after) ? { before: o.before, after: o.after } : undefined);
@@ -72,15 +75,25 @@ const pair = o => (o && typeof o === 'object' && isNum(o.before) && isNum(o.afte
 // The value if it can be used, as a clean copy with only the known fields; otherwise null (= the standard settings).
 // Used wherever the value comes in: when settings are read, from the server, and from a backup. (The scheduler still
 // clips every weight to its allowed range, so a wild number can't break it.)
-export function cleanFsrsParams(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v) || v.version !== FSRS_VERSION) return null;
-  if (v.w !== null && !(Array.isArray(v.w) && v.w.length === FSRS_W_COUNT && v.w.every(isNum))) return null;
+export const cleanFsrsParams = v => cleanParams(v, FSRS_VERSION, FSRS_W_COUNT);
+export const cleanFsrsParams7 = v => cleanParams(v, FSRS7_PARAMS_VERSION, W7_COUNT);
+function cleanParams(v, version, count) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || v.version !== version) return null;
+  if (v.w !== null && !(Array.isArray(v.w) && v.w.length === count && v.w.every(isNum))) return null;
   const out = { w: v.w === null ? null : [...v.w] };
   if (isNum(v.at)) out.at = v.at;
   for (const k of ['reviews', 'cards']) if (Number.isInteger(v[k]) && v[k] >= 0) out[k] = v[k];
   for (const k of ['logLoss', 'rmse']) { const p = pair(v[k]); if (p) out[k] = p; }
-  out.version = FSRS_VERSION;
+  out.version = version;
   return out;
+}
+
+// Your own parameters for the scheduler that is on (cleaned, or null).
+export const currentParams = settings => (usesFsrs7(settings) ? cleanFsrsParams7(settings?.fsrsParams7) : cleanFsrsParams(settings?.fsrsParams));
+// The 34 FSRS-7 weights to use: your own, kept inside their allowed ranges, or the standard ones.
+export function personalW7(settings) {
+  const w = cleanFsrsParams7(settings?.fsrsParams7)?.w;
+  return w ? clipWeights7(w) : W7_DEFAULT;
 }
 
 // ---------- "Ignore reviews before" ----------
@@ -116,14 +129,14 @@ export const rowsFrom = (rows, ignoreBefore) => {
 export function personalW20(settings) {
   const w = cleanFsrsParams(settings?.fsrsParams)?.w;
   const w20 = w ? Math.min(0.8, Math.max(0.1, w[20])) : undefined;
-  return usesFsrs7(settings) ? { w20, w7: W7_DEFAULT } : w20;
+  return usesFsrs7(settings) ? { w20, w7: personalW7(settings) } : w20;
 }
 
 // The "Personal parameters" row in Settings (wording: docs/design/fsrs-optimizer-plan.md section 8).
-//   params  settings.fsrsParams     total  how many rows the review log has (a cheap count; the sheet counts the ones that qualify)
+//   params  the parameters of the scheduler that is on (currentParams)     total  how many rows the review log has (a cheap count; the sheet counts the ones that qualify)
 // Returns { using, status, canOptimize, why }: using = personal weights are in use; why = the reason Optimize is off ('' when on).
 export function personalRow(params, total, locale) {
-  const p = cleanFsrsParams(params);
+  const p = cleanFsrsParams(params) || cleanFsrsParams7(params);
   const using = !!p?.w;
   const n = Math.max(0, total | 0);
   let status = 'Using the standard FSRS settings.';
@@ -143,6 +156,7 @@ export function schedulerOptions(settings = {}) {
   const rs = parseSteps(settings.relearningSteps ?? SCHED_DEFAULTS.relearningSteps);
   const mi = parseMaxInterval(settings.maxInterval ?? SCHED_DEFAULTS.maxInterval);
   const w = cleanFsrsParams(settings.fsrsParams)?.w;
+  const w7 = seven ? personalW7(settings) : W7_DEFAULT;
   return {
     retention: settings.targetRetention ?? 0.9,
     learningSteps: ls.steps || parseSteps(SCHED_DEFAULTS.learningSteps).steps,
@@ -150,6 +164,7 @@ export function schedulerOptions(settings = {}) {
     maxInterval: mi.days || SCHED_DEFAULTS.maxInterval,
     fuzz: settings.fuzz ?? SCHED_DEFAULTS.fuzz,
     ...(w ? { w } : {}),                     // your own FSRS weights (left out when the standard ones are used)
+    ...(w7 !== W7_DEFAULT ? { w7 } : {}),    // your own FSRS-7 weights
     ...(seven ? { fsrsVersion: 7 } : {})     // FSRS-7 on (left out for FSRS-6, so its options look exactly as before)
   };
 }
