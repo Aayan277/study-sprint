@@ -42,7 +42,7 @@ ok(/aren't available/.test(await page.textContent('#lkErr')) && await has(page, 
 fake.setShareSql(true);
 fake.setShareRefusal('share_full'); await page.click('#lkMake'); await page.waitForFunction(() => /no room/.test(document.querySelector('#lkErr')?.textContent));
 ok(true, 'server full: says so'); fake.setShareRefusal('');
-ok(/1 card can't work without its picture or sound/.test(await page.textContent('#shLink')), 'says what is left out before the link is made');
+ok(/1 card can't work as text alone/.test(await page.textContent('#shLink')), 'says what is left out before the link is made');
 await page.click('#lkMake'); await page.waitForSelector('#lkUrl');
 const url = await page.inputValue('#lkUrl'), id = url.split('/').pop();
 ok(/^http:\/\/localhost:8123\/#\/shared\/[0-9a-f]{32}$/.test(url) && fake.shares.size === 1, 'a link: ' + url);
@@ -70,6 +70,11 @@ ok(await friend.evaluate(() => !document.body.classList.contains('welcome')), 'a
 await friend.goto(APP + '#/review/' + (await friend.evaluate(() => location.hash.split('/').pop()))); await friend.waitForFunction(() => /Mitochondria/.test(document.querySelector('#screen')?.textContent), null, { timeout: 20000 });
 ok(true, 'its cards can be reviewed');
 
+const pc = await open(fresh, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+await pc.goto(url); await pc.click('#sdAdd'); await pc.waitForFunction(() => location.hash.startsWith('#/deck/'));
+await pc.waitForFunction(() => /Bio <b>1/.test(document.querySelector('#sideList')?.textContent), null, { timeout: 5000 });
+ok(true, "on a computer the sidebar lists the new deck at once");
+
 // ---------- updating, offline, removing ----------
 await page.evaluate(async () => { const db = await import('./js/db.js'); const d = await db.getDeck('x'); await db.saveDeck({ ...d, name: 'Bio two' }); });
 await openShare(page); await page.waitForSelector('#lkUpdate');
@@ -81,6 +86,7 @@ fake.setDown(true);
 const late = await open(fresh); await late.goto(url); await late.waitForSelector('#sdRetry');
 ok(/Couldn't reach/.test(await late.textContent('#screen')), 'no connection: says so');
 fake.setDown(false); await late.click('#sdRetry'); await late.waitForSelector('#sdAdd'); ok(true, 'and Try again works');
+ok(await late.evaluate(() => document.activeElement.tagName === 'H1' && document.title.startsWith('Bio two')), 'focus and the page title move to the deck');
 await page.click('#lkRemove'); ok(fake.shares.size === 1 && /again/.test(await page.textContent('#lkRemove')), 'one tap does not remove it');
 await page.click('#lkRemove'); await page.waitForSelector('#lkMake');
 ok(fake.shares.size === 0, 'the second does');
@@ -95,8 +101,12 @@ await page.click('#lkMake'); await page.waitForSelector('#lkUrl');
 await page.keyboard.press('Escape'); await sheetSettled(page);
 await page.goto(APP + '#/settings'); await page.click('#linksBtn'); await page.waitForSelector('.lk-list');
 ok(/Bio two/.test(await page.textContent('.lk-list')), 'Settings lists the link');
-await page.click('[data-remove]'); await page.click('[data-remove]'); await page.waitForFunction(() => /No shared links/.test(document.querySelector('#lkList')?.textContent));
+ok(await page.getAttribute('[data-remove]', 'aria-label') === 'Remove the link to Bio two', 'Remove link says which deck');
+await page.click('[data-remove]');
+ok(await page.getAttribute('[data-remove]', 'aria-label') === 'Tap again to remove the link to Bio two', 'and the second step is read out too');
+await page.click('[data-remove]'); await page.waitForFunction(() => /No shared links/.test(document.querySelector('#lkList')?.textContent));
 ok(fake.shares.size === 0, 'and removes it');
+ok(await page.evaluate(() => document.activeElement.id) === 'sheetTitle', 'focus goes to the heading when the list is empty');
 await page.keyboard.press('Escape'); await sheetSettled(page);
 
 // ---------- how it looks: a long name, both styles, light and dark, phone and computer ----------
@@ -126,6 +136,10 @@ for (const [w, size] of [['phone', { width: 390, height: 780 }], ['pc', { width:
 
 // ---------- Delete my synced data takes the links along ----------
 ok(fake.shares.size === 1, 'there is a link');
+fake.files.set([...fake.shares.values()][0].uid + '/pic1', { type: 'image/png', data: Buffer.from('x') }); fake.setMediaStuck(true);
+const refused = await page.evaluate(async () => (await import('./js/sync.js')).deleteServerData().then(() => '', e => e.message));
+ok(/Nothing was deleted/.test(refused) && fake.shares.size === 1, 'pictures that can\'t be removed stop it before the links go: ' + refused);
+fake.setMediaStuck(false);
 await page.evaluate(async () => (await import('./js/sync.js')).deleteServerData());
 ok(fake.shares.size === 0, 'Delete my synced data removes the links');
 

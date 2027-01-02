@@ -14,11 +14,12 @@ async function copy(text, field) {
   catch { field?.focus(); field?.select(); toast('Press and hold the link to copy it'); }      // (the browser refused: the link is selected)
 }
 // A remove button asks once more on itself: the first tap changes its words, the second removes.
-// Returns true when this tap is the second one.
-function sure(btn) {
+// Returns true when this tap is the second one.   name: the deck, for screen readers, where the list has several such buttons
+function sure(btn, name = '') {
   if (btn.dataset.sure) return true;
   btn.dataset.sure = '1';
   btn.textContent = 'Tap again to remove';
+  if (name) btn.setAttribute('aria-label', `Tap again to remove the link to ${name}`);
   return false;
 }
 
@@ -34,8 +35,8 @@ export async function drawLinkPart(box, deck, decks, deckCards) {
   }
   const sync = await import('./sync.js');
   const packed = packDeck(deck, decks, deckCards);
-  const cant = packed.tooBig ? shareError({ code: 'share_too_big' }) : !packed.count ? 'Every card in this deck needs a picture or sound, so it can only be shared as a file.' : '';
-  let link = null, busy = false;
+  const cant = packed.tooBig ? shareError({ code: 'share_too_big' }) : !packed.count ? 'No card in this deck works as text alone, so it can only be shared as a file.' : '';
+  let link = null, busy = false, used = false;
 
   const draw = (err = '') => {
     if (!box.isConnected) return;
@@ -59,7 +60,7 @@ export async function drawLinkPart(box, deck, decks, deckCards) {
   // One request at a time. What had focus is redrawn, so focus moves to what comes next.
   const run = async (fn, done, next) => {
     if (busy) return;
-    busy = true;
+    busy = used = true;
     box.querySelectorAll('button').forEach(b => { b.disabled = true; });
     let err = '';
     try { await fn(); } catch (e) { err = problem(e); }
@@ -74,7 +75,7 @@ export async function drawLinkPart(box, deck, decks, deckCards) {
   // Does this deck have a link already? Until the answer is here Make a link works too: the server keeps one link per deck.
   const mine = await sync.mySharedDecks().catch(err => { console.error(err); return []; });
   const had = mine.find(s => s.deck === deck.id)?.id;
-  if (had && !link && !busy) { link = had; draw(); }
+  if (had && !used) { link = had; draw(); }
 }
 
 // ---------- Settings → Sync → Shared links ----------
@@ -91,7 +92,7 @@ export async function openSharedLinks() {
   const draw = () => {
     box.innerHTML = list.length ? `<ul class="lk-list">${list.map(s => `<li><div><b>${esc(s.name)}</b><span>${plural(Number(s.cards) || 0, 'card')}</span></div>
         <div class="lk-btns"><button class="btn ghost" type="button" data-copy="${esc(s.id)}" aria-label="Copy the link to ${esc(s.name)}">Copy link</button>
-        <button class="btn danger" type="button" data-remove="${esc(s.id)}">Remove link</button></div></li>`).join('')}</ul>`
+        <button class="btn danger" type="button" data-remove="${esc(s.id)}" aria-label="Remove the link to ${esc(s.name)}">Remove link</button></div></li>`).join('')}</ul>`
       : '<p>No shared links.</p>';
   };
   if (!box.isConnected) return;
@@ -100,7 +101,7 @@ export async function openSharedLinks() {
     const btn = e.target.closest('button');
     if (!btn) return;
     if (btn.dataset.copy) { copy(linkFor(btn.dataset.copy)); return; }
-    if (!sure(btn)) return;
+    if (!sure(btn, list.find(s => s.id === btn.dataset.remove)?.name)) return;
     btn.disabled = true; say('');
     try {
       await sync.unshareDeck(btn.dataset.remove);
@@ -108,7 +109,9 @@ export async function openSharedLinks() {
       if (!box.isConnected) return;
       draw();
       toast('Link removed');
-      (box.querySelector('button') || $('sheetTitle'))?.focus();
+      const title = $('sheetTitle');
+      if (title) title.tabIndex = -1;                 // (a heading takes focus only with this)
+      (box.querySelector('button') || title)?.focus();
     } catch (err) { btn.disabled = false; say(problem(err)); }
   });
 }

@@ -10,6 +10,7 @@
 import { isPair, loneIds, unpaired } from './reverse.js';
 import { cleanAccept } from './card-checks.js';
 import { cleanFields } from './note-fields.js';
+import { effectiveDeck } from './deck-tree.js';
 
 export const VERSION = 1;
 export const MAX_CARDS = 5000;            // both limits are also in supabase/share.sql (which allows a little more: it counts the spaces too)
@@ -26,6 +27,11 @@ export const linkFor = (id, loc = location) =>
 
 // ---------- making the copy ----------
 const text = v => (typeof v === 'string' ? v : '');
+// The server refuses text holding half an emoji (what a cut in the middle of one leaves) or a NUL character, and one such card
+// would stop everything from syncing. So both are taken out of every text, also inside lists and objects.
+const clean = v => (typeof v === 'string' ? v.replace(/[\uD800-\uDFFF]/gu, '').replaceAll('\0', '')      // (with the u flag only a half on its own matches)
+  : Array.isArray(v) ? v.map(clean)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v);
 const bytesOf = v => new TextEncoder().encode(JSON.stringify(v)).length;
 
 // Can this card be learned without its pictures and sounds? Not one made from a picture or with a picture in the question,
@@ -62,11 +68,13 @@ export function packDeck(deck, decks, cards) {
     }
     return o;
   });
-  const data = {
+  // Typing mode can come from a deck above the shared one, which isn't in the copy: the shared deck gets it itself.
+  const typed = d => (d === deck && effectiveDeck(decks, d.id)?.typeAnswers ? true : d.typeAnswers);
+  const data = clean({
     v: VERSION, name: deck.name,
-    decks: order.map((d, i) => ({ name: d.name, color: d.color, ...(i ? { parent: place.get(d.parentId) } : {}), ...(typeof d.typeAnswers === 'boolean' ? { typed: d.typeAnswers } : {}) })),
+    decks: order.map((d, i) => ({ name: d.name, color: d.color, ...(i ? { parent: place.get(d.parentId) } : {}), ...(typeof typed(d) === 'boolean' ? { typed: typed(d) } : {}) })),
     cards: out
-  };
+  });
   return {
     data, count: out.length, left: cards.length - out.length,
     stripped: kept.some(c => c.backImage || c.frontSounds?.length || c.backSounds?.length),
@@ -100,7 +108,7 @@ export function readShared(data, newId, now = Date.now()) {
     if (!plain(c) || !worksAsText(c) || c.front.length > MAX_TEXT || c.back.length > MAX_TEXT) continue;
     let card = {
       id: newId(), deckId: (decks[count(c.d) ? c.d : 0] || decks[0]).id, front: c.front, back: c.back,
-      tags: (Array.isArray(c.tags) ? c.tags : []).filter(t => typeof t === 'string' && t.trim()).slice(0, 50).map(t => t.trim().slice(0, 100)),
+      tags: [...new Set((Array.isArray(c.tags) ? c.tags : []).map(t => text(t).trim()).filter(Boolean))],      // (never cut: two long tags could become one)
       created: now + cards.length
     };
     if (text(c.noteExtra)) card.noteExtra = c.noteExtra;
@@ -119,7 +127,7 @@ export function readShared(data, newId, now = Date.now()) {
   }
   const lone = loneIds(cards);                      // a pair that isn't one card and its reverse
   cards = cards.map(c => (isPair(c) && lone.has(c.id) ? unpaired(c) : c));
-  return cards.length ? { name: decks[0].name, decks, cards } : null;
+  return cards.length ? clean({ name: decks[0].name, decks, cards }) : null;
 }
 
 // ---------- wording ----------
@@ -127,7 +135,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // What a link leaves out, said before it is made. '' when nothing is.
 export function leftOutText({ left, stripped }) {
   if (!left && !stripped) return '';
-  return `Pictures and sounds aren't included.${left ? ` ${plural(left, 'card')} can't work without ${left === 1 ? 'its' : 'their'} picture or sound, so ${left === 1 ? 'it is' : 'they are'} left out.` : ''}`;
+  return `Pictures and sounds aren't included.${left ? ` ${plural(left, 'card')} can't work as text alone, so ${left === 1 ? 'it is' : 'they are'} left out.` : ''}`;
 }
 // The server client's own messages talk about syncing ("will sync when it's back"), which is not what the person is doing here.
 export function shareError(err, online = true) {

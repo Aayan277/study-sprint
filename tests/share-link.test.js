@@ -32,7 +32,7 @@ test('cards that need a picture or sound are left out; others lose theirs, and b
   assert.deepEqual(p.data.cards.map(c => c.front), ['Fd', 'Fe']);
   assert.equal(p.left, 3); assert.equal(p.stripped, true);
   assert.ok(!JSON.stringify(p.data).includes('Image'));
-  assert.equal(leftOutText(p), "Pictures and sounds aren't included. 3 cards can't work without their picture or sound, so they are left out.");
+  assert.equal(leftOutText(p), "Pictures and sounds aren't included. 3 cards can't work as text alone, so they are left out.");
   assert.equal(leftOutText({ left: 0, stripped: false }), '');
 });
 
@@ -81,6 +81,30 @@ test('a copy made by someone hostile is cleaned or refused', () => {
   assert.deepEqual(r.cards[0].tags, ['ok']); assert.equal(r.cards[0].deckId, r.decks[0].id);
   assert.equal(r.cards.length, 4);                                            // the two that are too long are left out
   assert.ok(r.cards.every(c => !c.noteId));                                   // three cards are not a pair
+});
+
+test('no text is left with half an emoji or a NUL: the server would refuse it, and then nothing would sync', () => {
+  const bad = /[\uD800-\uDFFF]|\0/u;
+  const edge = n => 'a'.repeat(n - 1) + '😀';                     // the cut falls in the middle of the emoji
+  const r = readShared({ v: 1, decks: [{ name: edge(120) }], cards: [{ d: 0, front: 'ok 😀 \ud83d', back: 'b\0', tags: ['t\ude00'], noteExtra: '\ud83d',
+    acceptAnswers: [edge(60), edge(200)], noteFields: [{ name: edge(60), text: edge(60000) }, { name: edge(100), text: 'x' }] }] }, mkId());
+  assert.doesNotMatch(JSON.stringify(r).replace(/\\ud[89a-f]/gi, '\0'), bad);
+  assert.equal(r.cards[0].front, 'ok 😀 '); assert.equal(r.decks[0].name, 'a'.repeat(119));
+  const p = packDeck({ ...decks[0], name: 'Bio \ud83d' }, decks, [card('a', { front: 'x\0 😀', back: 'y\ude00', tags: ['t\ud83d'] })]);
+  assert.deepEqual([p.data.name, p.data.cards[0]], ['Bio ', { d: 0, front: 'x 😀', back: 'y', tags: ['t'] }]);
+});
+
+test('long tags arrive whole', () => {
+  const long = '#AK_Step1_v12::' + 'Cardiology::'.repeat(12) + 'Left_heart_failure';
+  const many = Array.from({ length: 80 }, (_, i) => 'tag' + i);
+  assert.deepEqual(trip([card('a', { tags: [long, long + '::Edema', long, ...many] })]).cards[0].tags, [long, long + '::Edema', ...many]);
+});
+
+test('typing mode set on the deck above the shared one comes along', () => {
+  const p = packDeck(decks[1], decks, [card('a', { deckId: 'k' })]);
+  assert.equal(p.data.decks[0].typed, true);
+  const off = decks.map(d => (d.id === 'k' ? { ...d, typeAnswers: false } : d));
+  assert.equal(packDeck(off[1], off, [card('a', { deckId: 'k' })]).data.decks[0].typed, false);
 });
 
 test('the size limits', () => {

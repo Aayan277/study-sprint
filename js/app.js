@@ -216,10 +216,10 @@ async function route() {
   });
   $('addBtn').hidden = name !== 'today' && name !== 'decks';       // the phone header's + (the sidebar has Add cards on a PC)
   markCurrent();                // the deck page open now, in the sidebar's list
-  // After a Review or Play round, or an import, the sidebar's counts are out of date (Today hands over its own fresh data).
+  // After a Review or Play round, an import or adding a shared deck, the sidebar's counts are out of date (Today hands over its own fresh data).
   // (A round that finished has already redrawn it; one left half-way, or an import, has not.)
   const sidebarStale = name !== prevRoute && name !== 'today'
-    && (prevRoute === 'import' || (['review', 'play', 'test'].includes(prevRoute) && document.body.classList.contains('focus')));
+    && (prevRoute === 'import' || prevRoute === 'shared' || (['review', 'play', 'test'].includes(prevRoute) && document.body.classList.contains('focus')));
   releaseBack();                // a session's hold on the back gesture ends when you leave it (a running one asks again as it redraws)
   stashDraft();             // unsaved edits in a card panel are kept for when it is opened again
   closeSheet();

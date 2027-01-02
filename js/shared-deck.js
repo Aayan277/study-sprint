@@ -24,7 +24,15 @@ export async function renderShared(el, id) {
       // (the share-as-a-file wording is for the person making a link)
       const text = err?.code === 'PGRST202' ? "Links aren't available right now. Try again later." : shareError(err, navigator.onLine !== false);
       el.innerHTML = message("Couldn't open this deck", text, true);
-      $('sdRetry').addEventListener('click', () => renderShared(el, id));
+      // (drawn again outside the router, so the page title and the focus are set here)
+      $('sdRetry').addEventListener('click', async () => {
+        await renderShared(el, id);
+        const h1 = el.isConnected && el.querySelector('h1');
+        if (!h1) return;
+        document.title = `${h1.textContent} · Study Sprint`;
+        h1.tabIndex = -1;
+        h1.focus({ preventScroll: true });
+      });
       return;
     }
   }
