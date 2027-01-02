@@ -129,7 +129,11 @@ export const SECTIONS = [
       <p>Subdecks stay subdecks, extra fields are kept, and importing the same deck again updates the cards you already have. Cards you have edited here are left alone unless you turn on the overwrite option. <b>Change</b> above the preview shows these switches.</p>
       <p>Pictures and sounds come along and are included in backups. Very large decks (over 200 MB of media or 50,000 reviews) are slow on a phone, and the import warns you. Turn off <b>Bring sounds</b> or <b>Bring over my Anki progress</b> to leave them out.</p>` },
     { id: 'export', q: 'How do I export or share a deck?', a: `
-      <p>Open the deck and tap ⋯ → <b>Share</b> to make an Anki deck file (.apkg). It opens in Study Sprint through Add cards → File, or in Anki. Only the cards are shared, not your progress. A spreadsheet (.csv) export opens in Excel, Google Sheets or Numbers. To save everything, use <b>Export backup</b> in Settings → Your data.</p>` }
+      <p>Open the deck and tap ⋯ → <b>Share</b> to make an Anki deck file (.apkg). It opens in Study Sprint through Add cards → File, or in Anki. Only the cards are shared, not your progress. A spreadsheet (.csv) export opens in Excel, Google Sheets or Numbers. To save everything, use <b>Export backup</b> in Settings → Your data.</p>` },
+    { id: 'export-anki-progress', q: 'How do I take my progress back to Anki?', a: `
+      <p>Open the deck, tap ⋯ → <b>Export</b>, keep <b>Include my progress in the Anki deck</b> on, and tap <b>Anki deck (.apkg)</b>. In Anki’s import window, turn on <b>Import any learning progress</b>. Due dates, review history, and suspended and buried cards come along.</p>
+      <p>Anki never changes the schedule of a card it already has. If the deck is still in Anki, its cards keep their old Anki schedule. To use the one from here, back up Anki first (File → Create Backup), delete the deck there, then import the file.</p>
+      <p>Study settings, such as learning steps and target retention, do not come along.</p>` }
   ] },
   { title: 'Account and data', items: [
     { id: 'safe', q: 'Where is my data stored?', a: `

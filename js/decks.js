@@ -13,7 +13,7 @@ import { emptyStartHTML, wireEmptyStart } from './empty-state.js';
 import { commitDeck, examDateError, openExamSheet } from './exam-sheet.js';
 import { SPEECH_LANGS } from './speech.js';
 import { leftOutNote, fetchMissingFor } from './lazy-media.js';
-import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps } from './sched-settings.js';
+import { SCHED_DEFAULTS, parseSteps, parseMaxInterval, formatSteps, personalW20 } from './sched-settings.js';
 import { summariesByDeck, deckCoverage, ancestors, chainMap, subtreeIds, deckPath, treeOrder, deckMove, canNest, effectiveDeck, deckChoices, deckTreeRows } from './deck-tree.js';
 import { go as navGo, up } from './nav.js';
 import { newPreset, reviewPreset, recommendedReviews } from './queue.js';
@@ -689,19 +689,28 @@ function summaryHTML(s, c) {
 }
 
 // ---------- export ----------
-// Save a deck's cards (and its subdecks') as a spreadsheet (CSV) or an Anki deck. Progress isn't included
-// (cards start as new). Subdecks stay subdecks in Anki ("Psych 101::Unit 1").
+// Save a deck's cards (and its subdecks') as a spreadsheet (CSV) or an Anki deck. The Anki deck can hold your progress too (each card's
+// schedule and review history, export-progress.js); in a spreadsheet, or with the switch off, it is only the cards.
+// Subdecks stay subdecks in Anki ("Psych 101::Unit 1"). (Share, in share-deck.js, never includes progress.)
 async function openExport(deck, decks, deckCards) {
   // Loaded before the sheet opens: a button that is on screen must already work (a tap before the import finished did nothing).
   const ex = await import('./export.js');
   const cards = ex.cardsForExport(deck, decks, deckCards);
+  // The cards' schedules and answers as they are saved now.
+  const { hasProgress, ankiProgress } = await import('./export-progress.js');
+  const ids = new Set(cards.map(c => c.id));
+  const [allStates, logs] = await Promise.all([db.getAll('cardStates'), db.getLogsForCards(ids)]);
+  const states = new Map(allStates.filter(s => ids.has(s.cardId)).map(s => [s.cardId, s]));
+  const progress = hasProgress(cards, states, logs);
   openSheet(`
     <h2 id="sheetTitle">Export “${esc(deck.name)}”</h2>
-    <p style="margin:0">${plural(cards.length, 'card')}, with their tags. Your progress stays in Study Sprint (in Anki they start as new cards).${(() => {
+    <p style="margin:0">${plural(cards.length, 'card')}, with their tags.${(() => {
       const pics = cards.some(c => c.frontImage || c.backImage), snds = cards.some(c => c.frontSounds?.length || c.backSounds?.length);
       return pics || snds ? ` ${pics && snds ? 'Pictures and sounds go' : pics ? 'Pictures go' : 'Sounds go'} in the Anki deck (a spreadsheet can only hold text).` : '';
     })()}</p>
     ${cards.some(c => c.occlusion) ? '<p class="note">Image-occlusion cards need Anki 23.10+ (AnkiDroid 2.17+). In a spreadsheet they\'re text only, so use .apkg for those.</p>' : ''}
+    ${progress ? `<label class="adv-row switch-row prog-row"><span><b>Include my progress in the Anki deck</b></span>
+      <input id="exProgress" type="checkbox" class="switch" checked></label>` : ''}
     <div class="export-opts">
       <button class="btn ghost export-opt" type="button" id="exCsv"><b>Spreadsheet (.csv)</b></button>
       <button class="btn ghost export-opt" type="button" id="exApkg"><b>Anki deck (.apkg)</b></button>
@@ -731,9 +740,15 @@ async function openExport(deck, decks, deckCards) {
       }
       btn.querySelector('b').textContent = 'Making the Anki deck…';
       clearFieldError(null, $('exErr'));
-      ex.download(await ex.makeApkg(deck, cards), ex.fileName(deck.name, 'apkg'));
+      const withProgress = !!$('exProgress')?.checked;
+      let mine = null;
+      if (withProgress) {
+        const w20 = personalW20(await db.getSettings());
+        mine = ankiProgress(cards, states, logs, { w20: typeof w20 === 'object' ? w20.w20 : w20 });      // (an object when FSRS-7 is on)
+      }
+      ex.download(await ex.makeApkg(deck, cards, mine), ex.fileName(deck.name, 'apkg'));
       closeSheet();
-      toast(`Exported ${plural(cards.length, 'card')} as an Anki deck`);
+      toast(`Exported ${plural(cards.length, 'card')} as an Anki deck${withProgress ? ', with your progress' : ''}`);
     } catch (err) {
       console.error(err);
       showFieldError(null, $('exErr'), err?.code === 'no-wasm' ? err.message : navigator.onLine ? "Couldn't make the Anki deck. Try again." : 'Making an Anki deck needs an internet connection the first time.');

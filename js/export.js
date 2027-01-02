@@ -11,6 +11,7 @@ import { isPair } from './reverse.js';
 import { toDetails } from './note-fields.js';
 import { ancestors, effectiveDeck } from './deck-tree.js';
 import { isTypingCard } from './type-in.js';
+import { cardProgress, progressCol, progressConf, uniqueTimes } from './export-progress.js';
 
 // ---------- CSV ----------
 // One row per card: front, back, tags. Cells with commas, quotes or line breaks are quoted.
@@ -147,8 +148,9 @@ const IO_CSS = `#image-occlusion-canvas {
 // Everything that goes in the Anki database, as plain values (no database yet).
 //   deck   { id, name }    cards  [{ id, front, back, tags, frontImageFile?, backImageFile?, frontSoundFiles?, backSoundFiles?, deckName? }]    now  ms
 // deckName (e.g. "Psych 101::Unit 1") puts a card in that Anki deck (subdecks); otherwise it's deck.name.
-// Returns { col, notes, cards } rows for the tables of Anki's older (and widely supported) file layout.
-export async function ankiContents(deck, cards, now = Date.now()) {
+// progress (from ankiProgress in export-progress.js) adds each card's schedule and review history; without it every card is new.
+// Returns { col, notes, cards, revlog } rows for the tables of Anki's older (and widely supported) file layout.
+export async function ankiContents(deck, cards, now = Date.now(), progress = null) {
   const secs = Math.floor(now / 1000);
   // One Anki deck per name, plus the parents of subdecks ("A::B" needs "A"). Ids: any unique numbers other
   // than 1 (Anki's Default deck).
@@ -248,9 +250,9 @@ export async function ankiContents(deck, cards, now = Date.now()) {
     new: { delays: [1, 10], ints: [1, 4, 7], initialFactor: 2500, order: 1, perDay: 20, bury: false },
     lapse: { delays: [10], mult: 0, minInt: 1, leechFails: 8, leechAction: 0 },
     rev: { perDay: 200, ease4: 1.3, fuzz: 0.05, minSpace: 1, ivlFct: 1, maxIvl: 36500, bury: false, hardFactor: 1.2 } } };
-  const conf = { activeDecks: [1], curDeck: 1, newSpread: 0, collapseTime: 1200, timeLim: 0, estTimes: true, dueCounts: true, curModel: String(BASIC_ID), nextPos: cards.length + 1, sortType: 'noteFld', sortBackwards: false };
+  const conf = { activeDecks: [1], curDeck: 1, newSpread: 0, collapseTime: 1200, timeLim: 0, estTimes: true, dueCounts: true, curModel: String(BASIC_ID), nextPos: cards.length + 1, sortType: 'noteFld', sortBackwards: false, ...(progress ? progressConf(progress) : {}) };
   const col = {
-    id: 1, crt: secs - (secs % 86400), mod: now, scm: now, ver: 11, dty: 0, usn: 0, ls: 0,
+    id: 1, crt: secs - (secs % 86400), mod: now, scm: now, ver: 11, dty: 0, usn: 0, ls: 0, ...(progress ? progressCol(progress) : {}),
     conf: JSON.stringify(conf), models: JSON.stringify({ [BASIC_ID]: model, ...(usesRev ? { [BASIC_REV_ID]: revModel } : {}), ...(usesCloze ? { [CLOZE_ID]: clozeModel } : {}), ...(usesOcc ? { [IO_ID]: occModel } : {}),
       ...(usesTypedBasic ? { [BASIC_TYPE_ID]: typeModel } : {}), ...(usesTypedCloze ? { [CLOZE_TYPE_ID]: typeClozeModel } : {}),
       ...Object.fromEntries(usedRevKeys.filter(k => k !== '00').map(k => [REV_TYPE_IDS[k], revTypeModel(k)])) }),
@@ -264,7 +266,13 @@ export async function ankiContents(deck, cards, now = Date.now()) {
   // The note's other fields (item A) go last, as folded sections Anki shows closed.
   const fieldsHTML = c => toDetails(c.noteFields, toAnkiHTML);
   const tagsOf = c => ((c.tags || []).length ? ` ${c.tags.map(t => t.replace(/\s+/g, '_')).join(' ')} ` : '');
-  const notes = [], ankiCards = [];
+  const notes = [], ankiCards = [], history = [];
+  // c: the Study Sprint card that the row of Anki's cards table is for.
+  const addCard = (c, row) => {
+    const p = progress && cardProgress(c, progress);
+    ankiCards.push(p ? { ...row, ...p.row } : row);
+    if (p) for (const r of p.rows) history.push({ ...r, cid: row.id });
+  };
   let cardCount = 0;
   // Every note needs a guid of its own, or Anki drops the cards of the notes that repeat one. The several cards an Anki note type with several
   // card templates made here (templateOrd, one noteId) all carry the Anki note's guid, but go out as notes of their own: only the one with the
@@ -288,7 +296,7 @@ export async function ankiContents(deck, cards, now = Date.now()) {
         sfld: sort, csum: await ankiChecksum(sort), flags: 0, data: '' };
       // Group n is Anki card number n - 1.
       for (const c of g.cards.slice().sort((a, b) => a.occlusion.n - b.occlusion.n)) {
-        ankiCards.push({ id: now + groups.length + cardCount++, nid: noteId, did: deckIds.get(c.deckName || deck.name), ord: c.occlusion.n - 1, mod: secs, usn: -1, type: 0, queue: 0, due: cardCount,
+        addCard(c, { id: now + groups.length + cardCount++, nid: noteId, did: deckIds.get(c.deckName || deck.name), ord: c.occlusion.n - 1, mod: secs, usn: -1, type: 0, queue: 0, due: cardCount,
           ivl: 0, factor: 0, reps: 0, lapses: 0, left: 0, odue: 0, odid: 0, flags: 0, data: '' });
       }
     } else if (g.cloze) {
@@ -298,7 +306,7 @@ export async function ankiContents(deck, cards, now = Date.now()) {
         flds: `${text}\x1f${extra}`, sfld: plainText(first.noteText), csum: await ankiChecksum(plainText(first.noteText)), flags: 0, data: '' };
       // Blank number n is Anki card number n - 1.
       for (const c of g.cards.slice().sort((a, b) => a.cloze - b.cloze)) {
-        ankiCards.push({ id: now + groups.length + cardCount++, nid: noteId, did: deckIds.get(c.deckName || deck.name), ord: c.cloze - 1, mod: secs, usn: -1, type: 0, queue: 0, due: cardCount,
+        addCard(c, { id: now + groups.length + cardCount++, nid: noteId, did: deckIds.get(c.deckName || deck.name), ord: c.cloze - 1, mod: secs, usn: -1, type: 0, queue: 0, due: cardCount,
           ivl: 0, factor: 0, reps: 0, lapses: 0, left: 0, odue: 0, odid: 0, flags: 0, data: '' });
       }
     } else {
@@ -324,7 +332,7 @@ export async function ankiContents(deck, cards, now = Date.now()) {
         flds, sfld: plainText(c.front), csum: await ankiChecksum(plainText(c.front)), flags: 0, data: '' };
       // New cards, in the deck's order. Card 1 is the forward card, card 2 the reverse one.
       for (const [ord, x] of (g.pair ? [c, g.cards.find(y => y.reverse)] : [c]).entries()) {
-        ankiCards.push({ id: now + groups.length + cardCount++, nid: noteId, did: deckIds.get(x.deckName || deck.name), ord, mod: secs, usn: -1, type: 0, queue: 0, due: cardCount,
+        addCard(x, { id: now + groups.length + cardCount++, nid: noteId, did: deckIds.get(x.deckName || deck.name), ord, mod: secs, usn: -1, type: 0, queue: 0, due: cardCount,
           ivl: 0, factor: 0, reps: 0, lapses: 0, left: 0, odue: 0, odid: 0, flags: 0, data: '' });
       }
     }
@@ -332,7 +340,7 @@ export async function ankiContents(deck, cards, now = Date.now()) {
     usedGuids.add(note.guid);
     notes.push(note);
   }
-  return { col, notes, cards: ankiCards };
+  return { col, notes, cards: ankiCards, revlog: uniqueTimes(history) };
 }
 
 // Anki's tables (the older "schema 11" layout, which every Anki version can import).
@@ -351,8 +359,8 @@ CREATE INDEX ix_revlog_cid on revlog (cid);
 CREATE INDEX ix_notes_csum on notes (csum);`;
 
 // Build the .apkg file: a zip with the database, the pictures and sounds (files "0", "1", …) and the list saying which
-// is which ("media": {"0": "abc.jpg"}). Browser only.
-export async function makeApkg(deck, cards) {
+// is which ("media": {"0": "abc.jpg"}). progress: see ankiContents. Browser only.
+export async function makeApkg(deck, cards, progress = null) {
   const { getMedia } = await import('./db.js');
   const { soundExt } = await import('./media.js');
   const files = {}, names = {};
@@ -371,7 +379,7 @@ export async function makeApkg(deck, cards) {
   const withFiles = [];
   const soundFiles = async ids => (await Promise.all((ids || []).map(fileFor))).filter(Boolean);
   for (const c of cards) withFiles.push({ ...c, frontImageFile: await fileFor(c.frontImage), backImageFile: await fileFor(c.backImage), frontSoundFiles: await soundFiles(c.frontSounds), backSoundFiles: await soundFiles(c.backSounds) });
-  const [{ loadSqlJs, FFLATE_URL }, contents] = await Promise.all([import('./anki-read.js'), ankiContents(deck, withFiles)]);
+  const [{ loadSqlJs, FFLATE_URL }, contents] = await Promise.all([import('./anki-read.js'), ankiContents(deck, withFiles, Date.now(), progress)]);
   const [SQL, { zipSync }] = await Promise.all([loadSqlJs(), import(FFLATE_URL)]);
   const db = new SQL.Database();
   try {
@@ -383,6 +391,12 @@ export async function makeApkg(deck, cards) {
     insert('col', contents.col);
     contents.notes.forEach(n => insert('notes', n));
     contents.cards.forEach(c => insert('cards', c));
+    // (the history can be tens of thousands of rows: one prepared statement, in one transaction, keeps that quick)
+    db.exec('BEGIN');
+    const add = db.prepare('INSERT INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) VALUES (?,?,?,?,?,?,?,?,?)');
+    for (const r of contents.revlog) add.run([r.id, r.cid, r.usn, r.ease, r.ivl, r.lastIvl, r.factor, r.time, r.type]);
+    add.free();
+    db.exec('COMMIT');
     const bytes = db.export();
     return new Blob([zipSync({ 'collection.anki2': bytes, media: new TextEncoder().encode(JSON.stringify(names)), ...files })], { type: 'application/octet-stream' });
   } finally {
