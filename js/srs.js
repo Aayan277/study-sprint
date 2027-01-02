@@ -12,6 +12,7 @@ import { dayStart, dayEnd } from './days.js';
 import { dayKey } from './stats-calc.js';
 import { examGainFrom, examClamp, recallAt, finalWindow } from './exam.js';
 import { W7_DEFAULT } from './fsrs7-model.js';
+import { gapDays, orderGaps } from './gap-rule.js';
 import { rate7, preview7, prepare7 } from './srs7.js';     // FSRS-7 (setting fsrsVersion 7): our own port, no library to load; see srs7.js
 
 // With FSRS-7 on, cards must have their FSRS-7 memory ready before they are rated or previewed (rebuilt from the review log, asynchronous).
@@ -40,7 +41,7 @@ export const RATINGS = [
 // (evening out the reviews runs without fuzz; FSRS-7 mode also steps the FSRS-6 memory without it) and they must not push each other out.
 const cached = new Map();
 function scheduler(opts) {
-  const { maxDue, balance, fsrsVersion, w7, ownPlan, ownTrust, ...lib } = opts;      // maxDue, balance, the FSRS-7 settings and Own's plan are applied here, not by the library (and are never part of the cache key)
+  const { maxDue, balance, fsrsVersion, w7, ownPlan, ownTrust, gap, ...lib } = opts;      // maxDue, balance, the FSRS-7 settings, Own's plan and the gap rule are applied here, not by the library (and are never part of the cache key)
   const key = JSON.stringify(lib);
   let f = cached.get(key);
   if (f) { cached.delete(key); cached.set(key, f); return f; }        // (most recently used last)
@@ -145,6 +146,7 @@ export const useOwnPlan = tools => { ownTools = tools; };
 
 // Apply a rating and return the card's new saved state.
 //   opts.balance (optional): { load, easyDays } to even out reviews instead of random fuzz (balance.js).
+//   opts.gap (optional): { ms, typical }, Time-saving gaps is on for this card (gap-rule.js gapOptions).
 export function rate(cardId, state, rating, opts, now = Date.now()) {
   const balanced = !!(opts.balance && opts.fuzz);
   // Evening out needs the exact gap first (no random fuzz); it then picks a day within the fuzz range.
@@ -206,6 +208,20 @@ export function rate(cardId, state, rating, opts, now = Date.now()) {
     if (moved && win && days >= win.first && days <= win.last) { card.due = new Date(dayEnd(now, days - 1) + 2 * 3600000); card.scheduled_days = days; }
     else { card.scheduled_days = days; card.due = new Date(now + days * DAY); }
     planned = true;
+  }
+  // Time-saving gaps (opt-in, js/gap-rule.js): on a card that was already in review, the rule sets the gap after Hard, Good and Easy. Again,
+  // learning steps and the memory numbers stay FSRS's. Own's plan, when there is one, wins. With random fuzz, FSRS's own fuzz (the ratio of
+  // its fuzzed gap to its exact gap) is applied to the new gap too; the max interval, evening out and the exam limit follow below as always.
+  if (opts.gap && !fits && opts.fsrsVersion !== 7 && state?.state === 2 && card.state === 2 && rating !== Rating.Again) {
+    const decay = Math.min(0.8, Math.max(0.1, opts.w?.[20] ?? default_w[20]));
+    const exact = {}, gaps = {};
+    for (const r of [2, 3, 4]) {
+      exact[r] = fsrsCard(r, { ...opts, fuzz: false });
+      gaps[r] = gapDays(exact[r].stability, decay, opts.retention, opts.gap);
+    }
+    const fuzzed = opts.fuzz && !balanced ? card.scheduled_days / exact[rating].scheduled_days : 1;
+    card.scheduled_days = Math.max(1, Math.round(orderGaps(gaps)[rating] * fuzzed));
+    card.due = new Date(now + card.scheduled_days * DAY);
   }
   capInterval(card, now, opts.maxInterval);
   const load = opts.balance?.load;

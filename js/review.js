@@ -26,6 +26,7 @@ import { maskMath } from './math.js';
 import { mountScratch } from './scratchpad.js';
 import { deckSchedulerOptions, personalW20, usesFsrs7 } from './sched-settings.js';
 import { loadByDay } from './balance.js';
+import { loadGapTimes, gapOptions } from './gap-rule.js';
 import { examOptions, examSchedule, examIsClose } from './exam.js';
 import { loadAll, countFor, studyDeckIds, dueTomorrow, withSubdecks, nextDueText, customQueue, takeLaunch, loadStreak, scopeKey, live, launchStudy, liftReviewLimit } from './study-data.js';
 import { isHidden, isNewLeechCounted, markLeech, buryUntil } from './browse-logic.js';
@@ -68,6 +69,7 @@ export async function renderReview(el, deckId) {
 
   const minutes = !launch?.kind && SPRINT_MINUTES.includes(launch?.minutes) ? launch.minutes : null;
   const data = await loadAll({ history: !!minutes });
+  data.gapTimes = await loadGapTimes(data.settings);       // (reads nothing unless Time-saving gaps is on)
   if (!el.isConnected) return;                 // you already moved to another screen
   const typing = data.settings.reviewTyping;
 
@@ -152,6 +154,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
     settings: data.settings,                      // retention, steps, max interval, fuzz: per deck via schedFor
     // Reviews already due on each day, to even them out (and keep easy days light): balance.js.
     balance: { load: loadByDay([...data.statesById.values()]), easyDays: data.settings.easyDays },
+    gapTimes: data.gapTimes,                      // your usual answer times, for Time-saving gaps (gap-rule.js); null when it is off
     leech: { threshold: data.settings.leechThreshold, action: data.settings.leechAction },
     decks: data.decks,
     deckNames: new Map(data.decks.map(d => [d.id, deckPath(data.decks, d.id)])),
@@ -195,7 +198,7 @@ function start(el, data, cards, typing, deckId, custom = null, scope = '', subse
 const schedFor = (card, now = Date.now()) => {
   const deck = deckOf(card);
   // ownPlan: only when Own's scheduler (opt-in) made a plan for this very card; frozen when the buttons are drawn (see settlePlan).
-  return { ...examOptions(deckSchedulerOptions(R.settings, deck), deck, now), balance: R.balance, ...(planFor(card) || {}) };
+  return { ...examOptions(deckSchedulerOptions(R.settings, deck), deck, now), balance: R.balance, ...gapOptions(R.settings, deck, R.gapTimes, card.id, now), ...(planFor(card) || {}) };
 };
 
 // The frozen plan for this card, ready for rate(), or null. Whether to plan was decided in preparePlan (Own was the scheduler when the card

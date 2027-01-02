@@ -175,6 +175,10 @@ export const SECTIONS = [
         <li><b>Scheduler</b>: FSRS-7 handles same-day repeats better. It is off by default and switching back is safe.</li>
         <li><b>Check how well it fits you</b>: compares predictions with what you actually remembered. <b>Optimize…</b> then tunes the scheduler to your history once you have enough reviews. <b>Ignore reviews before</b> skips old history, such as a messy import.</li>
       </ul>` },
+    { id: 'time-saving-gaps', q: 'What are time-saving gaps?', a: `
+      <p>Normally every card comes back when your chance of remembering it falls to your target retention. With <b>Time-saving gaps</b> on, cards you forget quickly aim a little lower and cards that last aim a little higher. Cards that take you longer to answer also wait a little longer.</p>
+      <p>In a simulated year on 113 real decks, this took about 7% less study time for the same average recall at a 90% target. Your hardest cards were remembered very slightly less. It has not been tested on people studying yet.</p>
+      <p>It is off by default. Turn it on in Settings → Study → Advanced scheduling. It changes each card’s gap the next time you answer it; turning it off goes back to normal gaps the same way. It works with FSRS-6 and leaves out new cards, cards you just forgot and decks with an exam coming up. The Own model’s trust test pauses while it is on.</p>` },
     { id: 'own-model', q: 'What is the Own model?', a: `
       <p>The Own model is an optional file (ending in <b>.own</b>) that you load in Settings → Study → Advanced scheduling → <b>Own model</b>. It makes its own guess about when you will forget each card. FSRS keeps scheduling, and the Own model only watches while the app compares both guesses with what you really remembered.</p>
       <p>Own takes over only after two <b>Better</b> checks in a row, with at least 1,000 scored reviews (300 of them made while watching) and 7 days of watching. It can only choose gaps between a quarter and four times FSRS’s, and the app returns to FSRS by itself if Own stops being ahead.</p>

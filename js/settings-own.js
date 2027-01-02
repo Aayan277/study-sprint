@@ -45,6 +45,7 @@ export async function wireOwn(root) {
   root.innerHTML = `<div id="ownMain"></div><p class="err" id="ownErr" role="alert" hidden></p>`;
   const $ = id => root.querySelector('#' + id);
   let st = { loaded: false }, busy = false, timer = 0, confirming = false;
+  let gapRule = false;                          // is Time-saving gaps on? (the trust test can't run with it)
   let trustOk = false, results = null;           // can the trust test run (FSRS-6 at 90%), and its table
 
   const setError = msg => { const e = $('ownErr'); e.textContent = msg || ''; e.hidden = !msg; };
@@ -75,11 +76,12 @@ export async function wireOwn(root) {
 
   // Is the trust test possible with the current scheduling settings, and what do its results say so far?
   async function readTrust() {
-    trustOk = false; results = null;
+    trustOk = false; gapRule = false; results = null;
     if (!st.loaded) return;
     try {
       const db = await import('./db.js'), tree = await import('./deck-tree.js');
       const [settings, decks] = await Promise.all([db.getSettings(), db.getDecks()]);
+      gapRule = settings.gapRule === true;
       trustOk = trustAvailable(settings, decks.map(d => tree.effectiveDeck(decks, d.id)).filter(Boolean));
       if (st.trustSince != null) results = await own.ownTrustResults({ since: st.trustSince, until: st.trustUntil });
     } catch (err) { console.warn('Own model:', (err && err.message) || err); }
@@ -89,7 +91,7 @@ export async function wireOwn(root) {
   const trustHTML = () => `
       <label class="adv-row switch-row"><span><b id="ownTrustLbl">Trust test</b> ${helpLink('own-trust-test', '?', 'About the trust test')}</span>
         <input id="ownTrust" type="checkbox" class="switch" aria-labelledby="ownTrustLbl" ${st.trustTest ? 'checked' : ''} ${(st.trustTest || (st.on && trustOk)) && !busy ? '' : 'disabled'}></label>
-      ${st.trustTest && !trustOk ? '<p class="err own-lock" id="ownTrustWarn">Needs FSRS-6 at 90% desired retention.</p>' : ''}
+      ${st.trustTest && !trustOk ? '<p class="err own-lock" id="ownTrustWarn">Needs FSRS-6 at 90% desired retention' + (gapRule ? ', with Time-saving gaps off' : '') + '.</p>' : ''}
       ${st.trustTest || st.trustSince != null ? `
       <div class="adv-row"><b>Trust test results</b>
         <div class="rc-table-wrap"><table class="rc-table" id="ownTrustTable"><caption class="sr-only">Trust test results by group</caption>

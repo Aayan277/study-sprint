@@ -25,7 +25,8 @@ export const SYNCED_SETTINGS = [
   'fsrsParams',         // your own FSRS weights from the optimizer (null = the standard ones); newest wins
   'ignoreBefore',       // 'YYYY-MM-DD' or null: the optimizer and health check ignore reviews before this day; newest wins
   'statsLayout',        // which Stats cards show, their order and width (js/stats-layout.js); null = the default; newest wins
-  'fsrsVersion'         // 6 (FSRS-6, standard) or 7 (FSRS-7, beta); newest wins. Older app versions ignore it (docs/design/fsrs7-plan.md)
+  'fsrsVersion',        // 6 (FSRS-6, standard) or 7 (FSRS-7, beta); newest wins. Older app versions ignore it (docs/design/fsrs7-plan.md)
+  'gapRule'             // Time-saving gaps on or off (js/gap-rule.js); newest wins. Older app versions ignore it
 ];
 // Synced settings that are merged instead of "the newest copy wins": two devices that each add a day off
 // keep both. restDays is { 'YYYY-MM-DD': { on, at } }, merged per day (mergeDayFlags in sync-merge.js).
@@ -43,6 +44,7 @@ export function acceptSetting(key, value) {
   if (key === 'statsLayout') return acceptStatsLayout(value);
   if (key === 'learnOrder') return LEARN_ORDERS.includes(value) ? { ok: true, value } : { ok: false };      // 'before' | 'mixed' | 'after'; junk is ignored
   if (key === 'fsrsVersion') return value === 6 || value === 7 ? { ok: true, value } : { ok: false };
+  if (key === 'gapRule') return typeof value === 'boolean' ? { ok: true, value } : { ok: false };
   if (isMarkKey(key)) return validMark(value) ? { ok: true, value } : { ok: false };
   if (key !== 'fsrsParams') return { ok: true, value };
   if (value === null || value === undefined) return { ok: true, value: null };
