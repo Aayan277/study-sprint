@@ -251,7 +251,7 @@ async function route() {
     }
     el.innerHTML = `<div class="empty"><b>Something went wrong.</b><br>${esc(err.message || err)}</div>`;
   }
-  if (el.isConnected) { scrollTo(0, 0); announceScreen(el, name); updates?.routed(name); }
+  if (el.isConnected) { if (!firstView) scrollTo(0, 0); announceScreen(el, name); updates?.routed(name); }
   // #/settings/sync (the welcome page's "Sign in" link, the sidebar, the email-confirmed sheet): land on the Sync section, after the
   // scroll to the top above. Focus goes to its heading, not the email box, so a phone doesn't open its keyboard.
   if (el.isConnected && name === 'settings' && arg === 'sync' && $('syncTitle')) {
